@@ -301,6 +301,16 @@ without an estimate pass through. `MOLA_LO_USE_IMU_BIAS_SOURCE` (default true).
 The GUI Status tab shows the current estimate of the IMU in use
 (`imu_bias_status_lines()`, queried at GUI rate), if there is a bias source.
 
+## Keyframe metadata (the `metadata` comment of each keyframe)
+
+`appendKeyframeMetadataObs()` writes the keys MLO owns (`frame_bbox_min/max`,
+`local_velocity_buffer`, `deskew_twist`, `map_frame_relevel_rotation`) as the "MOLA keyframe
+metadata" (MOLA docs page `simplemap-keyframe-metadata`), through mp2p_icp's
+`set_keyframe_metadata()` / `get_keyframe_metadata()` when available
+(`MP2P_ICP_HAS_KEYFRAME_METADATA`). Other tools add their own keys to the same comment (e.g.
+`place`); every reader and rewriter keeps the keys it does not know. A missing `version` key is
+v1. Changing the layout of an existing key needs a version bump; adding keys does not.
+
 ## Observations attached to simplemap keyframes
 
 `state_.attach_sources` (`KeyframeAttachmentBuffer`, `KeyframeAttachments.h`): one buffer
