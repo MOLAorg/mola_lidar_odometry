@@ -28,8 +28,6 @@
 
 #include <memory>
 
-// LidarOdometry.h defines it if mola_kernel provides TransformTreeSource.h:
-#if defined(MOLA_HAS_TRANSFORM_TREE_SOURCE)
 namespace mola
 {
 /** Like a ROS bridge: exposes a /tf tree and subscribes to every localization
@@ -94,9 +92,3 @@ TEST(ModuleLifetime, NoReferenceCycleWithTfSourceSubscriber)
   EXPECT_TRUE(weakLiodom.expired());
   EXPECT_TRUE(weakTfSource.expired());
 }
-#else
-TEST(ModuleLifetime, NoReferenceCycleWithTfSourceSubscriber)
-{
-  GTEST_SKIP() << "mola_kernel lacks mola::TransformTreeSource";
-}
-#endif

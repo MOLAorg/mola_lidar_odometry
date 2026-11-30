@@ -74,7 +74,6 @@ void vizUpsert3D(
   const mola::VizInterface::Ptr & viz, const std::string & name,
   const mrpt::viz::CSetOfObjects::Ptr & obj, const std::string & parentFrame);
 
-#if defined(MOLA_HAS_TRANSFORM_TREE_SOURCE)
 /** Splits "a, b ,c" into {"a","b","c"}, ignoring empty items. */
 std::set<std::string> splitCommaSeparated(const std::string & s)
 {
@@ -179,7 +178,6 @@ size_t renderTfTree(
 
   return nDrawn;
 }
-#endif
 
 }  // namespace
 
@@ -618,13 +616,9 @@ void doRecolorize(
   mrpt::obs::PointCloudRecoloringParameters rp;
   rp.colorMap = colormap;
   rp.colorizeByField = colorByField;
-#if MRPT_VERSION >= 0x020f0d
   if (outliersPercentile > 0) {
     rp.outlierRejectionPercentile = outliersPercentile;
   }
-#else
-  (void)outliersPercentile;
-#endif
 
   mrpt::obs::recolorize3Dpc(cloud, org_cloud, rp);
 };
@@ -636,12 +630,7 @@ void vizUpsert3D(
   const mola::VizInterface::Ptr & viz, const std::string & name,
   const mrpt::viz::CSetOfObjects::Ptr & obj, const std::string & parentFrame)
 {
-#if defined(MOLA_KERNEL_VIZ_HAS_MOVABLE_FRAMES)
   viz->update_3d_object(name, obj, "main", "main", parentFrame);
-#else
-  (void)parentFrame;
-  viz->update_3d_object(name, obj);
-#endif
 }
 
 // The local map goes to the local map view (if non-empty `view`, at its root,
@@ -773,11 +762,9 @@ void LidarOdometry::setCurrentPoseCornerVisualization(bool show)
 
 std::string LidarOdometry::vizParentFrame() const
 {
-#if defined(MOLA_KERNEL_VIZ_HAS_MOVABLE_FRAMES)
   if (params_.visualization.render_in_movable_frame) {
     return params_.publish_reference_frame;
   }
-#endif
   return {};
 }
 
@@ -858,15 +845,10 @@ void LidarOdometry::updateVisualization(
   // ---------------------------
   if (params_.visualization.camera_follows_vehicle) {
     const auto t = state_.last_lidar_pose.mean.translation();
-#if defined(MOLA_KERNEL_VIZ_HAS_MOVABLE_FRAMES)
     const std::string lookAtFrame = vizParentFrame();
     updateTasks.emplace_back([visualizer = visualizer_, t, lookAtFrame]() {
       visualizer->update_viewport_look_at(t, "main", "main", lookAtFrame);
     });
-#else
-    updateTasks.emplace_back(
-      [visualizer = visualizer_, t]() { visualizer->update_viewport_look_at(t); });
-#endif
   }
 
   if (params_.visualization.camera_rotates_with_vehicle) {
@@ -1103,11 +1085,7 @@ void LidarOdometry::updateVisualizationCurrentObservation(
         cloud->setPose(currentPose);
         doRecolorize(decayColormap, decayColorField, deskewed.get(), cloud, colorOutliersPct);
 
-#if defined(MOLA_KERNEL_VIZ_HAS_MOVABLE_FRAMES)
         viz->insert_point_cloud_with_decay(cloud, decaySeconds, "main", "main", vizFrame);
-#else
-        viz->insert_point_cloud_with_decay(cloud, decaySeconds);
-#endif
       }
     } else if (!showDecay) {
       viz->clear_all_point_clouds_with_decay();
@@ -1329,7 +1307,6 @@ void LidarOdometry::updateVisualizationLocalMap()
 void LidarOdometry::updateVisualizationTfTree(
   std::vector<std::function<void()>> & updateTasks, const std::string & vizFrame)
 {
-#if defined(MOLA_HAS_TRANSFORM_TREE_SOURCE)
   const auto & vp = params_.visualization;
 
   auto glTree = mrpt::viz::CSetOfObjects::Create();
@@ -1369,10 +1346,6 @@ void LidarOdometry::updateVisualizationTfTree(
   updateTasks.emplace_back([visualizer = visualizer_, glTree, vizFrame]() {
     vizUpsert3D(visualizer, "liodom/tf_tree", glTree, vizFrame);
   });
-#else
-  (void)updateTasks;
-  (void)vizFrame;
-#endif
 }
 
 void LidarOdometry::updateVisualizationPath(std::vector<std::function<void()>> & updateTasks)

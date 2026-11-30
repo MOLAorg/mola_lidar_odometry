@@ -181,11 +181,8 @@ TEST(KeyframeDecider, RotationThreshold)
 }
 
 // min_nearby_poses_occupied > 1 asks for several keyframes per spot (used by
-// non-repetitive-scan lidars).
-// Under the spatial policy the count is delegated to
-// SearchablePoseList::countNearby(), so the option is a documented no-op when
-// building against an older mola_pose_list without it:
-#if defined(MOLA_POSE_LIST_HAS_KFM_POSE_PLUMBING)
+// non-repetitive-scan lidars). Under the spatial policy the count is delegated
+// to SearchablePoseList::countNearby().
 TEST(KeyframeDecider, MinNearbyPosesOccupied)
 {
   auto o = defaultOptions();
@@ -201,7 +198,6 @@ TEST(KeyframeDecider, MinNearbyPosesOccupied)
   EXPECT_FALSE(d.check(o, at(0), 4.0).create);
   EXPECT_EQ(d.size(), 3u);
 }
-#endif
 
 // The temporal policy must NOT bypass the occupancy count: with both options
 // set, a spot still needs min_nearby_poses_occupied keyframes, and no more.

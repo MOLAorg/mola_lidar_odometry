@@ -22,10 +22,7 @@
 
 // MOLA interfaces:
 #include <mola_kernel/id.h>  // INVALID_ID
-#if __has_include(<mola_kernel/interfaces/DiagnosticsProvider.h>)
 #include <mola_kernel/interfaces/DiagnosticsProvider.h>
-#define MOLA_HAS_DIAGNOSTICS_PROVIDER 1
-#endif
 #include <mola_kernel/interfaces/FrontEndBase.h>
 #include <mola_kernel/interfaces/LocalizationSourceBase.h>
 #include <mola_kernel/interfaces/MapServer.h>
@@ -36,34 +33,19 @@
 #include <mola_kernel/interfaces/ImuBiasSource.h>
 #define MOLA_LO_HAS_IMU_BIAS_SOURCE 1
 #endif
-#if __has_include(<mola_kernel/interfaces/SharedKeyframeMap.h>)
 #include <mola_kernel/interfaces/SharedKeyframeMap.h>
-#define MOLA_HAS_SHARED_KEYFRAME_MAP_SINK 1
-#endif
-#if defined(MOLA_HAS_SHARED_KEYFRAME_MAP_SINK) && \
-  __has_include(<mola_kernel/interfaces/LocalMapCorrectionSource.h>)
+#if __has_include(<mola_kernel/interfaces/LocalMapCorrectionSource.h>)
 #include <mola_kernel/interfaces/LocalMapCorrectionSource.h>
 /** Feature macro: the local map can be rebuilt from the corrected keyframes of
  *  a mola::LocalMapCorrectionSource (e.g. a global mapper with loop closures). */
 #define MOLA_LO_HAS_LOCAL_MAP_REBUILD 1
 #endif
-#if __has_include(<mola_kernel/interfaces/TransformTreeSource.h>)
 #include <mola_kernel/interfaces/TransformTreeSource.h>
-/** Feature macro: mola_kernel provides mola::TransformTreeSource, enabling
- *  the optional /tf tree visualization. */
-#define MOLA_HAS_TRANSFORM_TREE_SOURCE 1
-#endif
 #include <mola_kernel/version.h>
 
 // Other packages:
 #include <mola_imu_preintegration/ImuInitialCalibrator.h>
-#if __has_include(<mola_imu_preintegration/MapGravityEstimator.h>)
 #include <mola_imu_preintegration/MapGravityEstimator.h>
-/** Feature macro: mola_imu_preintegration provides mola::imu::MapGravityEstimator,
- *  used here to estimate the gravity direction IN THE MAP FRAME instead of
- *  freezing it from a single accelerometer average at the first keyframe. */
-#define MOLA_LO_HAS_MAP_GRAVITY_ESTIMATOR 1
-#endif
 #include <mola_lidar_odometry/AdaptiveDecimation.h>
 #include <mola_lidar_odometry/ImuScanSync.h>
 #include <mola_lidar_odometry/KeyframeAttachments.h>
@@ -71,43 +53,17 @@
 #include <mola_lidar_odometry/MapFrameRelevel.h>
 #include <mola_lidar_odometry/PointTimeOutlierFilter.h>
 
-/** Feature macro: the one-off map-frame gauge change is available.
- *
- *  It needs three things at once, from three different packages, so it is
- *  gated on all of them rather than on this package alone: the local helpers
- *  here, SearchablePoseList::transform_left_multiply() from mola_pose_list
- *  (to carry the keyframe bookkeeping across the change) and
- *  NavStateFilter::transform_frame() from mola_kernel (to carry the estimator
- *  state). Against an older set the whole feature compiles out and enabling it
- *  at runtime stands down with a warning, which is deliberate: applying the
- *  rotation to only some of the state would leave the session inconsistent,
- *  which is worse than not applying it at all.
- */
-#if defined(MOLA_LO_HAS_MAP_FRAME_RELEVEL) &&            \
-  defined(MOLA_POSE_LIST_HAS_TRANSFORM_LEFT_MULTIPLY) && \
-  defined(MOLA_KERNEL_NAVSTATE_FILTER_HAS_TRANSFORM_FRAME)
-#define MOLA_LO_CAN_RELEVEL_MAP_FRAME 1
-#endif
-
 // MP2P_ICP
+#include <mp2p_icp/GravityPrior.h>
 #include <mp2p_icp/ICP.h>
 #include <mp2p_icp/Parameterizable.h>
 #include <mp2p_icp_filters/FilterBase.h>
 #include <mp2p_icp_filters/Generator.h>
 
-// The yaw-free, rank-2 gravity prior is only available in recent mp2p_icp
-// versions. Keep building against older ones, falling back at run time to the
-// legacy path that folds tilt into the SE(3) pose prior.
-#if defined(__has_include)
-#if __has_include(<mp2p_icp/GravityPrior.h>)
-#include <mp2p_icp/GravityPrior.h>
-#define MOLA_LO_HAS_MP2P_GRAVITY_PRIOR 1
-#endif
 // Learned registration covariance (optional, recent mp2p_icp only).
 #if __has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)
 #include <mp2p_icp/LearnedCovarianceEstimator.h>
 #define MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE 1
-#endif
 #endif
 
 // MRPT
@@ -165,11 +121,8 @@ class LidarOdometry : public mola::FrontEndBase,
                       public mola::LocalizationSourceBase,
                       public mola::MapSourceBase,
                       public mola::MapServer,
-                      public mola::Relocalization
-#if MOLA_HAS_DIAGNOSTICS_PROVIDER
-,
+                      public mola::Relocalization,
                       public mola::DiagnosticsProvider
-#endif
 {
   DEFINE_MRPT_OBJECT(LidarOdometry, mola)
 
@@ -1541,11 +1494,9 @@ private:
 
     mrpt::poses::CPose3D last_keyframe_pose;
     std::optional<mrpt::poses::CPose3DPDFGaussianInf> prior;
-#if defined(MOLA_LO_HAS_MP2P_GRAVITY_PRIOR)
     /// Yaw-free, rank-2 gravity observation (alternative to folding tilt into
     /// `prior`; see buildGravityPrior()). Only set when the rank-2 path is on.
     std::optional<mp2p_icp::GravityPrior> gravityPrior;
-#endif
     id_t global_id = mola::INVALID_ID;
     id_t local_id = mola::INVALID_ID;
     double time_since_last_keyframe = 0;
@@ -1641,7 +1592,6 @@ private:
     /// Protected by imu_state_mtx_.
     GravityEstimator gravity_estimator;
 
-#if defined(MOLA_LO_HAS_MAP_GRAVITY_ESTIMATOR)
     /// Online estimate of gravity in the MAP frame (plus IMU biases), used to
     /// replace the one-shot `gravity_calib_pitch_roll` capture when
     /// `imu_gravity_correction.map_gravity.enabled`.
@@ -1680,7 +1630,6 @@ private:
 
     /// Protected by imu_state_mtx_.
     MapGravityState map_gravity;
-#endif
 
     /// Gravity-derived (pitch, roll), in radians, captured at the time the first
     /// keyframe (map origin) was created. The IMU gravity estimator reports
@@ -1805,14 +1754,11 @@ private:
     // navstate_fuse to merge pose estimates, IMU, odom, estimate twist.
     std::shared_ptr<mola::NavStateFilter> navstate_fuse;
 
-#if defined(MOLA_HAS_SHARED_KEYFRAME_MAP_SINK)
     // Central-map backend (e.g. mola_mapper_3d) accepting keyframe-insertion
     // requests, if any is present in the running MOLA system. Detected the
     // same way as navstate_fuse, but optional: nullptr if none is found.
     std::shared_ptr<mola::SharedKeyframeMap> shared_keyframe_map_sink;
-#endif
 
-#if defined(MOLA_HAS_TRANSFORM_TREE_SOURCE)
     // Data source exposing a /tf tree (dataset reader or live ROS bridge), if
     // any is present in the running MOLA system. Optional: nullptr if none is
     // found, in which case the /tf tree visualization stays empty.
@@ -1820,7 +1766,6 @@ private:
     // subscribes to its localization and map), and owning it back would form a
     // reference cycle keeping both alive, and running, after the system ends.
     std::weak_ptr<mola::TransformTreeSource> transform_tree_source;
-#endif
 
     std::optional<NavState> last_motion_model_output;
 
@@ -2157,13 +2102,11 @@ private:
   /// Guarded by the wait-list mutex.
   std::map<std::string, ScanPeriodEstimate> lidar_scan_periods_;
 
-#if defined(MOLA_LO_HAS_MP2P_GRAVITY_PRIOR)
   /// Builds the yaw-free rank-2 gravity observation for the current scan from
   /// the accelerometer gravity estimate, expressed against the map-frame
   /// gravity direction captured at the map origin. nullopt if no reading yet.
   /// Caller must hold state_mtx_.
   [[nodiscard]] std::optional<mp2p_icp::GravityPrior> buildGravityPrior() const;
-#endif
 
   /// The gravity sigma [rad] actually applied this scan: the configured
   /// `imu_gravity_correction.sigma_deg`, optionally widened by the measured
@@ -2219,7 +2162,6 @@ private:
   /// express it in the map frame. Caller must hold state_mtx_.
   void captureMapOriginVerticality(const mrpt::poses::CPose3D & poseAtCapture);
 
-#if defined(MOLA_LO_HAS_MAP_GRAVITY_ESTIMATOR)
   /// Feeds one IMU observation into the map-gravity preintegrator, in the
   /// vehicle frame. Caller must hold state_mtx_.
   void accumulateImuForMapGravity(const mrpt::obs::CObservationIMU & imu);
@@ -2242,8 +2184,6 @@ private:
   /// reference and the map-gravity estimator. No-op if nothing is pending.
   /// Caller must hold state_mtx_ and NO other state mutex.
   void applyMapFrameRelevel();
-
-#endif
 
   /** The worker thread pool with 1 thread for processing saving lazy-load observations to disk */
   mutable mrpt::WorkerThreadsPool worker_disk_io_{
@@ -2329,7 +2269,6 @@ private:
   const MethodState & state() const { return state_; }
   MethodState stateCopy() const { return state_; }
 
-#ifdef MOLA_KERNEL_VIZ_HAS_METRICS
   /** Metric plot channels (mola_viz_imgui "Plots" menu); lazily registered
    *  from the first onLidarImpl() call, once visualizer_ is available.
    *  Guarded by the feature macro so this module still builds against an
@@ -2338,7 +2277,6 @@ private:
   MetricChannel::Ptr metric_icp_goodness_;
   MetricChannel::Ptr metric_onlidar_time_ms_;
   MetricChannel::Ptr metric_update_local_map_time_ms_;
-#endif
 
   // Accessing this struct in gui_ requires acquiring state_gui_mtx_
   struct StateUI
@@ -2846,10 +2784,8 @@ private:
 
   void onPublishDiagnostics();
 
-#if MOLA_HAS_DIAGNOSTICS_PROVIDER
   /// REP-107 structured diagnostics, collected by BridgeROS2 at ~1 Hz.
   void getDiagnostics(std::vector<mola::DiagnosticStatusMsg> & status) override;
-#endif
   void handleInitialLocalization();
   void handleInitialLocalizationStateEstimation();
   /// `stamp`: the time of initPose, if resetting the state estimator

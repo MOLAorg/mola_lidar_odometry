@@ -242,9 +242,7 @@ void LidarOdometry::publishMetricMapGeoreferencingData()
     mola::Georeferencing georef;
     georef.geo_coord = g.geo_coord;
     georef.T_enu_to_map = g.T_enu_to_map;
-#if defined(MOLA_KERNEL_NAVSTATE_FILTER_HAS_GEO_REFERENCE)
     state_.navstate_fuse->set_geo_reference(georef);
-#endif
   }
 
   // This will publish geo-ref data via mola_kernel API as mrpt_nav_interfaces::msg::GeoreferencingMetadata
@@ -295,7 +293,6 @@ void LidarOdometry::onPublishDiagnostics()
   module_publish_diagnostics(diag);
 }
 
-#if MOLA_HAS_DIAGNOSTICS_PROVIDER
 namespace
 {
 mola::DiagnosticKeyValue kv_d(const std::string & key, double value, int precision = 3)
@@ -491,6 +488,5 @@ void LidarOdometry::getDiagnostics(std::vector<mola::DiagnosticStatusMsg> & stat
     status.push_back(std::move(s));
   }
 }
-#endif  // MOLA_HAS_DIAGNOSTICS_PROVIDER
 
 }  // namespace mola
