@@ -1682,6 +1682,7 @@ We use colcon, the ROS2 build tool, and mola_common with utility cmake helpers.
   (`catkin_prepare_release --bump minor`): otherwise packages built against the previous patch
   release load the new library and silently corrupt memory (e.g. a struct grown by the library
   overruns the caller's stack copy).
+- **Compatibility gates:** when code is gated by a header check, feature macro or version test (`__has_include`, `*_HAS_*`, `MRPT_VERSION >= ...`) only so it builds against dependency versions already released in the active ROS 2 distros, add it to "Compatibility gates" below (gate, dependency, first version with it, date). About once a month, check whether every active (non-EOL) ROS 2 distro ships that version (`ros/rosdistro` `<distro>/distribution.yaml`, then the binary sync); once all do, delete the fallback code and the entry.
 
 ## Testing
 
@@ -1723,3 +1724,42 @@ We use colcon, the ROS2 build tool, and mola_common with utility cmake helpers.
 - Use American spelling.
 - Use anonymous namespaces instead of static.
 
+## Compatibility gates
+
+Last checked 2026-11-30, against the binary sync of humble, jazzy, kilted (active until its EOL is
+announced) and lyrical, and rosdistro for rolling (no synced binaries for its platform yet).
+MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versions are dead code.
+
+| Gate | Used in | Provided by | First version | Added | In all active distros |
+|---|---|---|---|---|---|
+| `__has_include(<mola_kernel/interfaces/DiagnosticsProvider.h>)` (`MOLA_HAS_DIAGNOSTICS_PROVIDER`) | `LidarOdometry.h`, `LidarOdometry_Publish.cpp` | mola_kernel | 2.7.0 | 2026-04-19 | yes: ready to remove |
+| `__has_include(<mola_kernel/interfaces/SharedKeyframeMap.h>)` (`MOLA_HAS_SHARED_KEYFRAME_MAP_SINK`) | `LidarOdometry.h`, `LidarOdometry_Initialize.cpp`, `LidarOdometry_ProcessScan.cpp` | mola_kernel | 3.0.0 | 2026-06-25 | yes: ready to remove |
+| `__has_include(<mola_kernel/interfaces/TransformTreeSource.h>)` (`MOLA_HAS_TRANSFORM_TREE_SOURCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,GUI}.cpp`, `test_module_lifetime.cpp` | mola_kernel | 3.1.0 | 2026-08-06 | yes: ready to remove |
+| `__has_include(<mola_kernel/interfaces/ImuBiasSource.h>)` (`MOLA_LO_HAS_IMU_BIAS_SOURCE`) | `LidarOdometry.h`, `ImuBiasCorrection.h`, `LidarOdometry_{Initialize,SensorCallbacks,GUI}.cpp`, `test_imu_bias_correction.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0), lyrical (3.3.0) |
+| `__has_include(<mola_kernel/interfaces/LocalMapCorrectionSource.h>)` (`MOLA_LO_HAS_LOCAL_MAP_REBUILD`) | `LidarOdometry.h`, `LidarOdometry_{LocalMapRebuild,Main,MapServer,Initialize,ProcessScan,InitialLocalization}.cpp`, `test_local_map_rebuild.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0), lyrical (3.3.0) |
+| `__has_include(<mola_kernel/utils/parallelism.h>)` | `apps/mola-lidar-odometry-cli.cpp` | mola_kernel | 3.4.0 | 2026-10-30 | no: lyrical (3.3.0) |
+| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_GEO_REFERENCE` | `LidarOdometry_Publish.cpp`, `apps/mola-lidar-odometry-cli.cpp` | mola_kernel | 3.0.0 | 2026-07-01 | yes: ready to remove |
+| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_TRANSFORM_FRAME`, `MOLA_POSE_LIST_HAS_TRANSFORM_LEFT_MULTIPLY` (`MOLA_LO_CAN_RELEVEL_MAP_FRAME`) | `LidarOdometry.h`, `LidarOdometry_ProcessScan.cpp`, `KeyframeDecider.{h,cpp}`, `test_map_frame_relevel.cpp` | mola_kernel, mola_pose_list | 3.2.0 | 2026-08-10 | yes: ready to remove |
+| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_FUSE_POSE_DEFERRED` | `LidarOdometry_ProcessScan.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0), lyrical (3.3.0) |
+| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0), lyrical (3.3.0) |
+| `MOLA_KERNEL_VIZ_HAS_METRICS` | `LidarOdometry.h`, `LidarOdometry_ProcessScan.cpp` | mola_kernel | 3.0.0 | 2026-07-03 | yes: ready to remove |
+| `MOLA_KERNEL_VIZ_HAS_MOVABLE_FRAMES` | `LidarOdometry_GUI.cpp` | mola_kernel | 3.0.0 | 2026-06-26 | yes: ready to remove |
+| `MOLA_VERSION_CHECK(2, 5, 0)` | `LidarOdometry_InitialLocalization.cpp` | mola_kernel | 2.5.0 | 2026-01-26 | yes: ready to remove |
+| `MOLA_POSE_LIST_HAS_KFM_POSE_PLUMBING` | `LidarOdometry_Parameters.cpp`, `KeyframeDecider.cpp`, `test_keyframe_decider.cpp` | mola_pose_list | 2.8.0 | 2026-04-28 | yes: ready to remove |
+| `__has_include(<mola_relocalization/relocalization.h>)` | `LidarOdometry_InitialLocalization.cpp`, `test_initial_global_search.cpp` | mola_relocalization | 1.0.2 | 2026-10-13 | yes: ready to remove |
+| `MOLA_RELOCALIZATION_HAS_CANDIDATES` | `LidarOdometry_InitialLocalization.cpp`, `test_initial_global_search.cpp` | mola_relocalization | 3.4.0 | 2026-10-13 | no: lyrical (3.3.0) |
+| `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0), lyrical (3.3.0) |
+| `__has_include(<mola_state_estimation_smoother/Parameters.h>)`, `MOLA_STATE_ESTIMATION_SMOOTHER_HAS_ORIENTATION_GAUGE` | `test_initial_global_search.cpp` | mola_state_estimation_smoother | 3.1.0 | 2026-10-13 | no: lyrical (3.0.2) |
+| `__has_include(<mola_imu_preintegration/MapGravityEstimator.h>)` (`MOLA_LO_HAS_MAP_GRAVITY_ESTIMATOR`, `TEST_HAS_MAP_GRAVITY_ESTIMATOR`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,SensorCallbacks,ProcessScan}.cpp`, `test_map_frame_relevel.cpp` | mola_imu_preintegration | 2.0.0 | 2026-07-26 | yes: ready to remove |
+| `MOLA_IMU_PREINT_HAS_USE_IMU_ORIENT_PARAM`, `MOLA_IMU_PREINT_HAS_INIT_TIME_WINDOW` | `LidarOdometry_InitialLocalization.cpp` | mola_imu_preintegration | 1.14.1, 2.0.0 | 2025-12-04 | yes: ready to remove |
+| `__has_include(<mp2p_icp/GravityPrior.h>)` (`MOLA_LO_HAS_MP2P_GRAVITY_PRIOR`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan}.cpp` | mp2p_icp | 2.13.0 | 2026-07-25 | yes: ready to remove |
+| `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
+| `MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS` | `IcpPrior.cpp`, `test_icp_prior.cpp` | mp2p_icp | 3.1.0 | 2026-10-25 | no: lyrical (3.0.0) |
+| `MP2P_ICP_HAS_PARAMETER_SOURCE_HAS_VARIABLE` | `LidarOdometry_AdaptiveVariables.cpp` | mp2p_icp | 3.1.0 | 2026-10-24 | no: lyrical (3.0.0) |
+| `MP2P_ICP_HAS_RENDER_HIDE_BACK_FACING` | `LidarOdometry_GUI.cpp` | mp2p_icp | 3.1.0 | 2026-10-27 | no: lyrical (3.0.0) |
+| `__has_include(<mp2p_icp_filters/estimate_up_from_normals.h>)` | `WallUpReader.cpp`, `test_wall_up_reader.cpp` | mp2p_icp | 3.1.0 | 2026-11-26 | no: lyrical (3.0.0) |
+| `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | unreleased (after 3.2.1) | 2026-11-26 | no: not released yet |
+| `MRPT_VERSION >= 0x020f0d` | `LidarOdometry_GUI.cpp` | MRPT | 2.15.13 | 2026-11-03 | yes: ready to remove (MRPT 3 is required) |
+| `MRPT_VERSION < 0x030600` | `LidarOdometry_LocalMapRebuild.cpp` | MRPT | 3.6.0 | 2026-11-04 | no: lyrical (3.3.1) |
+| `MRPT_HAS_METRIC_MAP_POINTS_VIEW` and `asPointsMapView` (grep of both headers) | `test/CMakeLists.txt` | MRPT, mola_metric_maps | 3.5.3, 3.4.0 | 2026-10-16 | no: lyrical (MRPT 3.3.1, mola 3.3.0) |
+| `mrpt_libros_bridge_VERSION >= 2.13.5` | `test/CMakeLists.txt` | mrpt_libros_bridge | 2.13.5 | 2024-07-28 | yes: ready to remove |
