@@ -823,7 +823,6 @@ void LidarOdometry::consumePendingImu(const double upToTime)
     if (params_.imu_gravity_correction.enabled) {
       state_.gravity_estimator.add(imu, params_.imu_gravity_correction.averaging_samples);
 
-#if defined(MOLA_LO_HAS_MAP_GRAVITY_ESTIMATOR)
       // 5b) Preintegrate for the map-frame gravity estimator. Unlike the
       //     accelerometer average above, this consumes EVERY sample and does not
       //     require the platform to be quasi-static.
@@ -831,7 +830,6 @@ void LidarOdometry::consumePendingImu(const double upToTime)
         // Raw readings: it estimates the gyroscope bias itself.
         accumulateImuForMapGravity(*imuPtr);
       }
-#endif
     }
   }
 }
@@ -1134,7 +1132,6 @@ void LidarOdometry::MethodState::GravityEstimator::add(
   imu_sensor_pose_timestamp = stamp;
 }
 
-#if defined(MOLA_LO_HAS_MAP_GRAVITY_ESTIMATOR)
 void LidarOdometry::accumulateImuForMapGravity(const mrpt::obs::CObservationIMU & imu)
 {
   // Caller holds imu_state_mtx_ (state_.map_gravity).
@@ -1175,7 +1172,6 @@ void LidarOdometry::accumulateImuForMapGravity(const mrpt::obs::CObservationIMU 
 
   mg.preintegrator.integrate_measurement(rot(a_s), rot(w_s), dt);
 }
-#endif
 
 std::optional<std::pair<double, double>>
 LidarOdometry::MethodState::GravityEstimator::estimatedPitchRoll(

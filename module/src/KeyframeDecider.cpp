@@ -110,7 +110,6 @@ KeyframeDecider::Decision KeyframeDecider::check(
 
   d.create = isFirstPose || d.translation > maxTranslation || d.rotation > maxRotation;
 
-#if defined(MOLA_POSE_LIST_HAS_KFM_POSE_PLUMBING)
   // A volume is only "occupied" once enough keyframes were taken from it.
   // Used by non-repetitive-scan lidars, which need several scans per spot.
   if (!d.create && opts.min_nearby_poses_occupied > 1) {
@@ -119,10 +118,6 @@ KeyframeDecider::Decision KeyframeDecider::check(
       d.create = true;
     }
   }
-#else
-  // Older mola_pose_list: countNearby() unavailable, min_nearby_poses_occupied
-  // has no effect.
-#endif
 
   return d;
 }
@@ -178,7 +173,6 @@ void KeyframeDecider::removeAllFartherThan(const mrpt::poses::CPose3D & pose, do
   recent_.swap(kept);
 }
 
-#if defined(MOLA_POSE_LIST_HAS_TRANSFORM_LEFT_MULTIPLY)
 void KeyframeDecider::transform_left_multiply(const mrpt::poses::CPose3D & b)
 {
   if (!temporal_) {
@@ -190,6 +184,5 @@ void KeyframeDecider::transform_left_multiply(const mrpt::poses::CPose3D & b)
     e.second = b + e.second;
   }
 }
-#endif
 
 }  // namespace mola

@@ -335,7 +335,6 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     if (cfg.has("imu_gravity_correction")) {
       params_.imu_gravity_correction.initialize(cfg["imu_gravity_correction"]);
 
-#if defined(MOLA_LO_HAS_MAP_GRAVITY_ESTIMATOR)
       if (params_.imu_gravity_correction.map_gravity.enabled) {
         state_.map_gravity.estimator.parameters.load_from(
           params_.imu_gravity_correction.map_gravity.estimator_params);
@@ -351,27 +350,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
             "keyframe.");
         }
       }
-#else
-      if (params_.imu_gravity_correction.map_gravity.enabled) {
-        MRPT_LOG_WARN(
-          "imu_gravity_correction.map_gravity is enabled but this build "
-          "lacks mola::imu::MapGravityEstimator; the verticality reference "
-          "will remain frozen at the first keyframe.");
-      }
-#endif
     }
-
-#if !defined(MOLA_LO_HAS_MP2P_GRAVITY_PRIOR)
-    // Built against an mp2p_icp without the rank-2 gravity prior: degrade to
-    // the legacy path instead of failing, so older setups keep working.
-    if (params_.imu_gravity_correction.enabled && params_.imu_gravity_correction.use_rank2_prior) {
-      MRPT_LOG_WARN(
-        "imu_gravity_correction.use_rank2_prior requires a newer mp2p_icp "
-        "providing mp2p_icp::GravityPrior; falling back to the legacy "
-        "pose-prior path.");
-      params_.imu_gravity_correction.use_rank2_prior = false;
-    }
-#endif
 
     // The odometry attitude source feeds the rank-2 prior's reading only. The
     // legacy pose-prior path derives its tilt straight from the accelerometer,
@@ -608,7 +587,6 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     MRPT_LOG_DEBUG("Attached to the state estimation module");
   }
 
-#if defined(MOLA_HAS_SHARED_KEYFRAME_MAP_SINK)
   // Optional: a central-map backend (e.g. mola_mapper_3d) accepting
   // keyframe-insertion requests. Unlike navstate_fuse, this is NOT required:
   // most systems still write their own local .simplemap only.
@@ -619,7 +597,6 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
       MRPT_LOG_DEBUG("Detected a SharedKeyframeMap sink: will push central-map keyframes to it.");
     }
   }
-#endif
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
   startLocalMapRebuild();
 #endif
@@ -647,7 +624,6 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
   }
 #endif
 
-#if defined(MOLA_HAS_TRANSFORM_TREE_SOURCE)
   // Optional: a data source exposing a /tf tree, used only by the (opt-in)
   // tf-tree visualization. Absent in datasets without /tf, which is fine.
   {
@@ -661,7 +637,6 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
         "mola::TransformTreeSource: nothing will be drawn.");
     }
   }
-#endif
 
   const auto navStateFuse = state_.navstate_fuse;
   lckServices.unlock();

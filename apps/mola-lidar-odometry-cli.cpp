@@ -1959,7 +1959,6 @@ int main_odometry(Cli & cli)
 
   if (cli.arg_outGeoRef.isSet()) {
     const auto fil = cli.arg_outGeoRef.getValue();
-#if defined(MOLA_KERNEL_NAVSTATE_FILTER_HAS_GEO_REFERENCE)
     if (const auto g = stateEstimatorAsNavState->get_geo_reference(); g.has_value()) {
       mp2p_icp::metric_map_t::Georeferencing mg;
       mg.geo_coord = g->geo_coord;
@@ -1978,11 +1977,6 @@ int main_odometry(Cli & cli)
                 << std::endl;  // NOLINT(performance-avoid-endl)
       removeStaleOutput(fil);
     }
-#else
-    std::cerr << "\nWARNING: this MOLA version cannot query geo-references; nothing written to "
-              << fil << std::endl;  // NOLINT(performance-avoid-endl)
-    removeStaleOutput(fil);
-#endif
   }
 
   if (cli.arg_outSimpleMap.isSet()) {

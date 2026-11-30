@@ -47,9 +47,7 @@
 #include "synthetic_world.h"
 
 // The global search and these scenarios need recent enough dependencies:
-#if __has_include(<mola_relocalization/relocalization.h>)
 #include <mola_relocalization/relocalization.h>
-#endif
 #if __has_include(<mola_state_estimation_smoother/Parameters.h>)
 #include <mola_state_estimation_smoother/Parameters.h>
 #endif
