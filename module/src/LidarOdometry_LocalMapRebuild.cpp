@@ -44,12 +44,12 @@ namespace mola
 namespace
 {
 /** The keyframe metadata written by LidarOdometry::appendKeyframeMetadataObs(),
- *  if any. */
+ *  if any, and of a format version this code reads (1). */
 std::optional<mrpt::containers::yaml> keyframe_metadata(const mrpt::obs::CSensoryFrame & sf)
 {
 #if defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
   auto y = mp2p_icp::get_keyframe_metadata(sf);
-  if (y && y->has("local_velocity_buffer")) {
+  if (y && y->has("local_velocity_buffer") && mp2p_icp::keyframe_metadata_version(*y) == 1) {
     return y;
   }
   return std::nullopt;
@@ -62,7 +62,9 @@ std::optional<mrpt::containers::yaml> keyframe_metadata(const mrpt::obs::CSensor
     }
     try {
       auto y = mrpt::containers::yaml::FromText(c->text);
-      if (y.isMap() && y.has("local_velocity_buffer")) {
+      if (
+        y.isMap() && y.has("local_velocity_buffer") &&
+        (!y.has("version") || y["version"].as<int>() == 1)) {
         return y;
       }
     } catch (const std::exception &) {

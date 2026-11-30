@@ -3044,12 +3044,16 @@ void LidarOdometry::doUpdateSimpleMap(
     }
     for (std::size_t i = 0; i < attached.size(); i++) {
       const auto & o = attached[i];
-      // The same observation may match more than one source, or be in `sf`:
+      // The same observation may match more than one source, or be in `sf`.
+      // A keyframe metadata comment of the input is not attached: this
+      // keyframe gets its own.
       const bool dup =
         std::find(attached.begin(), attached.begin() + static_cast<std::ptrdiff_t>(i), o) !=
           attached.begin() + static_cast<std::ptrdiff_t>(i) ||
         std::any_of(sf.begin(), sf.end(), [&](const auto & e) { return e == o; });
-      if (!dup) {
+      const bool inputMetadata = o->sensorLabel == "metadata" &&
+                                 dynamic_cast<const mrpt::obs::CObservationComment *>(o.get());
+      if (!dup && !inputMetadata) {
         keyframe_obs->insert(keyframeObservation(o));
       }
     }
