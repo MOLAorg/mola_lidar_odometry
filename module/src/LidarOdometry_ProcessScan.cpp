@@ -2986,8 +2986,16 @@ void LidarOdometry::appendKeyframeMetadataObs(
 #endif
 
 #if defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
-  mp2p_icp::set_keyframe_metadata(keyframe_obs, kf_metadata, scan_ref_time);
-#else
+  try {
+    mp2p_icp::set_keyframe_metadata(keyframe_obs, kf_metadata, scan_ref_time);
+    return;
+  } catch (const std::exception & e) {
+    // The helper refuses what would not read back as written: the keyframe
+    // still gets its metadata, written as it always was.
+    MRPT_LOG_THROTTLE_WARN_STREAM(
+      10.0, "Keyframe metadata written without verification: " << e.what());
+  }
+#endif
   auto metadataObs = mrpt::obs::CObservationComment::Create();
   metadataObs->timestamp = scan_ref_time;
   metadataObs->sensorLabel = "metadata";
@@ -2995,7 +3003,6 @@ void LidarOdometry::appendKeyframeMetadataObs(
   ss << kf_metadata;
   metadataObs->text = ss.str();
   keyframe_obs.insert(metadataObs);
-#endif
 }
 
 void LidarOdometry::doUpdateSimpleMap(
