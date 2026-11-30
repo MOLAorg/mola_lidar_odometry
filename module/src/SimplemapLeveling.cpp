@@ -16,6 +16,9 @@
  */
 
 #include <mola_lidar_odometry/SimplemapLeveling.h>
+#if __has_include(<mp2p_icp/keyframe_metadata.h>)
+#include <mp2p_icp/keyframe_metadata.h>
+#endif
 #include <mrpt/core/exceptions.h>
 #include <mrpt/poses/CPose3DPDF.h>
 #include <mrpt/system/datetime.h>
@@ -24,14 +27,22 @@
 
 std::optional<mrpt::Clock::time_point> mola::keyframe_stamp(const mrpt::obs::CSensoryFrame & sf)
 {
+#if defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
+  if (const auto md = mp2p_icp::find_keyframe_metadata_obs(sf);
+      md && md->timestamp != mrpt::system::InvalidTimeStamp()) {
+    return md->timestamp;
+  }
+#endif
   std::optional<mrpt::Clock::time_point> first;
   for (const auto & o : sf) {
     if (!o || o->timestamp == mrpt::system::InvalidTimeStamp()) {
       continue;
     }
+#if !defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
     if (o->sensorLabel == "metadata") {
       return o->timestamp;
     }
+#endif
     if (!first) {
       first = o->timestamp;
     }

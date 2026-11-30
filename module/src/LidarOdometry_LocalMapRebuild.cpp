@@ -20,6 +20,9 @@
 
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
 
+#if __has_include(<mp2p_icp/keyframe_metadata.h>)
+#include <mp2p_icp/keyframe_metadata.h>
+#endif
 #include <mp2p_icp/metricmap.h>
 #include <mp2p_icp/pointcloud_field_utils.h>
 #include <mrpt/containers/yaml.h>
@@ -44,6 +47,13 @@ namespace
  *  if any. */
 std::optional<mrpt::containers::yaml> keyframe_metadata(const mrpt::obs::CSensoryFrame & sf)
 {
+#if defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
+  auto y = mp2p_icp::get_keyframe_metadata(sf);
+  if (y && y->has("local_velocity_buffer")) {
+    return y;
+  }
+  return std::nullopt;
+#else
   for (std::size_t i = 0; i < sf.size(); i++) {
     const auto c =
       std::dynamic_pointer_cast<const mrpt::obs::CObservationComment>(sf.getObservationByIndex(i));
@@ -60,6 +70,7 @@ std::optional<mrpt::containers::yaml> keyframe_metadata(const mrpt::obs::CSensor
     }
   }
   return std::nullopt;
+#endif
 }
 
 /** The newest sample at or before t, or the oldest one if all are later. */

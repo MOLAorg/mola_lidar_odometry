@@ -26,6 +26,9 @@
 
 // mp2p_icp:
 #include <mp2p_icp_filters/FilterDeskew.h>
+#if __has_include(<mp2p_icp/keyframe_metadata.h>)
+#include <mp2p_icp/keyframe_metadata.h>
+#endif
 
 // MRPT:
 #include <mrpt/core/get_env.h>
@@ -2940,10 +2943,7 @@ void LidarOdometry::appendKeyframeMetadataObs(
 {
   using namespace std::string_literals;
 
-  auto metadataObs = mrpt::obs::CObservationComment::Create();
-  metadataObs->timestamp = scan_ref_time;
-  metadataObs->sensorLabel = "metadata";
-
+  // The keyframe metadata (see the "MOLA keyframe metadata" docs page):
   mrpt::containers::yaml kf_metadata = mrpt::containers::yaml::Map();
   std::optional<mrpt::math::TBoundingBoxf> bbox;
   for (const auto & [layerName, layerMap] : observation.layers) {
@@ -2985,12 +2985,17 @@ void LidarOdometry::appendKeyframeMetadataObs(
   }
 #endif
 
-  // convert yaml to string:
+#if defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
+  mp2p_icp::set_keyframe_metadata(keyframe_obs, kf_metadata, scan_ref_time);
+#else
+  auto metadataObs = mrpt::obs::CObservationComment::Create();
+  metadataObs->timestamp = scan_ref_time;
+  metadataObs->sensorLabel = "metadata";
   std::stringstream ss;
   ss << kf_metadata;
   metadataObs->text = ss.str();
-
   keyframe_obs.insert(metadataObs);
+#endif
 }
 
 void LidarOdometry::doUpdateSimpleMap(
