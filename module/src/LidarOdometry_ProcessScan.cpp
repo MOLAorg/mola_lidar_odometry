@@ -26,6 +26,9 @@
 
 // mp2p_icp:
 #include <mp2p_icp_filters/FilterDeskew.h>
+#if __has_include(<mp2p_icp/keyframe_metadata.h>)
+#include <mp2p_icp/keyframe_metadata.h>
+#endif
 
 // MRPT:
 #include <mrpt/core/get_env.h>
@@ -2940,10 +2943,7 @@ void LidarOdometry::appendKeyframeMetadataObs(
 {
   using namespace std::string_literals;
 
-  auto metadataObs = mrpt::obs::CObservationComment::Create();
-  metadataObs->timestamp = scan_ref_time;
-  metadataObs->sensorLabel = "metadata";
-
+  // The keyframe metadata (see the "MOLA keyframe metadata" docs page):
   mrpt::containers::yaml kf_metadata = mrpt::containers::yaml::Map();
   std::optional<mrpt::math::TBoundingBoxf> bbox;
   for (const auto & [layerName, layerMap] : observation.layers) {
@@ -2985,11 +2985,23 @@ void LidarOdometry::appendKeyframeMetadataObs(
   }
 #endif
 
-  // convert yaml to string:
+#if defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
+  try {
+    mp2p_icp::set_keyframe_metadata(keyframe_obs, kf_metadata, scan_ref_time);
+    return;
+  } catch (const std::exception & e) {
+    // The helper refuses what would not read back as written: the keyframe
+    // still gets its metadata, written as it always was.
+    MRPT_LOG_THROTTLE_WARN_STREAM(
+      10.0, "Keyframe metadata written without verification: " << e.what());
+  }
+#endif
+  auto metadataObs = mrpt::obs::CObservationComment::Create();
+  metadataObs->timestamp = scan_ref_time;
+  metadataObs->sensorLabel = "metadata";
   std::stringstream ss;
   ss << kf_metadata;
   metadataObs->text = ss.str();
-
   keyframe_obs.insert(metadataObs);
 }
 
@@ -3039,12 +3051,16 @@ void LidarOdometry::doUpdateSimpleMap(
     }
     for (std::size_t i = 0; i < attached.size(); i++) {
       const auto & o = attached[i];
-      // The same observation may match more than one source, or be in `sf`:
+      // The same observation may match more than one source, or be in `sf`.
+      // A keyframe metadata comment of the input is not attached: this
+      // keyframe gets its own.
       const bool dup =
         std::find(attached.begin(), attached.begin() + static_cast<std::ptrdiff_t>(i), o) !=
           attached.begin() + static_cast<std::ptrdiff_t>(i) ||
         std::any_of(sf.begin(), sf.end(), [&](const auto & e) { return e == o; });
-      if (!dup) {
+      const bool inputMetadata = o->sensorLabel == "metadata" &&
+                                 dynamic_cast<const mrpt::obs::CObservationComment *>(o.get());
+      if (!dup && !inputMetadata) {
         keyframe_obs->insert(keyframeObservation(o));
       }
     }

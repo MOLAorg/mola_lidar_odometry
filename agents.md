@@ -301,6 +301,16 @@ without an estimate pass through. `MOLA_LO_USE_IMU_BIAS_SOURCE` (default true).
 The GUI Status tab shows the current estimate of the IMU in use
 (`imu_bias_status_lines()`, queried at GUI rate), if there is a bias source.
 
+## Keyframe metadata (the `metadata` comment of each keyframe)
+
+`appendKeyframeMetadataObs()` writes the keys MLO owns (`frame_bbox_min/max`,
+`local_velocity_buffer`, `deskew_twist`, `map_frame_relevel_rotation`) as the "MOLA keyframe
+metadata" (MOLA docs page `simplemap-keyframe-metadata`), through mp2p_icp's
+`set_keyframe_metadata()` / `get_keyframe_metadata()` when available
+(`MP2P_ICP_HAS_KEYFRAME_METADATA`). Other tools add their own keys to the same comment (e.g.
+`place`); every reader and rewriter keeps the keys it does not know. A missing `version` key is
+v1. Changing the layout of an existing key needs a version bump; adding keys does not.
+
 ## Observations attached to simplemap keyframes
 
 `state_.attach_sources` (`KeyframeAttachmentBuffer`, `KeyframeAttachments.h`): one buffer
@@ -1753,3 +1763,4 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MRPT_VERSION < 0x030600` | `LidarOdometry_LocalMapRebuild.cpp` | MRPT | 3.6.0 | 2026-11-04 | no: lyrical (3.3.1) |
 | `MRPT_HAS_METRIC_MAP_POINTS_VIEW` and `asPointsMapView` (grep of both headers) | `test/CMakeLists.txt` | MRPT, mola_metric_maps | 3.5.3, 3.4.0 | 2026-10-16 | no: lyrical (MRPT 3.3.1, mola 3.3.0) |
 | `mrpt_libros_bridge_VERSION >= 2.13.5` | `test/CMakeLists.txt` | mrpt_libros_bridge | 2.13.5 | 2024-07-28 | yes: ready to remove |
+| `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | mp2p_icp 3.3.0 (unreleased) | 2026-11-30 | no |

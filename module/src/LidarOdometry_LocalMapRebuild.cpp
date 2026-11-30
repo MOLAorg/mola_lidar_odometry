@@ -20,6 +20,9 @@
 
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
 
+#if __has_include(<mp2p_icp/keyframe_metadata.h>)
+#include <mp2p_icp/keyframe_metadata.h>
+#endif
 #include <mp2p_icp/metricmap.h>
 #include <mp2p_icp/pointcloud_field_utils.h>
 #include <mrpt/containers/yaml.h>
@@ -41,9 +44,16 @@ namespace mola
 namespace
 {
 /** The keyframe metadata written by LidarOdometry::appendKeyframeMetadataObs(),
- *  if any. */
+ *  if any, and of a format version this code reads (1). */
 std::optional<mrpt::containers::yaml> keyframe_metadata(const mrpt::obs::CSensoryFrame & sf)
 {
+#if defined(MP2P_ICP_HAS_KEYFRAME_METADATA)
+  auto y = mp2p_icp::get_keyframe_metadata(sf);
+  if (y && y->has("local_velocity_buffer") && mp2p_icp::keyframe_metadata_version(*y) == 1) {
+    return y;
+  }
+  return std::nullopt;
+#else
   for (std::size_t i = 0; i < sf.size(); i++) {
     const auto c =
       std::dynamic_pointer_cast<const mrpt::obs::CObservationComment>(sf.getObservationByIndex(i));
@@ -52,7 +62,9 @@ std::optional<mrpt::containers::yaml> keyframe_metadata(const mrpt::obs::CSensor
     }
     try {
       auto y = mrpt::containers::yaml::FromText(c->text);
-      if (y.isMap() && y.has("local_velocity_buffer")) {
+      if (
+        y.isMap() && y.has("local_velocity_buffer") &&
+        (!y.has("version") || y["version"].as<int>() == 1)) {
         return y;
       }
     } catch (const std::exception &) {
@@ -60,6 +72,7 @@ std::optional<mrpt::containers::yaml> keyframe_metadata(const mrpt::obs::CSensor
     }
   }
   return std::nullopt;
+#endif
 }
 
 /** The newest sample at or before t, or the oldest one if all are later. */
