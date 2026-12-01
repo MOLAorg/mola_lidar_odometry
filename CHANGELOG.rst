@@ -2,6 +2,19 @@
 Changelog for package mola_lidar_odometry
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Behavior change: gyro_rotation_prior is off by default again (C++ and pipelines); new ROS 2 launch argument gyro_rotation_prior. (`#276 <https://github.com/MOLAorg/mola_lidar_odometry/issues/276>`_)
+* Behavior change: after an initial global search, the found pose is carried forward with a relative odometry source (initial_localization.global_search.motion_odometry_sensor_label, env MOLA_LO_INIT_GLOBAL_SEARCH_MOTION_ODOMETRY; set automatically by the ROS 2 launch when external odometry is fed), not with the state estimator; without one, the vehicle is assumed still. (`#278 <https://github.com/MOLAorg/mola_lidar_odometry/issues/278>`_)
+* Optional scan decimation: MOLA_MIN_TIME_BETWEEN_SCANS (launch argument min_time_between_scans), and an adaptive policy driven by gyroscope rotation, speed and registration quality (MOLA_ADAPTIVE_DECIMATION, launch argument adaptive_decimation; requires gyro_rotation_prior); skipped scans are reported in the diagnostics. (`#274 <https://github.com/MOLAorg/mola_lidar_odometry/issues/274>`_, `#275 <https://github.com/MOLAorg/mola_lidar_odometry/issues/275>`_)
+* GUI: optional separate 3D view of the local map (MOLA_GUI_LOCAL_MAP_VIEW), showing the map as it was before each rebuild from a mola::LocalMapCorrectionSource. (`#273 <https://github.com/MOLAorg/mola_lidar_odometry/issues/273>`_)
+* CLI: optional leveling of the fused path and the output simplemap from plumb walls (--output-fused-gravity-leveled-walls and -walls-only, --output-simplemap-gravity-leveled), with a tilt limit of its own, a walls-vs-floors consistency check, leveling by place, an optional warm-up, and consistent corrections on revisits of a place. Some of these options need a recent mp2p_icp, detected at configure time. (`#280 <https://github.com/MOLAorg/mola_lidar_odometry/issues/280>`_, `#281 <https://github.com/MOLAorg/mola_lidar_odometry/issues/281>`_, `#285 <https://github.com/MOLAorg/mola_lidar_odometry/issues/285>`_)
+* New LidarOdometry::setLocalMapScanCallback(), called for every scan inserted into the local map. (`#280 <https://github.com/MOLAorg/mola_lidar_odometry/issues/280>`_)
+* Keyframe metadata is read and written with the mp2p_icp keyframe metadata helpers when available; simplemaps are byte-identical. (`#287 <https://github.com/MOLAorg/mola_lidar_odometry/issues/287>`_)
+* Fix linking on macOS. (`#277 <https://github.com/MOLAorg/mola_lidar_odometry/issues/277>`_)
+* Requires MRPT 3; build compatibility code for older mola_kernel, mola_pose_list, mola_imu_preintegration and mp2p_icp versions removed. package.xml requires mp2p_icp >= 3.2.1 (the last release). (`#286 <https://github.com/MOLAorg/mola_lidar_odometry/issues/286>`_, `#288 <https://github.com/MOLAorg/mola_lidar_odometry/issues/288>`_)
+* Contributors: Dhruv Patel, Jose Luis Blanco-Claraco
+
 3.6.0 (2026-11-20)
 ------------------
 * ICP rotation prior from the gyroscope (gyro_rotation_prior), enabled by default.
