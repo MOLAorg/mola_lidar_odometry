@@ -2,8 +2,8 @@
 Changelog for package mola_lidar_odometry
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-12-01)
+------------------
 * Behavior change: gyro_rotation_prior is off by default again (C++ and pipelines); new ROS 2 launch argument gyro_rotation_prior. (`#276 <https://github.com/MOLAorg/mola_lidar_odometry/issues/276>`_)
 * Behavior change: after an initial global search, the found pose is carried forward with a relative odometry source (initial_localization.global_search.motion_odometry_sensor_label, env MOLA_LO_INIT_GLOBAL_SEARCH_MOTION_ODOMETRY; set automatically by the ROS 2 launch when external odometry is fed), not with the state estimator; without one, the vehicle is assumed still. (`#278 <https://github.com/MOLAorg/mola_lidar_odometry/issues/278>`_)
 * Optional scan decimation: MOLA_MIN_TIME_BETWEEN_SCANS (launch argument min_time_between_scans), and an adaptive policy driven by gyroscope rotation, speed and registration quality (MOLA_ADAPTIVE_DECIMATION, launch argument adaptive_decimation; requires gyro_rotation_prior); skipped scans are reported in the diagnostics. (`#274 <https://github.com/MOLAorg/mola_lidar_odometry/issues/274>`_, `#275 <https://github.com/MOLAorg/mola_lidar_odometry/issues/275>`_)
