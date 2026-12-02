@@ -1496,10 +1496,12 @@ Trajectory-to-trajectory comparisons are only meaningful under all of:
   accuracy-neutral over 49 sequences before being adopted, so it buys
   reproducibility rather than accuracy.
 
-`mola-lidar-odometry-cli`, like `mola-cli`, caps TBB to the physical cores (or
+`mola-lidar-odometry-cli`, like `mola-cli`, caps TBB to min(physical cores, 4) (or
 `MOLA_MAX_THREADS`): the parallel reductions are deterministic, so the cap does not change
-results, only CPU use (offline: 16 hardware threads, same speed as 8 at 2x the CPU; at 10 Hz:
-5.4-6.3 cores vs 2.1, scans 23 vs 28 ms).
+results (trajectories byte-identical, checked at 1 to 8 threads), only CPU use and time per
+scan. On 8 cores, against 8 threads: 4 threads use 24-31% less CPU for 0-17% more wall offline,
+22-29% less at sensor rate; 2 threads 41-48% less for 6-45% more wall offline. Batch sweeps that
+run several jobs at once should set `MOLA_MAX_THREADS=2`.
 
 The smoother also needs `-l <libmola_state_estimation_smoother.so>`; the CLI
 does not load that plugin by default and the class factory otherwise fails with
