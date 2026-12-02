@@ -1764,3 +1764,6 @@ Local map `mola::VoxelStatsMap` (layer `cells`) matched by `mp2p_icp::Matcher_Vo
 side `point_covs` (`FilterPointCovariances` in `observations_filter_2nd_pass`); everything else is
 the GICP pipeline's blocks, with the map insertion gate overridden to 0.2 m / 2 deg. The shipped
 pipelines do not import any of these files.
+`lidar3d-gicp-dual-cells.yaml` keeps the GICP point map and adds the cell layer (scan side
+`points`, fed at the point map's keyframes) as a second cov2cov block; `MOLA_CELLS_WEIGHT`
+(default 0.25) sets its share.

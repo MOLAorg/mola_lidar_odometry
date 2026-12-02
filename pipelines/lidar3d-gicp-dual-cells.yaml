@@ -1,0 +1,73 @@
+# =====================================================================================
+# Pipeline: GICP over a point map AND a map of surface statistics, matched jointly
+#
+# The local map holds two representations of the same surroundings:
+#
+#   * `localmap`: the shipped point map, matched cov-to-cov (as lidar3d-gicp.yaml)
+#   * `cells`:    a mola::VoxelStatsMap, the decimated scan points matched against
+#                 its cells (Matcher_VoxelCell, scan_side: points)
+#
+# Both matchers write cov2cov pairings into the same set, so Solver_GaussNewton
+# sums them into one normal equation, under one robust kernel and one Birge
+# balance. A metric cell pairing carries 10-20x the information of a GICP one,
+# whose covariances are a shape (unit in-plane variance), not meters: the cell
+# block's share is set with MOLA_CELLS_WEIGHT (1/16, 1/4 and 1 make a cell pair
+# worth about 1, 4 and 16 GICP pairs).
+# =====================================================================================
+
+$import: lidar3d-gicp.yaml
+
+params:
+  pipeline_name: "GICP over a point map AND a map of surface statistics" # For display/debug only
+
+icp_settings_with_vel:
+  matchers:
+    $append:
+      - class: mp2p_icp::Matcher_VoxelCell
+        params:
+          scan_side: points
+          layerMatches:
+            - { global: "${MOLA_CELLS_LAYER_NAME|cells}", local: "decimated_for_icp" }
+          weight: ${MOLA_CELLS_WEIGHT|0.25}
+          residual_sigma: ${MOLA_CELLS_RESIDUAL_SIGMA|0.01} # [m]
+          information_floor: ${MOLA_CELLS_INFORMATION_FLOOR|1e-3} # [m^-2]
+          neighbor_fallback: ${MOLA_CELLS_NEIGHBOR_FALLBACK|true}
+          max_mahalanobis: ${MOLA_CELLS_MAX_MAHALANOBIS|0} # 0: off
+          pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|3000}
+
+# The imported point-map generator is kept, and the cell layer is added after it:
+localmap_generator:
+  $append:
+    - class_name: mp2p_icp_filters::Generator
+      params:
+        target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
+        throw_on_unhandled_observation_class: true
+        process_class_names_regex: "" # NONE: don't process observations in the generator.
+        metric_map_definition:
+          class: mola::VoxelStatsMap
+          plugin: "libmola_metric_maps.so"
+          creationOpts:
+            voxel_size: ${MOLA_CELLS_VOXEL_SIZE|0.5} # [m]
+          insertOpts:
+            equal_weight_per_scan: ${MOLA_CELLS_EQUAL_WEIGHT_PER_SCAN|true}
+            min_scans_active: ${MOLA_CELLS_MIN_SCANS|5}
+            min_points_active: ${MOLA_CELLS_MIN_POINTS|5}
+            plane_max_thickness: ${MOLA_CELLS_PLANE_MAX_THICKNESS|0.03}
+            plane_min_ratio: ${MOLA_CELLS_PLANE_MIN_RATIO|20.0}
+            max_scans_per_cell: ${MOLA_CELLS_MAX_SCANS_PER_CELL|0}
+            remove_cells_farther_than: "${MOLA_CELLS_MAP_EXTENT|$f{max(100.0, 1.0*ESTIMATED_OBSERVATION_RADIUS)}}" # [m]
+            max_cells: ${MOLA_CELLS_MAX_CELLS|5000000}
+          likelihoodOpts: ~
+          renderOpts:
+            point_size: ${MOLA_CELLS_POINT_SIZE|3.0}
+
+# Same for the insertion of each keyframe into both layers:
+insert_observation_into_local_map:
+  $append:
+    - class_name: mp2p_icp_filters::FilterMerge
+      params:
+        name: "FilterMerge (map into cells)"
+        input_pointcloud_layer: "${MOLA_CELLS_MAP_INPUT_LAYER|decimated_for_map}"
+        target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
+        input_layer_in_local_coordinates: true
+        robot_pose: [robot_x, robot_y, robot_z, robot_yaw, robot_pitch, robot_roll]
