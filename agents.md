@@ -202,6 +202,10 @@ Check: `grep -rn MOLA_NEW_VAR` over both repos must hit every place above.
   no `/tf` and the dataset publishes no calibration. IMU de-skew with each
   lidar's own IMU, except the VLP-16 (borrowed IMU, not validated); the Livox
   IMUs report units of g, converted automatically.
+- **odyssey** (car, OS1-128 + an INS IMU already in the LiDAR frame) ships
+  per-sweep files and text IMU logs, not bags: the profile takes a rosbag2
+  conversion whose topics and frames are documented in its header.
+  `base_link` is the LiDAR; IMU de-skew and IMU-derived initial pitch/roll.
 - **oxford-spires** stitches multipart sequences, ordering the `raw/ros2bag/`
   parts by their trailing `_<n>` numerically.
 - **ouster** is gui-only: a live source, which the offline CLI cannot read.

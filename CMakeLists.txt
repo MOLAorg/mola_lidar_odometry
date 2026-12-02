@@ -316,6 +316,7 @@ set(MOLA_LO_DATASET_WRAPPERS
     mulran
     newer-college
     ntu-viral
+    odyssey
     oxford-spires
     paris-luco
     rawlog
