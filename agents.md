@@ -1128,6 +1128,16 @@ even fed), it is scanned newest-first and left as soon as
 `min_nearby_poses_occupied` matches, and `insert()` clamps non-monotonic
 timestamps so the time-ordered pruning stays valid.
 
+**Between keyframes (optional):** a pipeline file may add
+`insert_observation_between_keyframes` (a filter list, as
+`insert_observation_into_local_map`) with its policy in
+`params.local_map_updates.between_keyframes` (the same keys). A third decider,
+`state_.kf_decider_between_keyframes`, gets every scan inserted by either
+pipeline; a scan that is not a keyframe but passes it (and the keyframe's other
+conditions: good ICP, mapping on, motion model, not frozen) is merged with that
+pipeline instead. Meant for layers whose update is cheap (cell statistics). Not
+replayed by a local map rebuild, which uses the keyframe pipeline only.
+
 ## Non-repetitive (solid-state) LiDARs (e.g. Livox AVIA)
 
 Spinning LiDARs (Velodyne, Ouster, ...) cover their full FOV every rotation, so

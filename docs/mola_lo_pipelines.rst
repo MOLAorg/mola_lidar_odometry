@@ -943,6 +943,11 @@ Local map update
 - ``MOLA_MIN_ROT_BETWEEN_MAP_UPDATES`` (In degrees. Default: heuristic formula, see YAML file): Minimum angle in degrees
   between updates to the local map.
 
+  A pipeline file can also feed some layers between keyframes (e.g. a map of cell statistics, whose update is cheap):
+  an ``insert_observation_between_keyframes`` filter list, in the format of ``insert_observation_into_local_map``,
+  with its own distance policy in ``params.local_map_updates.between_keyframes`` (the same keys), measured against
+  the scans inserted by either list.
+
 - ``MOLA_LOCAL_MAP_MAX_SIZE`` (In meters; default: heuristic formula, see YAML file): Parts of the local metric map farther
   away than this distance, measured from the current robot pose, will be removed. This saves memory and avoids
   inconsistencies before loop-closure (which is handled outside of the LO module).
