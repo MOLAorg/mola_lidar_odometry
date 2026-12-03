@@ -1757,3 +1757,10 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MRPT_VERSION < 0x030600` | `LidarOdometry_LocalMapRebuild.cpp` | MRPT | 3.6.0 | 2026-11-04 | no: lyrical (3.3.1) |
 | `MRPT_HAS_METRIC_MAP_POINTS_VIEW` and `asPointsMapView` (grep of both headers) | `test/CMakeLists.txt` | MRPT, mola_metric_maps | 3.5.3, 3.4.0 | 2026-10-16 | no: lyrical (MRPT 3.3.1, mola 3.3.0) |
 | `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | mp2p_icp 3.3.0 (unreleased) | 2026-11-30 | no |
+
+## Cells pipeline (`lidar3d-cells.yaml`, experimental)
+
+Local map `mola::VoxelStatsMap` (layer `cells`) matched by `mp2p_icp::Matcher_VoxelCell`, scan
+side `point_covs` (`FilterPointCovariances` in `observations_filter_2nd_pass`); everything else is
+the GICP pipeline's blocks, with the map insertion gate overridden to 0.2 m / 2 deg. The shipped
+pipelines do not import any of these files.
