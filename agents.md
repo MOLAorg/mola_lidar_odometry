@@ -995,7 +995,9 @@ them to `pending_imu_` (`PendingImuBuffer`, `ImuScanSync.h`) and updates
 `latest_imu_time_`, inline on the sensor-input thread. A scan is held on
 `worker_lidar_wait_for_imu_list_` (`ScanImuWaitList`) until `latest_imu_time_`
 reaches the scan's own coverage end (its timestamp plus the estimated scan
-period, frozen when the scan is parked). `processLidarScan()` then calls
+period, frozen when the scan is parked), within
+`ScanImuWaitList::COVERAGE_STAMP_TOLERANCE` (10 us, for the rounding of the
+doubles). `processLidarScan()` then calls
 `consumePendingImu()`, which feeds every buffered sample up to that same time,
 in timestamp order, into the de-skew velocity buffer, the pitch/roll
 calibrator and the gravity estimators.
