@@ -148,6 +148,29 @@ TEST(ScanImuWaitList, ReleasesOnlyFullyCoveredScans)
   EXPECT_EQ(list.size(), 0U);
 }
 
+// A coverage end computed from double stamps may land a few ulps past the IMU
+// reading stamped at the next scan's start. That reading must still release
+// the scan: otherwise it waits for one more IMU sample, i.e. until after the
+// next scan has arrived.
+TEST(ScanImuWaitList, CoverageEndRoundingDoesNotDelayTheRelease)
+{
+  const double t0 = 256.0;
+  const double t1 = 256.1;
+  const double t2 = 256.2;
+  const double coverageEnd = t1 + (t1 - t0);  // the scan period, as estimated
+  ASSERT_GT(coverageEnd, t2);                 // the rounding this test is about
+
+  mola::ScanImuWaitList list;
+  list.add(t1, {makeScan(t1), coverageEnd});
+
+  // The IMU sample before the next scan does not cover it:
+  EXPECT_TRUE(list.take_ready(t2 - 0.005).empty());
+
+  const auto ready = list.take_ready(t2);
+  ASSERT_EQ(ready.size(), 1U);
+  EXPECT_EQ(ready[0].imu_coverage_end_time, coverageEnd);
+}
+
 // A scan whose coverage end is beyond the newest IMU data blocks only itself;
 // the ones before it are still released (they are older, hence covered first).
 TEST(ScanImuWaitList, TrimDropsTheOldest)
