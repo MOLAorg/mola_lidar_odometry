@@ -19,6 +19,7 @@
 
 #include <gtest/gtest.h>
 #include <mola_yaml/yaml_helpers.h>
+#include <mrpt/containers/yaml.h>
 #include <mrpt/core/get_env.h>
 
 #include <cstdlib>
@@ -117,4 +118,50 @@ TEST(Pipelines, BlockIsReplaceableFromEnvironment)
     at["initial_sigma"].as<double>(),
     stock["params"]["adaptive_threshold"]["initial_sigma"].as<double>());
   EXPECT_NE(stock["params"]["adaptive_threshold"]["kp"].as<double>(), 123.0);
+}
+
+TEST(Pipelines, DualCellsBlocksFromEnvironment)
+{
+  const auto file = (pipelinesDir() / "lidar3d-gicp-dual-cells.yaml").string();
+
+  // Defaults: keyframes only, plain scan points.
+  {
+    const auto cfg = mola::load_yaml_file(file);
+    EXPECT_FALSE(cfg.has("insert_observation_between_keyframes"));
+    EXPECT_FALSE(cfg["params"]["local_map_updates"].has("between_keyframes"));
+    const auto & m = cfg["icp_settings_with_vel"]["matchers"].asSequence();
+    ASSERT_EQ(m.size(), 2U);
+    const auto cells = mrpt::containers::yaml(m.at(1));
+    EXPECT_EQ(cells["params"]["scan_side"].as<std::string>(), "points");
+    EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
+  }
+
+  setEnv("MOLA_CELLS_FEED", "between");
+  setEnv("MOLA_CELLS_SCAN_SIDE", "point_covs");
+  const auto cfg = mola::load_yaml_file(file);
+  unsetEnv("MOLA_CELLS_FEED");
+  unsetEnv("MOLA_CELLS_SCAN_SIDE");
+
+  // The cell layer is fed at keyframes and between them:
+  EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
+  ASSERT_TRUE(cfg.has("insert_observation_between_keyframes"));
+  EXPECT_EQ(cfg["insert_observation_between_keyframes"].asSequence().size(), 1U);
+  const auto & bk = cfg["params"]["local_map_updates"]["between_keyframes"];
+  EXPECT_DOUBLE_EQ(bk["min_translation_between_keyframes"].as<double>(), 0.2);
+  // The keyframe policy of the point map is untouched:
+  EXPECT_TRUE(cfg["params"]["local_map_updates"].has("min_translation_between_keyframes"));
+
+  const auto & m = cfg["icp_settings_with_vel"]["matchers"].asSequence();
+  ASSERT_EQ(m.size(), 2U);
+  EXPECT_EQ(mrpt::containers::yaml(m.at(1))["params"]["scan_side"].as<std::string>(), "point_covs");
+
+  // The scan covariances come after the GICP observation layer is filled:
+  const auto & pass2 = cfg["observations_filter_2nd_pass"].asSequence();
+  ASSERT_GE(pass2.size(), 2U);
+  EXPECT_EQ(
+    mrpt::containers::yaml(pass2.back())["class_name"].as<std::string>(),
+    "mp2p_icp_filters::FilterPointCovariances");
+  EXPECT_EQ(
+    mrpt::containers::yaml(pass2.at(pass2.size() - 2))["class_name"].as<std::string>(),
+    "mp2p_icp_filters::FilterMerge");
 }

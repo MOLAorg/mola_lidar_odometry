@@ -333,9 +333,15 @@ Its knobs (all optional): ``MOLA_CELLS_WEIGHT`` (scale of every pairing's inform
 ``MOLA_CELLS_MAP_INPUT_LAYER`` (``decimated_for_map``), ``MOLA_CELLS_MAP_EXTENT``, ``MOLA_CELLS_SCAN_COV_KNN``
 (20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m); see the block files for the rest.
 
-``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it (scan side ``points``),
-as a second cov2cov block in the same solve. A metric cell pairing carries 10-20x the information of a GICP one, so
-its share is set with ``MOLA_CELLS_WEIGHT`` (default 0.25).
+``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it, as a second cov2cov
+block in the same solve. A metric cell pairing carries 10-20x the information of a GICP one, so its share is set with
+``MOLA_CELLS_WEIGHT`` (default 0.25). Two environment variables select its blocks:
+
+- ``MOLA_CELLS_FEED``: ``keyframes`` (default), the cell layer gets the point map's keyframes only; ``between``, it also
+  gets a scan every 0.2 m / 2 deg between them (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``,
+  ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point map keeps its keyframe spacing.
+- ``MOLA_CELLS_SCAN_SIDE``: ``points`` (default), the decimated scan points; ``point_covs``, the same points with their
+  2 m k-NN covariances.
 
 .. dropdown:: YAML listing
     :icon: code-review
