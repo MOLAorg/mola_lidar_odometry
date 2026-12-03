@@ -236,6 +236,13 @@ public:
      */
     bool use_imu_bias_source = true;
 
+    /** If true (and `use_imu_bias_source`), the accelerometer bias of the
+     *  source is subtracted from the readings too, so de-skew, gravity
+     *  alignment and the prediction plausibility checks all use bias-free
+     *  specific forces. Off by default: only the gyroscope bias is removed.
+     */
+    bool imu_bias_source_accelerometer = false;
+
     /** Minimum time (seconds) between processed scans of the same sensor
      *  label, in sensor time. Scans closer than this to the last processed
      *  one are skipped before any costly stage. Also usable to process only
@@ -1183,6 +1190,27 @@ public:
 
       MapGravity map_gravity;
 
+      /// Take the map-frame vertical (the reference each per-scan reading is
+      /// compared against) from the state estimator's gravity estimate, e.g.
+      /// IMU preintegration in the smoother (NavStateFilter::estimated_gravity_up()),
+      /// expressed in this odometry's own frame, instead of the one-shot
+      /// accelerometer capture at the map origin. It is used once its sigma is
+      /// below `max_sigma_deg` and it has been available for `min_time` seconds;
+      /// until then (and whenever the estimator has none) the capture is used.
+      /// The estimate's sigma is added in quadrature to the reading's. Ignored
+      /// while `map_gravity` provides the reference, or with an odometry
+      /// attitude source.
+      struct FromStateEstimator
+      {
+        bool enabled = false;
+        double max_sigma_deg = 1.0;
+        double min_time = 5.0;  //!< [s]
+
+        void initialize(const Yaml & c);
+      };
+
+      FromStateEstimator from_state_estimator;
+
       void initialize(const Yaml & c);
     };
 
@@ -1698,6 +1726,12 @@ private:
     /// Protected by imu_state_mtx_.
     std::optional<double> odom_attitude_wait_since;
 
+    /// First scan time [s] at which the state estimator offered a gravity
+    /// estimate within `from_state_estimator.max_sigma_deg`, and whether its
+    /// use has been logged. Protected by state_mtx_.
+    std::optional<double> estimator_gravity_since;
+    bool estimator_gravity_logged = false;
+
     /// Vehicle pose at the instant `gravity_calib_pitch_roll` was captured.
     /// The capture is attempted at the first keyframe, but the accelerometer
     /// average is often not available yet there: at the very first scan the
@@ -2106,7 +2140,17 @@ private:
   /// the accelerometer gravity estimate, expressed against the map-frame
   /// gravity direction captured at the map origin. nullopt if no reading yet.
   /// Caller must hold state_mtx_.
-  [[nodiscard]] std::optional<mp2p_icp::GravityPrior> buildGravityPrior() const;
+  /// `upMapFromStateEstimator`: the map-frame vertical from the state
+  /// estimator, with its sigma [rad], already gated (see `from_state_estimator`).
+  [[nodiscard]] std::optional<mp2p_icp::GravityPrior> buildGravityPrior(
+    const std::optional<std::pair<mrpt::math::TVector3D, double>> & upMapFromStateEstimator =
+      std::nullopt) const;
+
+  /// The state estimator's map-frame vertical and its sigma [rad], if
+  /// `from_state_estimator` is enabled and it passes its gates at `scanTime`.
+  /// Caller holds state_mtx_.
+  [[nodiscard]] std::optional<std::pair<mrpt::math::TVector3D, double>> estimatorGravityUp(
+    double scanTime);
 
   /// The gravity sigma [rad] actually applied this scan: the configured
   /// `imu_gravity_correction.sigma_deg`, optionally widened by the measured

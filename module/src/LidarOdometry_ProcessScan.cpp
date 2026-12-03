@@ -451,7 +451,55 @@ void LidarOdometry::applyMapFrameRelevel()
     mrpt::RAD2DEG(mrpt::poses::Lie::SO<3>::log(b.getRotationMatrix()).norm()));
 }
 
-std::optional<mp2p_icp::GravityPrior> LidarOdometry::buildGravityPrior() const
+std::optional<std::pair<mrpt::math::TVector3D, double>> LidarOdometry::estimatorGravityUp(
+  const double scanTime)
+{
+  // Caller holds state_mtx_.
+  const auto & fe = params_.imu_gravity_correction.from_state_estimator;
+  if (!fe.enabled || !state_.navstate_fuse) {
+    return std::nullopt;
+  }
+#if defined(MOLA_KERNEL_NAVSTATE_FILTER_HAS_GRAVITY_UP)
+  const auto est = state_.navstate_fuse->estimated_gravity_up(params_.publish_reference_frame);
+  if (!est || est->sigma > mrpt::DEG2RAD(fe.max_sigma_deg)) {
+    return std::nullopt;
+  }
+  if (!state_.estimator_gravity_since || scanTime < *state_.estimator_gravity_since) {
+    state_.estimator_gravity_since = scanTime;
+  }
+  if (scanTime - *state_.estimator_gravity_since < fe.min_time) {
+    return std::nullopt;
+  }
+  if (!state_.estimator_gravity_logged) {
+    state_.estimator_gravity_logged = true;
+    // How far it is from the map-origin capture it replaces, for the record:
+    std::string vsCapture = "no map-origin capture";
+    {
+      auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+      if (state_.gravity_calib_pitch_roll.has_value() && state_.gravity_calib_pose.has_value()) {
+        const auto [p0, r0] = *state_.gravity_calib_pitch_roll;
+        const auto u0 = state_.gravity_calib_pose->rotateVector(mrpt::math::TVector3D(
+          -std::sin(p0), std::cos(p0) * std::sin(r0), std::cos(p0) * std::cos(r0)));
+        const double c =
+          std::clamp(u0.x * est->up.x + u0.y * est->up.y + u0.z * est->up.z, -1.0, 1.0);
+        vsCapture =
+          mrpt::format("%.2f deg from the map-origin capture", mrpt::RAD2DEG(std::acos(c)));
+      }
+    }
+    MRPT_LOG_INFO_FMT(
+      "Map-frame vertical now taken from the state estimator: up=[%.4f %.4f %.4f], sigma %.3f deg, "
+      "%s",
+      est->up.x, est->up.y, est->up.z, mrpt::RAD2DEG(est->sigma), vsCapture.c_str());
+  }
+  return std::make_pair(est->up, est->sigma);
+#else
+  (void)scanTime;
+  return std::nullopt;
+#endif
+}
+
+std::optional<mp2p_icp::GravityPrior> LidarOdometry::buildGravityPrior(
+  const std::optional<std::pair<mrpt::math::TVector3D, double>> & upMapFromStateEstimator) const
 {
   // Caller holds state_mtx_; gravity_estimator and map_gravity are fed by the
   // IMU thread. Held across the whole body so the reading and the map-frame
@@ -525,6 +573,14 @@ std::optional<mp2p_icp::GravityPrior> LidarOdometry::buildGravityPrior() const
         extraSigmaRad = std::max(r->pitch_sigma, r->roll_sigma);
       }
     }
+  }
+
+  // Next: the state estimator's vertical, in this odometry's frame. Not mixed
+  // with an odometry attitude source, for the same reason as map_gravity.
+  if (!upMapFromEstimator && upMapFromStateEstimator && !state_.gravity_calib_from_odometry) {
+    g.up_map = upMapFromStateEstimator->first;
+    upMapFromEstimator = true;
+    extraSigmaRad = upMapFromStateEstimator->second;
   }
 
   if (!upMapFromEstimator) {
@@ -1186,7 +1242,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // handled by the solver itself: it constrains only the two tilt DOFs and
     // never touches yaw or translation.
     if (params_.imu_gravity_correction.enabled && params_.imu_gravity_correction.use_rank2_prior) {
-      in.gravityPrior = buildGravityPrior();
+      in.gravityPrior = buildGravityPrior(estimatorGravityUp(mrpt::Clock::toDouble(scan_ref_time)));
       if (in.gravityPrior.has_value()) {
         MRPT_LOG_DEBUG_FMT(
           "IMU gravity (rank-2): up_body=[%.4f %.4f %.4f] up_map=[%.4f %.4f %.4f] sigma=%.2f deg",

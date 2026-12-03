@@ -167,6 +167,37 @@ TEST(ImuBiasCorrection, PassThroughAndSourceOrder)
   EXPECT_EQ(o4.get(), raw.get());
 }
 
+// On request, the accelerometer bias is removed too, and only from readings
+// that have all three specific force components.
+TEST(ImuBiasCorrection, AccelerometerOnRequest)
+{
+  auto src = std::make_shared<FixedBiasSource>();
+  src->set("lidar_imu", LIDAR_IMU_BIAS, true);
+  const std::vector<std::shared_ptr<mola::ImuBiasSource>> sources = {src};
+
+  auto raw = reading("lidar_imu", 0, 0);
+  raw->set(mrpt::obs::IMU_X_ACC, 0.5);
+  raw->set(mrpt::obs::IMU_Y_ACC, -0.2);
+
+  const auto [gyroOnly, b1] = mola::remove_imu_gyro_bias(raw, sources);
+  ASSERT_TRUE(b1.has_value());
+  EXPECT_EQ(gyroOnly->get(mrpt::obs::IMU_X_ACC), raw->get(mrpt::obs::IMU_X_ACC));
+  EXPECT_EQ(gyroOnly->get(mrpt::obs::IMU_Z_ACC), raw->get(mrpt::obs::IMU_Z_ACC));
+
+  const auto [both, b2] = mola::remove_imu_gyro_bias(raw, sources, true);
+  ASSERT_TRUE(b2.has_value());
+  EXPECT_NEAR(both->get(mrpt::obs::IMU_X_ACC), 0.5 - LIDAR_IMU_ACC_BIAS.x, 1e-15);
+  EXPECT_NEAR(both->get(mrpt::obs::IMU_Y_ACC), -0.2 - LIDAR_IMU_ACC_BIAS.y, 1e-15);
+  EXPECT_NEAR(both->get(mrpt::obs::IMU_Z_ACC), 9.81 - LIDAR_IMU_ACC_BIAS.z, 1e-15);
+  EXPECT_NEAR(both->get(mrpt::obs::IMU_WY), raw->get(mrpt::obs::IMU_WY) - LIDAR_IMU_BIAS.y, 1e-15);
+
+  // Only part of the specific force: left as read.
+  const auto partial = reading("lidar_imu", 0, 0);  // z only
+  const auto [o3, b3] = mola::remove_imu_gyro_bias(partial, sources, true);
+  ASSERT_TRUE(b3.has_value());
+  EXPECT_EQ(o3->get(mrpt::obs::IMU_Z_ACC), partial->get(mrpt::obs::IMU_Z_ACC));
+}
+
 // The GUI text of each estimator state, for the IMU in use.
 TEST(ImuBiasCorrection, StatusLines)
 {

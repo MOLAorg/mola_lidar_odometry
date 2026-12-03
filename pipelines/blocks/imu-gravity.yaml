@@ -122,3 +122,12 @@ params:
       # ACCUMULATES, so this wants to be much longer than the estimator default.
       window_size: ${MOLA_IMU_MAP_GRAVITY_WINDOW|200}
       min_interval_seconds: ${MOLA_IMU_MAP_GRAVITY_MIN_INTERVAL|1.0}
+
+    # Take the map-frame vertical from the state estimator's own gravity
+    # estimate (e.g. the smoother's IMU preintegration), in this odometry's
+    # frame, once its sigma and age pass these gates. Until then, the one-shot
+    # map-origin capture above stays. Ignored while map_gravity is enabled.
+    from_state_estimator:
+      enabled: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR|false}
+      max_sigma_deg: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR_MAX_SIGMA|1.0}
+      min_time: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR_MIN_TIME|5.0}

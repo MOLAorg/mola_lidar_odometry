@@ -48,6 +48,8 @@ params:
   # imu_bias_tracking), remove the gyroscope bias of each IMU reading before
   # using it for de-skew and gravity alignment:
   use_imu_bias_source: ${MOLA_LO_USE_IMU_BIAS_SOURCE|true}
+  # Remove the accelerometer bias of that source as well:
+  imu_bias_source_accelerometer: ${MOLA_LO_IMU_BIAS_SOURCE_ACC|false}
 
   # Skip scans closer in time than this to the last processed one of the same
   # sensor [seconds]. To process 1 out of N scans of an F Hz LiDAR, use

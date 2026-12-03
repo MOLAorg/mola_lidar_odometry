@@ -42,10 +42,12 @@ namespace mola
 /** Returns the reading with its gyroscope bias removed, using the first source
  *  with an estimate (past its prior) for its sensor label, and that estimate; or
  *  the same reading and nothing if none has one, or it has no angular velocity.
+ *  With `accelerometer`, the accelerometer bias of that estimate is removed too,
+ *  from a reading that has all three specific force components.
  */
 inline std::pair<mrpt::obs::CObservationIMU::ConstPtr, std::optional<ImuBias>> remove_imu_gyro_bias(
   const mrpt::obs::CObservationIMU::ConstPtr & imu,
-  const std::vector<std::shared_ptr<ImuBiasSource>> & sources)
+  const std::vector<std::shared_ptr<ImuBiasSource>> & sources, bool accelerometer = false)
 {
   using namespace mrpt::obs;
   if (!imu || !imu->has(IMU_WX) || !imu->has(IMU_WY) || !imu->has(IMU_WZ)) {
@@ -63,6 +65,11 @@ inline std::pair<mrpt::obs::CObservationIMU::ConstPtr, std::optional<ImuBias>> r
     out->set(IMU_WX, imu->get(IMU_WX) - b->gyro.x);
     out->set(IMU_WY, imu->get(IMU_WY) - b->gyro.y);
     out->set(IMU_WZ, imu->get(IMU_WZ) - b->gyro.z);
+    if (accelerometer && imu->has(IMU_X_ACC) && imu->has(IMU_Y_ACC) && imu->has(IMU_Z_ACC)) {
+      out->set(IMU_X_ACC, imu->get(IMU_X_ACC) - b->acc.x);
+      out->set(IMU_Y_ACC, imu->get(IMU_Y_ACC) - b->acc.y);
+      out->set(IMU_Z_ACC, imu->get(IMU_Z_ACC) - b->acc.z);
+    }
     return {out, std::move(b)};
   }
   return {imu, std::nullopt};

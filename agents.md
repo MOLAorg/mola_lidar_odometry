@@ -308,6 +308,10 @@ and the gravity estimator; the IMU initializer and the map gravity estimator kee
 the raw readings (they estimate biases themselves). Sources are found at
 `initialize()` (`imu_bias_sources_`, under `imu_state_mtx_`); readings of IMUs
 without an estimate pass through. `MOLA_LO_USE_IMU_BIAS_SOURCE` (default true).
+`imu_bias_source_accelerometer` (`MOLA_LO_IMU_BIAS_SOURCE_ACC`, default false)
+removes the source's accelerometer bias too; the plausibility checks then get a
+zero `acc_bias`. The smoother serves its preintegration biases with
+`imu_bias_from_preintegration`.
 The GUI Status tab shows the current estimate of the IMU in use
 (`imu_bias_status_lines()`, queried at GUI rate), if there is a bias source.
 
@@ -1355,6 +1359,12 @@ usable estimate with its sigma and the weighting decides (see
 `mola_imu_preintegration/agents.md`). Do NOT read those sigmas as a confidence
 gate, though: measured on a handheld dataset the error/sigma ratio is 8.4
 median and 19.0 worst, so "a weak estimate silences itself" is not established.
+
+`imu_gravity_correction.from_state_estimator` (`MOLA_IMU_GRAVITY_FROM_ESTIMATOR`,
+default false) takes `up_map` from `NavStateFilter::estimated_gravity_up()` in
+`publish_reference_frame` (`estimatorGravityUp()`, gated by `max_sigma_deg` and
+`min_time`; its sigma added in quadrature), keeping the frozen capture until then.
+`map_gravity` and an odometry attitude source take precedence over it.
 
 `map_gravity.log_only` computes and logs the estimate without letting it reach
 the verticality reference, so the trajectory is identical to a disabled run.

@@ -530,6 +530,26 @@ void LidarOdometry::Parameters::IMUGravityCorrection::initialize(const Yaml & cf
   if (cfg.has("map_gravity")) {
     map_gravity.initialize(cfg["map_gravity"]);
   }
+
+  if (cfg.has("from_state_estimator")) {
+    from_state_estimator.initialize(cfg["from_state_estimator"]);
+  }
+}
+
+void LidarOdometry::Parameters::IMUGravityCorrection::FromStateEstimator::initialize(
+  const Yaml & cfg)
+{
+  YAML_LOAD_OPT(enabled, bool);
+  YAML_LOAD_OPT(max_sigma_deg, double);
+  YAML_LOAD_OPT(min_time, double);
+  ASSERTMSG_(
+    max_sigma_deg > 0,
+    mrpt::format(
+      "imu_gravity_correction.from_state_estimator.max_sigma_deg=%.4f must be > 0", max_sigma_deg));
+  ASSERTMSG_(
+    min_time >= 0,
+    mrpt::format(
+      "imu_gravity_correction.from_state_estimator.min_time=%.4f must be >= 0", min_time));
 }
 
 void LidarOdometry::Parameters::IMUGravityCorrection::OdometryAttitude::initialize(const Yaml & cfg)

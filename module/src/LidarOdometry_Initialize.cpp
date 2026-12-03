@@ -175,6 +175,9 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     if (cfg.has("use_imu_bias_source")) {
       params_.use_imu_bias_source = cfg["use_imu_bias_source"].as<bool>();
     }
+    if (cfg.has("imu_bias_source_accelerometer")) {
+      params_.imu_bias_source_accelerometer = cfg["imu_bias_source_accelerometer"].as<bool>();
+    }
 
     if (cfg.has("deskew_odometry_sensor_label")) {
       const auto label = cfg["deskew_odometry_sensor_label"].as<std::string>();

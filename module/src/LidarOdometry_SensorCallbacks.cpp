@@ -888,15 +888,20 @@ mrpt::obs::CObservationIMU::ConstPtr LidarOdometry::imuBiasCorrected(
   if (imu_bias_sources_.empty()) {
     return imu;
   }
-  auto [out, bias] = remove_imu_gyro_bias(imu, imu_bias_sources_);
-  if (bias && accBias) {
+  const bool withAcc = params_.imu_bias_source_accelerometer;
+  auto [out, bias] = remove_imu_gyro_bias(imu, imu_bias_sources_, withAcc);
+  // An accelerometer bias already removed from the readings must not be
+  // subtracted again by their users:
+  if (bias && accBias && !withAcc) {
     *accBias = bias->acc;
   }
   if (bias && !imu_bias_first_use_logged_) {
     imu_bias_first_use_logged_ = true;
     MRPT_LOG_INFO_STREAM(
       "Removing the gyroscope bias of '" << imu->sensorLabel << "': " << bias->gyro.asString()
-                                         << " rad/s");
+                                         << " rad/s"
+                                         << (withAcc ? ", and the accelerometer bias: " : "")
+                                         << (withAcc ? bias->acc.asString() : std::string()));
   }
   return out;
 #else
