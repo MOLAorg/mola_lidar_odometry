@@ -84,15 +84,21 @@ A profile may also pick the pipeline, by publishing
 reason to differ, and the evidence goes in the profile.
 
 Adding a dataset means adding one profile plus two one-line wrappers, and
-listing it in `MOLA_LO_DATASET_WRAPPERS` in `CMakeLists.txt`. In the same
-change, add a row to the hand-written overview table in the `mola` repo,
-`docs/source/supported-sensors.rst` (the per-dataset pages are generated from
-the profile, that table is not). The same applies to any new or renamed
-`mola-lo-{gui,cli}-*` launcher, dataset or not. Check: every
-`scripts/mola-lo-*` suffix must appear in that page.
-A new dataset launcher pair must also be added to `MOLA_LO_DATASET_WRAPPERS`
-in `CMakeLists.txt` (gui-only ones to `MOLA_LO_WRAPPER_PATHS`), or it is
-not installed.
+listing it in `MOLA_LO_DATASET_WRAPPERS` in `CMakeLists.txt` (gui-only
+launchers go in `MOLA_LO_WRAPPER_PATHS`), or it is not installed.
+
+**Keep the website in sync, in the same change set** (rule, not optional):
+the per-dataset pages of docs.mola-slam.org are generated from the profiles by
+`mola/docs/generate_dataset_pages.py`, so the profile's header comment and the
+comment above each `: "${VAR:=default}"` are the published documentation
+(the header's first paragraph is the dataset's row in the index). In the `mola`
+repo, add the dataset to `TITLE_OVERRIDES` in that script when the title case
+of the profile name is not the dataset's real name, and update any hand-written
+page that names launchers or datasets (`docs/source/supported-sensors.rst`
+lists the generic ones: `rosbag1`, `rosbag2`, `rawlog`, `ouster*`). Docs-only
+fixes go straight to `develop` without a PR. The docs host rebuilds `develop`
+every 15 minutes: after the merge, check that
+`https://docs.mola-slam.org/latest/datasets/<name>.html` exists and is listed.
 
 ## Sync rule: user-facing inputs and knobs
 
