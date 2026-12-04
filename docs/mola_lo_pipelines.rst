@@ -1011,7 +1011,7 @@ Observation filter pipeline
   ``RandomPoint``).
 
 - ``MOLA_DECIMATE_METHOD_ICP`` (Default: the value of ``MOLA_DECIMATE_METHOD``; GICP pipeline only): The same, for the
-  ICP stage alone. The Oxford Spires, KITTI and FoMo profiles set it to ``ClosestToAverage`` with a 1-1.5 m ICP voxel:
+  ICP stage alone. The Oxford Spires and FoMo profiles set it to ``ClosestToAverage`` with a 1 m ICP voxel:
   ``FirstPoint`` keeps the first point of each voxel in the sensor's order, a sample biased towards where the sweep
   enters the voxel. On those profiles, ``MOLA_ICP_POINTS=default`` restores their previous ICP layer
   (``keypoints``, the default, selects the new one).
