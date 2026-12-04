@@ -27,6 +27,7 @@
 #include <mrpt/obs/CRawlog.h>
 #include <mrpt/poses/Lie/SE.h>
 #include <mrpt/rtti/CObject.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <fstream>
@@ -45,8 +46,13 @@ struct OdometryTestParams
 };
 
 // The prior log has one row per registration, all with the header's columns.
-void check_prior_diag_log(const std::string & file, const size_t registrations)
+void check_prior_diag_log(const std::string & fileSetting, const size_t registrations)
 {
+  // The writer replaces the first "%p" with the process id (this process):
+  std::string file = fileSetting;
+  if (const auto pos = file.find("%p"); pos != std::string::npos) {
+    file.replace(pos, 2, std::to_string(::getpid()));
+  }
   std::ifstream f(file);
   ASSERT_(f.is_open());
   std::string header;

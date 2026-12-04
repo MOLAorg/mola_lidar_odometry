@@ -210,7 +210,7 @@ ament_add_gtest(test_lidar_odometry_kitti_prior_log test_lidar_odometry_rawlog.c
   ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
   ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
   ENV MOLA_PROFILER=false
-  ENV MOLA_LO_PRIOR_DIAG_LOG=${CMAKE_CURRENT_BINARY_DIR}/kitti_prior_diag_log.csv
+  ENV MOLA_LO_PRIOR_DIAG_LOG=${CMAKE_CURRENT_BINARY_DIR}/kitti_prior_diag_log-%p.csv
   ENV MOLA_DIAG_REG_COV_SCALE=2.0
 )
 target_link_libraries(test_lidar_odometry_kitti_prior_log
