@@ -660,6 +660,9 @@ bool LidarOdometry::rebuildLocalMap()
       oldMap = std::exchange(state_.local_map, newMap);
     }
     state_.kf_decider_local_map.emplace(std::move(newDecider));
+    // Layers topped up between keyframes are rebuilt from the keyframes only,
+    // so their policy starts over:
+    state_.kf_decider_between_keyframes.reset();
     state_.mark_local_map_as_updated(true /*force_republish*/);
     if (local_map_view_active_) {
       // In the local map view, the new map right away, next to the old one.

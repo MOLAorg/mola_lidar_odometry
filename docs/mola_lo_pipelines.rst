@@ -312,6 +312,57 @@ ____________________________________________
 
 |
 
+.. _mola_lo_cells_pipeline:
+
+5. Scan against a map of surface statistics (``lidar3d-cells.yaml``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+An experimental alternative to the GICP pipeline, with the same inputs, de-skew, decimation and acceptance. The
+local map holds no points: a ``mola::VoxelStatsMap`` (layer ``cells``) keeps the running mean and scatter of each
+0.5 m cell, with equal weight per scan, and offers a plane or Gaussian model in metric units once a cell has seen
+``MOLA_CELLS_MIN_SCANS`` scans. ``mp2p_icp::Matcher_VoxelCell`` pairs each ``decimated_for_icp`` point, with the
+covariance of its own 2 m neighborhood in the scan (``mp2p_icp_filters::FilterPointCovariances``, in
+m\ :sup:`2`), with the cell it falls in, as cov2cov pairings, so the solver is the GICP one.
+
+A cell update is cheap, so the map is fed every 0.2 m / 2 deg (``MOLA_MIN_XYZ_BETWEEN_MAP_UPDATES``,
+``MOLA_MIN_ROT_BETWEEN_MAP_UPDATES``) instead of at the keyframe spacing of the point-map pipelines.
+
+Its knobs (all optional): ``MOLA_CELLS_WEIGHT`` (scale of every pairing's information, default 1),
+``MOLA_CELLS_PAIRS_REF`` (each pairing weighs ``N_ref / N``, default 3000), ``MOLA_CELLS_RESIDUAL_SIGMA``
+(0.01 m), ``MOLA_CELLS_NEIGHBOR_FALLBACK`` (true), ``MOLA_CELLS_VOXEL_SIZE`` (0.5 m), ``MOLA_CELLS_MIN_SCANS``
+(5), ``MOLA_CELLS_PLANE_MAX_THICKNESS`` (0.03 m), ``MOLA_CELLS_PLANE_MIN_RATIO`` (20),
+``MOLA_CELLS_MAP_INPUT_LAYER`` (``decimated_for_map``), ``MOLA_CELLS_MAP_EXTENT`` (half side of the cube of cells
+kept; if set, it replaces the default ``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)``, the
+same as the point map's), ``MOLA_CELLS_SCAN_COV_KNN``
+(20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m); see the block files for the rest.
+
+``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it, as a second cov2cov
+block in the same solve. A metric cell pairing carries 10-20x the information of a GICP one, so its share is set with
+``MOLA_CELLS_WEIGHT`` (default 0.25). Two environment variables select its blocks:
+
+- ``MOLA_CELLS_FEED``: ``keyframes`` (default), the cell layer gets the point map's keyframes only; ``between``, it also
+  gets a scan every 0.2 m / 2 deg between them (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``,
+  ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point map keeps its keyframe spacing.
+- ``MOLA_CELLS_SCAN_SIDE``: ``points`` (default), the decimated scan points; ``point_covs``, the same points with their
+  2 m k-NN covariances; ``keypoints``, a scan layer of its own (``decimated_for_cells``): one point per 1 m voxel
+  (``MOLA_CELLS_KEYPOINT_VOXEL``), the representative closest to the voxel average, chosen among those of a 0.25 m
+  grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``, layer ``cells_keypoints_fine``): evenly spread points from the middle of
+  their voxels, rather than the first point of each voxel in scan order. ``MOLA_CELLS_MAP_INPUT_LAYER`` set to
+  ``cells_keypoints_fine`` also feeds the cells from that 0.25 m layer.
+
+.. dropdown:: YAML listing
+    :icon: code-review
+
+    File: `mola_lidar_odometry/pipelines/lidar3d-cells.yaml <https://github.com/MOLAorg/mola_lidar_odometry/blob/develop/pipelines/lidar3d-cells.yaml>`_
+
+    .. literalinclude:: ../../../mola_lidar_odometry/pipelines/lidar3d-cells.yaml
+       :language: yaml
+
+|
+
+____________________________________________
+
+|
+
 .. _mola_lo_pipeline_blocks:
 
 Pipeline blocks
@@ -905,6 +956,11 @@ Local map update
 
 - ``MOLA_MIN_ROT_BETWEEN_MAP_UPDATES`` (In degrees. Default: heuristic formula, see YAML file): Minimum angle in degrees
   between updates to the local map.
+
+  A pipeline file can also feed some layers between keyframes (e.g. a map of cell statistics, whose update is cheap):
+  an ``insert_observation_between_keyframes`` filter list, in the format of ``insert_observation_into_local_map``,
+  with its own distance policy in ``params.local_map_updates.between_keyframes`` (the same keys), measured against
+  the scans inserted by either list.
 
 - ``MOLA_LOCAL_MAP_MAX_SIZE`` (In meters; default: heuristic formula, see YAML file): Parts of the local metric map farther
   away than this distance, measured from the current robot pose, will be removed. This saves memory and avoids

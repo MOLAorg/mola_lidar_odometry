@@ -1,0 +1,15 @@
+# =====================================================================================
+# Pipeline block: lidar3d-gicp-dual-cells.yaml, MOLA_CELLS_FEED=keyframes
+#
+# The cell layer gets the point map's keyframes, and nothing else.
+# =====================================================================================
+
+insert_observation_into_local_map:
+  $append:
+    - class_name: mp2p_icp_filters::FilterMerge
+      params:
+        name: "FilterMerge (map into cells)"
+        input_pointcloud_layer: "${MOLA_CELLS_MAP_INPUT_LAYER|decimated_for_map}"
+        target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
+        input_layer_in_local_coordinates: true
+        robot_pose: [robot_x, robot_y, robot_z, robot_yaw, robot_pitch, robot_roll]
