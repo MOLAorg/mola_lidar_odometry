@@ -22,7 +22,10 @@
 #                         MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES), since a cell update
 #                         is cheap.
 #   MOLA_CELLS_SCAN_SIDE  points (default): the decimated scan points; point_covs:
-#                         the same points with their 2 m k-NN covariances.
+#                         the same points with their 2 m k-NN covariances;
+#                         keypoints: a layer of its own, one point per 1 m voxel,
+#                         the one closest to the voxel average
+#                         (MOLA_CELLS_KEYPOINT_VOXEL).
 # =====================================================================================
 
 $import:

@@ -206,6 +206,27 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
     EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
   }
 
+  // Keypoints: the cell matcher gets a scan layer of its own, built at the end
+  // of the first pass, while GICP keeps decimated_for_icp.
+  {
+    const auto kp = [&file]() {
+      const ScopedEnv variant({{"MOLA_CELLS_SCAN_SIDE", "keypoints"}});
+      return mola::load_yaml_file(file);
+    }();
+    const auto & m = kp["icp_settings_with_vel"]["matchers"].asSequence();
+    ASSERT_EQ(m.size(), 2U);
+    const auto cells = mrpt::containers::yaml(m.at(1));
+    EXPECT_EQ(cells["params"]["scan_side"].as<std::string>(), "points");
+    const auto & lm = cells["params"]["layerMatches"].asSequence();
+    ASSERT_EQ(lm.size(), 1U);
+    EXPECT_EQ(mrpt::containers::yaml(lm.at(0))["local"].as<std::string>(), "decimated_for_cells");
+    const auto & pass1 = kp["observations_filter_1st_pass"].asSequence();
+    ASSERT_GE(pass1.size(), 2U);
+    EXPECT_EQ(
+      mrpt::containers::yaml(pass1.back())["params"]["output_pointcloud_layer"].as<std::string>(),
+      "decimated_for_cells");
+  }
+
   const auto cfg = [&file]() {
     const ScopedEnv variant(
       {{"MOLA_CELLS_FEED", "between"}, {"MOLA_CELLS_SCAN_SIDE", "point_covs"}});

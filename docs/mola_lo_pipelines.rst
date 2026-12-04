@@ -341,7 +341,10 @@ block in the same solve. A metric cell pairing carries 10-20x the information of
   gets a scan every 0.2 m / 2 deg between them (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``,
   ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point map keeps its keyframe spacing.
 - ``MOLA_CELLS_SCAN_SIDE``: ``points`` (default), the decimated scan points; ``point_covs``, the same points with their
-  2 m k-NN covariances.
+  2 m k-NN covariances; ``keypoints``, a scan layer of its own (``decimated_for_cells``): one point per 1 m voxel
+  (``MOLA_CELLS_KEYPOINT_VOXEL``), the representative closest to the voxel average, chosen among those of a 0.25 m
+  grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``): evenly spread points from the middle of their voxels, rather than the
+  first point of each voxel in scan order.
 
 .. dropdown:: YAML listing
     :icon: code-review
