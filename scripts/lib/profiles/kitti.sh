@@ -66,12 +66,26 @@ mola_lo_profile_resolve() {
   # profile for its own copy of these, and lio/03_accuracy_pipeline.md for
   # why BotanicGarden/citrus-farm/ConSLAM must not inherit it untested.
   : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP:=0.45}"
-  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=0.45}"
   : "${MOLA_VOXEL_STRIDE_MAP:=1}"
-  : "${MOLA_VOXEL_STRIDE_ICP:=2}"
   : "${MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV:=10}"
-  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP
-  export MOLA_VOXEL_STRIDE_MAP MOLA_VOXEL_STRIDE_ICP MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
+  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP MOLA_VOXEL_STRIDE_MAP
+  export MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
+
+  # Registered points: one per 1.5 m voxel, the one closest to the average of
+  # the voxel's points, instead of the first point of each 0.45 m voxel in
+  # the sensor's order, every second voxel. That first point sits where the
+  # sweep enters the voxel, a sample biased by more the coarser the voxel.
+  # Measured over 00-10, APE geomean against the 0.45 m first-point layer:
+  # 0.7 m 1.01x, 1 m 0.93x (7/11 better), 1.5 m 0.86x (9/11 better; 00:
+  # 3.99 -> 2.47 m, 05: 1.41 -> 0.93 m, 10: 0.80 -> 0.69 m), no failure. Oxford
+  # Spires peaks at 1 m instead. The point count is only a floor: every
+  # occupied voxel gives one.
+  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.5}"
+  : "${MOLA_VOXEL_STRIDE_ICP:=1}"
+  : "${MOLA_DECIMATED_POINTS_ICP:=1}"
+  : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
+  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
+  export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATE_METHOD_ICP
 
   # Local map for the GICP pipeline: the radius-bounded incremental cloud
   # instead of the default 3-keyframe map, plus the map-side planarity gate.

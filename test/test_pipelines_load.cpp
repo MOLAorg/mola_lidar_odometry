@@ -118,3 +118,58 @@ TEST(Pipelines, BlockIsReplaceableFromEnvironment)
     stock["params"]["adaptive_threshold"]["initial_sigma"].as<double>());
   EXPECT_NE(stock["params"]["adaptive_threshold"]["kp"].as<double>(), 123.0);
 }
+
+namespace
+{
+/** The decimate_method of the first-pass filter writing the given layer. */
+std::string decimationRuleOf(const mrpt::containers::yaml & cfg, const std::string & layer)
+{
+  for (const auto & f : cfg["observations_filter_1st_pass"].asSequence()) {
+    const auto p = mrpt::containers::yaml(f)["params"];
+    if (
+      p.has("output_pointcloud_layer") && p["output_pointcloud_layer"].as<std::string>() == layer) {
+      return p["decimate_method"].as<std::string>();
+    }
+  }
+  return {};
+}
+}  // namespace
+
+TEST(Pipelines, DecimationRulePerStage)
+{
+  const auto file = (pipelinesDir() / "lidar3d-gicp.yaml").string();
+  const std::string first = "DecimateMethod::FirstPoint";
+  const std::string cta = "DecimateMethod::ClosestToAverage";
+  unsetEnv("MOLA_DECIMATE_METHOD");
+  unsetEnv("MOLA_DECIMATE_METHOD_ICP");
+
+  // Defaults: both stages keep the first point.
+  {
+    const auto cfg = mola::load_yaml_file(file);
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_map"), first);
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_icp"), first);
+  }
+  // The shared variable alone still sets both stages:
+  {
+    setEnv("MOLA_DECIMATE_METHOD", cta);
+    const auto cfg = mola::load_yaml_file(file);
+    unsetEnv("MOLA_DECIMATE_METHOD");
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_map"), cta);
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_icp"), cta);
+  }
+  // The ICP variable sets the ICP stage only:
+  {
+    setEnv("MOLA_DECIMATE_METHOD_ICP", cta);
+    const auto cfg = mola::load_yaml_file(file);
+    unsetEnv("MOLA_DECIMATE_METHOD_ICP");
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_map"), first);
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_icp"), cta);
+  }
+  // A pipeline that defines the shared rule sets both stages:
+  {
+    const auto cfg =
+      mola::load_yaml_file((pipelinesDir() / "lidar3d-default-voxelavg.yaml").string());
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_map"), "DecimateMethod::VoxelAverage");
+    EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_icp"), "DecimateMethod::VoxelAverage");
+  }
+}

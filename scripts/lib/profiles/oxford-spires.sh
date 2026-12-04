@@ -155,15 +155,30 @@ mola_lo_profile_resolve() {
 
   # GICP-pipeline decimation tuning -- per-dataset, not a shipped pipeline
   # default. See the KITTI profile for the shared rationale/evidence; this
-  # dataset independently confirmed the same configuration (56% cut in
-  # pooled vertical drift at a third of the cost, 12-13/13 sequences).
+  # dataset independently confirmed the same map stage (56% cut in pooled
+  # vertical drift at a third of the cost, 12-13/13 sequences).
   : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP:=0.45}"
-  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=0.45}"
   : "${MOLA_VOXEL_STRIDE_MAP:=1}"
-  : "${MOLA_VOXEL_STRIDE_ICP:=2}"
   : "${MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV:=10}"
-  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP
-  export MOLA_VOXEL_STRIDE_MAP MOLA_VOXEL_STRIDE_ICP MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
+  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP MOLA_VOXEL_STRIDE_MAP
+  export MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
+
+  # Registered points: one per 1 m voxel, the one closest to the average of
+  # the voxel's points, instead of the first point of each 0.45 m voxel in
+  # the sensor's order, every second voxel. That first point is not a neutral
+  # sample: it sits where the sweep enters the voxel, ahead in the sweep and
+  # (on these scans) below the voxel's centroid, by more the coarser the
+  # voxel, and more often on edges. Measured over all 13 sequences: APE
+  # geomean 0.86x (8/13 better), relative vertical drift down on 11/13, at
+  # 0.82x the CPU per scan. Neither half helps alone: the closest-to-average
+  # rule at 0.45 m and 1 m voxels with the first point are both neutral or
+  # worse. The point count is only a floor: every occupied voxel gives one.
+  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.0}"
+  : "${MOLA_VOXEL_STRIDE_ICP:=1}"
+  : "${MOLA_DECIMATED_POINTS_ICP:=1}"
+  : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
+  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
+  export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATE_METHOD_ICP
 
   # No GNSS in this dataset: pin the first pose to the map origin, or the
   # smoother's GTSAM graph is left with a rank-deficient null-space
