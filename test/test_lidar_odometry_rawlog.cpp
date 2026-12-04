@@ -28,6 +28,10 @@
 #include <mrpt/poses/Lie/SE.h>
 #include <mrpt/rtti/CObject.h>
 
+#include <algorithm>
+#include <fstream>
+#include <string>
+
 namespace
 {
 struct OdometryTestParams
@@ -36,7 +40,29 @@ struct OdometryTestParams
   std::string stateEstimConfigFile;
   std::string rawlogFile;
   std::string gtTrajectory;
+  /// If set, the per-registration prior log (MOLA_LO_PRIOR_DIAG_LOG) to check.
+  std::string priorDiagLog;
 };
+
+// The prior log has one row per registration, all with the header's columns.
+void check_prior_diag_log(const std::string & file, const size_t registrations)
+{
+  std::ifstream f(file);
+  ASSERT_(f.is_open());
+  std::string header;
+  std::getline(f, header);
+  ASSERT_EQUAL_(header.rfind("timestamp,align_kind,gate_pass,", 0), 0U);
+  const auto columns = std::count(header.begin(), header.end(), ',');
+  size_t rows = 0;
+  std::string line;
+  while (std::getline(f, line)) {
+    ASSERT_EQUAL_(std::count(line.begin(), line.end(), ','), columns);
+    rows++;
+  }
+  std::cout << "prior diagnostic log: " << rows << " rows, " << registrations << " registrations\n";
+  EXPECT_GT(rows, 0U);
+  EXPECT_LE(rows, registrations);
+}
 
 int main_odometry(const OdometryTestParams & p)
 {
@@ -131,6 +157,10 @@ int main_odometry(const OdometryTestParams & p)
     EXPECT_LT(err, 0.50);
   }
 
+  if (!p.priorDiagLog.empty()) {
+    check_prior_diag_log(p.priorDiagLog, trajectory.size());
+  }
+
   return 0;
 }
 
@@ -143,6 +173,7 @@ TEST(RunDataset, FromRawlog)
   params.stateEstimConfigFile = mrpt::get_env<std::string>("LO_STATE_ESTIM_YAML");
   params.rawlogFile = mrpt::get_env<std::string>("LO_TEST_RAWLOG");
   params.gtTrajectory = mrpt::get_env<std::string>("LO_TEST_GT_TUM");
+  params.priorDiagLog = mrpt::get_env<std::string>("MOLA_LO_PRIOR_DIAG_LOG");
 
   main_odometry(params);
 }

@@ -202,6 +202,24 @@ target_link_libraries(test_lidar_odometry_kitti
   mola::mola_state_estimation_simple
 )
 
+# The same run with the per-registration prior log (and the covariance scale
+# knob) enabled: the trajectory must stay within the same bounds.
+ament_add_gtest(test_lidar_odometry_kitti_prior_log test_lidar_odometry_rawlog.cpp
+  ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
+  ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+  ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
+  ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ENV MOLA_PROFILER=false
+  ENV MOLA_LO_PRIOR_DIAG_LOG=${CMAKE_CURRENT_BINARY_DIR}/kitti_prior_diag_log.csv
+  ENV MOLA_DIAG_REG_COV_SCALE=2.0
+)
+target_link_libraries(test_lidar_odometry_kitti_prior_log
+  mrpt::mrpt_obs
+  mola::mola_state_estimation_simple
+  mola::mola_lidar_odometry
+  mola::mola_state_estimation_simple
+)
+
 
 # LIO Test: from rawlog file, using MULRAN fragment (incl IMU,GPS)
 # ------------------------------------------------------------------
