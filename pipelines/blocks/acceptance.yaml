@@ -43,6 +43,8 @@ params:
     keep_anchor: ${MOLA_LO_PRIOR_COV_INNOVATION_KEEP_ANCHOR|true}
     time_constant: ${MOLA_LO_PRIOR_COV_INNOVATION_TAU|10.0}
     min_samples: ${MOLA_LO_PRIOR_COV_INNOVATION_MIN_SAMPLES|10}
+    sigma_floor_lin: ${MOLA_LO_PRIOR_COV_INNOVATION_FLOOR_LIN|0.0}
+    sigma_floor_ang: ${MOLA_LO_PRIOR_COV_INNOVATION_FLOOR_ANG|0.0}
 
   # If defined, ".icplog" files will be saved if ICP quality drops below the given threshold.
   # Useful to debug mapping issues. If empty, only the env var MP2P_ICP_GENERATE_DEBUG_FILES and the icp.params setting will define when to save logs.

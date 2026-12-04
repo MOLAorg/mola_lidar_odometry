@@ -1288,6 +1288,9 @@ public:
       double time_constant = 10.0;
       /// Innovations collected (their per-axis median seeds the mean) before use.
       uint32_t min_samples = 10;
+      /// [m], [rad] Flat sigmas added to the translation and rotation blocks.
+      double sigma_floor_lin = 0;
+      double sigma_floor_ang = 0;
 
       void initialize(const Yaml & cfg);
     };

@@ -141,11 +141,16 @@ void LidarOdometry::Parameters::PriorCovFromInnovation::initialize(const Yaml & 
   YAML_LOAD_OPT(keep_anchor, bool);
   YAML_LOAD_OPT(time_constant, double);
   YAML_LOAD_OPT(min_samples, uint32_t);
+  YAML_LOAD_OPT(sigma_floor_lin, double);
+  YAML_LOAD_OPT(sigma_floor_ang, double);
 
   ASSERTMSG_(
     time_constant > 0,
     mrpt::format("prior_cov_from_innovation: time_constant (%f) must be > 0", time_constant));
   ASSERTMSG_(min_samples > 0, "prior_cov_from_innovation: min_samples must be > 0");
+  ASSERTMSG_(
+    sigma_floor_lin >= 0 && sigma_floor_ang >= 0,
+    "prior_cov_from_innovation: sigma floors must be >= 0");
 }
 
 void LidarOdometry::Parameters::GyroRotationPrior::initialize(const Yaml & cfg)

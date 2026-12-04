@@ -2509,6 +2509,11 @@ std::optional<mrpt::math::CMatrixDouble66> LidarOdometry::priorInformationFromIn
     cov += tangentInf.asEigen().inverse();
   }
 
+  for (int i = 0; i < 3; i++) {
+    cov(i, i) += mrpt::square(p.sigma_floor_lin);
+    cov(3 + i, 3 + i) += mrpt::square(p.sigma_floor_ang);
+  }
+
   mrpt::math::CMatrixDouble66 info;
   info.asEigen() = cov.inverse();
   if (!info.asEigen().allFinite()) {
