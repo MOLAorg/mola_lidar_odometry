@@ -1779,7 +1779,11 @@ void LidarOdometry::processLidarScan(  // NOLINT
         o << "," << mrpt::format("%.9g", ePrior[i]);
       }
       writeUpperTriangle(o, priorInf);
+#if defined(MP2P_ICP_HAS_MEASUREMENT_INFORMATION)
       writeUpperTriangle(o, icp_result.measurement_information);
+#else
+      o << std::string(21, ',');
+#endif
       writeUpperTriangle(o, out.found_pose_to_wrt_from.cov);
       o << "\n";
       o.flush();
