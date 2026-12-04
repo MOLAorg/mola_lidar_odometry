@@ -263,7 +263,9 @@ namespace
 std::string decimationRuleOf(const mrpt::containers::yaml & cfg, const std::string & layer)
 {
   for (const auto & f : cfg["observations_filter_1st_pass"].asSequence()) {
-    const auto p = mrpt::containers::yaml(f)["params"];
+    // A named copy: operator[] on a temporary yaml would leave a dangling proxy.
+    const mrpt::containers::yaml filter(f);
+    const auto & p = filter["params"];
     if (
       p.has("output_pointcloud_layer") && p["output_pointcloud_layer"].as<std::string>() == layer) {
       return p["decimate_method"].as<std::string>();
