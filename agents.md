@@ -1364,7 +1364,9 @@ median and 19.0 worst, so "a weak estimate silences itself" is not established.
 default false) takes `up_map` from `NavStateFilter::estimated_gravity_up()` in
 `publish_reference_frame` (`estimatorGravityUp()`, gated by `max_sigma_deg` and
 `min_time`; its sigma added in quadrature), keeping the frozen capture until then.
-`map_gravity` and an odometry attitude source take precedence over it.
+`map_gravity` and an odometry attitude source take precedence over it. Optional `stable_max_change_deg`
+(switch, latched, only after the estimate stayed that close to itself for `min_time`) and
+`time_constant` (low-pass of the reference); both 0 by default.
 
 `map_gravity.log_only` computes and logs the estimate without letting it reach
 the verticality reference, so the trajectory is identical to a disabled run.

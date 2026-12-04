@@ -1200,11 +1200,19 @@ public:
       /// The estimate's sigma is added in quadrature to the reading's. Ignored
       /// while `map_gravity` provides the reference, or with an odometry
       /// attitude source.
+      ///
+      /// With `stable_max_change_deg` > 0, it is used only once it has stayed
+      /// within that angle of itself for `min_time` (then for good), since the
+      /// estimator's sigma does not reveal the swings it can make when the
+      /// attitudes it is fed are off. With `time_constant` > 0 [s], the
+      /// reference is the estimate low-pass filtered with it. Both 0: off.
       struct FromStateEstimator
       {
         bool enabled = false;
         double max_sigma_deg = 1.0;
         double min_time = 5.0;  //!< [s]
+        double stable_max_change_deg = 0;
+        double time_constant = 0;  //!< [s]
 
         void initialize(const Yaml & c);
       };
@@ -1726,11 +1734,21 @@ private:
     /// Protected by imu_state_mtx_.
     std::optional<double> odom_attitude_wait_since;
 
-    /// First scan time [s] at which the state estimator offered a gravity
-    /// estimate within `from_state_estimator.max_sigma_deg`, and whether its
-    /// use has been logged. Protected by state_mtx_.
-    std::optional<double> estimator_gravity_since;
-    bool estimator_gravity_logged = false;
+    /// The state estimator's vertical (`from_state_estimator`). Protected by
+    /// state_mtx_.
+    struct EstimatorGravity
+    {
+      /// Start [s] of the current stretch passing the gates, and the estimate then.
+      std::optional<double> since;
+      std::optional<mrpt::math::TVector3D> anchor_up;
+      /// Whether the stability gate has been passed (latched).
+      bool switched = false;
+      /// Low-pass filtered estimate, and the time it refers to [s].
+      std::optional<mrpt::math::TVector3D> filtered_up;
+      std::optional<double> filtered_t;
+      bool logged = false;
+    };
+    EstimatorGravity estimator_gravity;
 
     /// Vehicle pose at the instant `gravity_calib_pitch_roll` was captured.
     /// The capture is attempted at the first keyframe, but the accelerometer

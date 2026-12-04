@@ -451,6 +451,15 @@ void LidarOdometry::applyMapFrameRelevel()
     mrpt::RAD2DEG(mrpt::poses::Lie::SO<3>::log(b.getRotationMatrix()).norm()));
 }
 
+namespace
+{
+double angleBetween(const mrpt::math::TVector3D & a, const mrpt::math::TVector3D & b)
+{
+  const double c = (a.x * b.x + a.y * b.y + a.z * b.z) / (a.norm() * b.norm());
+  return std::acos(std::clamp(c, -1.0, 1.0));
+}
+}  // namespace
+
 std::optional<std::pair<mrpt::math::TVector3D, double>> LidarOdometry::estimatorGravityUp(
   const double scanTime)
 {
@@ -464,14 +473,43 @@ std::optional<std::pair<mrpt::math::TVector3D, double>> LidarOdometry::estimator
   if (!est || est->sigma > mrpt::DEG2RAD(fe.max_sigma_deg)) {
     return std::nullopt;
   }
-  if (!state_.estimator_gravity_since || scanTime < *state_.estimator_gravity_since) {
-    state_.estimator_gravity_since = scanTime;
+  auto & eg = state_.estimator_gravity;
+  if (!eg.switched) {
+    // The estimate must pass its gates for min_time, and, with a stability
+    // threshold, stay that close to where that stretch started:
+    const bool moved =
+      fe.stable_max_change_deg > 0 && eg.anchor_up &&
+      angleBetween(*eg.anchor_up, est->up) > mrpt::DEG2RAD(fe.stable_max_change_deg);
+    if (!eg.since || scanTime < *eg.since || moved) {
+      eg.since = scanTime;
+      eg.anchor_up = est->up;
+    }
+    if (scanTime - *eg.since < fe.min_time) {
+      return std::nullopt;
+    }
+    // Latched only with the stability gate: without it, the plain gates are
+    // checked again at every scan.
+    eg.switched = fe.stable_max_change_deg > 0;
   }
-  if (scanTime - *state_.estimator_gravity_since < fe.min_time) {
-    return std::nullopt;
+
+  // The reference: the estimate as is, or low-pass filtered (the estimate can
+  // swing for a few seconds when its source's attitude does):
+  mrpt::math::TVector3D up = est->up;
+  if (fe.time_constant > 0) {
+    if (!eg.filtered_up || !eg.filtered_t || scanTime < *eg.filtered_t) {
+      eg.filtered_up = est->up;
+    } else {
+      const double a = 1.0 - std::exp(-(scanTime - *eg.filtered_t) / fe.time_constant);
+      auto f = *eg.filtered_up + (est->up - *eg.filtered_up) * a;
+      f *= 1.0 / f.norm();
+      eg.filtered_up = f;
+    }
+    eg.filtered_t = scanTime;
+    up = *eg.filtered_up;
   }
-  if (!state_.estimator_gravity_logged) {
-    state_.estimator_gravity_logged = true;
+
+  if (!eg.logged) {
+    eg.logged = true;
     // How far it is from the map-origin capture it replaces, for the record:
     std::string vsCapture = "no map-origin capture";
     {
@@ -480,18 +518,16 @@ std::optional<std::pair<mrpt::math::TVector3D, double>> LidarOdometry::estimator
         const auto [p0, r0] = *state_.gravity_calib_pitch_roll;
         const auto u0 = state_.gravity_calib_pose->rotateVector(mrpt::math::TVector3D(
           -std::sin(p0), std::cos(p0) * std::sin(r0), std::cos(p0) * std::cos(r0)));
-        const double c =
-          std::clamp(u0.x * est->up.x + u0.y * est->up.y + u0.z * est->up.z, -1.0, 1.0);
         vsCapture =
-          mrpt::format("%.2f deg from the map-origin capture", mrpt::RAD2DEG(std::acos(c)));
+          mrpt::format("%.2f deg from the map-origin capture", mrpt::RAD2DEG(angleBetween(u0, up)));
       }
     }
     MRPT_LOG_INFO_FMT(
       "Map-frame vertical now taken from the state estimator: up=[%.4f %.4f %.4f], sigma %.3f deg, "
       "%s",
-      est->up.x, est->up.y, est->up.z, mrpt::RAD2DEG(est->sigma), vsCapture.c_str());
+      up.x, up.y, up.z, mrpt::RAD2DEG(est->sigma), vsCapture.c_str());
   }
-  return std::make_pair(est->up, est->sigma);
+  return std::make_pair(up, est->sigma);
 #else
   (void)scanTime;
   return std::nullopt;

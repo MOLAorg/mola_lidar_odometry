@@ -542,6 +542,10 @@ void LidarOdometry::Parameters::IMUGravityCorrection::FromStateEstimator::initia
   YAML_LOAD_OPT(enabled, bool);
   YAML_LOAD_OPT(max_sigma_deg, double);
   YAML_LOAD_OPT(min_time, double);
+  YAML_LOAD_OPT(stable_max_change_deg, double);
+  YAML_LOAD_OPT(time_constant, double);
+  ASSERT_GE_(stable_max_change_deg, 0.0);
+  ASSERT_GE_(time_constant, 0.0);
   ASSERTMSG_(
     max_sigma_deg > 0,
     mrpt::format(

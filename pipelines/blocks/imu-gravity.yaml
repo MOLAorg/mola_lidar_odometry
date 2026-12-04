@@ -131,3 +131,7 @@ params:
       enabled: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR|false}
       max_sigma_deg: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR_MAX_SIGMA|1.0}
       min_time: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR_MIN_TIME|5.0}
+      # Optional (0 = off): switch only once the estimate stayed within this angle
+      # of itself for min_time [deg], and low-pass it with this time constant [s]:
+      stable_max_change_deg: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR_STABLE_DEG|0}
+      time_constant: ${MOLA_IMU_GRAVITY_FROM_ESTIMATOR_TAU|0}
