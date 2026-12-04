@@ -231,6 +231,45 @@ mola_lo_smoother_default() {
   fi
 }
 
+# Whether the mola_metric_maps library the loader would find was built with
+# mola::VoxelStatsMap, which is left out when mola is built against an
+# mp2p_icp without NearestCellCapable (any release before it). A mola that has
+# it also has the mola_yaml `$append` the dual pipeline uses. Returns 2 if the
+# library is not found at all.
+mola_lo_has_voxel_stats_map() {
+  local dir
+  local -a dirs=()
+  local IFS=:
+  for dir in ${LD_LIBRARY_PATH:-}; do
+    dirs+=("$dir")
+  done
+  for dir in ${AMENT_PREFIX_PATH:-}; do
+    dirs+=("$dir/lib" "$dir/lib/$(uname -m)-linux-gnu")
+  done
+  for dir in "${dirs[@]}"; do
+    if [ -f "$dir/libmola_metric_maps.so" ]; then
+      grep -q -a "VoxelStatsMap" "$dir/libmola_metric_maps.so"
+      return
+    fi
+  done
+  return 2
+}
+
+# For profiles whose default is MOLA_MAP_MODE=dual-cells: falls back to the
+# single point map pipeline, with a warning, when the installed mola cannot
+# run the dual cells one.
+mola_lo_check_map_mode() {
+  if [ "$MOLA_MAP_MODE" != "dual-cells" ]; then
+    return 0
+  fi
+  local rc=0
+  mola_lo_has_voxel_stats_map || rc=$?
+  if [ "$rc" -eq 1 ]; then
+    echo "Warning: this mola_metric_maps has no mola::VoxelStatsMap (built against an older mp2p_icp): using MOLA_MAP_MODE=default." >&2
+    MOLA_MAP_MODE=default
+  fi
+}
+
 # Sources a profile and runs it. $1 is the profile name, the rest are the
 # wrapper's own arguments. Returns non-zero on any failure rather than
 # exiting: callers other than the wrappers (a CI harness, say) need to report

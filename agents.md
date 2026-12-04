@@ -1808,5 +1808,8 @@ The Oxford Spires, FoMo and GrandTour profiles run it by default (`MOLA_MAP_MODE
 feed `between`, no neighbor fallback, `keypoints`, map input `cells_keypoints_fine`; there
 `MOLA_ICP_POINTS` defaults to `default`). `MOLA_MAP_MODE=default` restores the single point map
 pipeline exactly; like `MOLA_ICP_POINTS`, keep it working (benchmark rows force the defaults).
+`mola_lo_check_map_mode` (dataset-profile.sh) falls back to `default`, with a warning, when the
+`libmola_metric_maps.so` on the library path lacks `VoxelStatsMap` (built against an older
+mp2p_icp), so develop profiles still run on released binaries.
 On GrandTour the point map stays `MOLA_LOCALMAP_CLASS` (IncrementalPointCloud); the cells are a
 second layer.

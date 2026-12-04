@@ -350,7 +350,9 @@ block in the same solve. A metric cell pairing carries 10-20x the information of
 The Oxford Spires, FoMo and GrandTour dataset profiles run this pipeline by default, with ``MOLA_CELLS_FEED=between``,
 ``MOLA_CELLS_NEIGHBOR_FALLBACK=false``, ``MOLA_CELLS_SCAN_SIDE=keypoints`` and
 ``MOLA_CELLS_MAP_INPUT_LAYER=cells_keypoints_fine``; on those profiles, ``MOLA_MAP_MODE=default`` restores the single
-point map pipeline (``dual-cells``, the profile default, selects this one).
+point map pipeline (``dual-cells``, the profile default, selects this one). If the installed ``mola_metric_maps`` was
+built without ``mola::VoxelStatsMap`` (against an ``mp2p_icp`` release that predates it), those profiles fall back to
+``default`` with a warning.
 
 .. dropdown:: YAML listing
     :icon: code-review
