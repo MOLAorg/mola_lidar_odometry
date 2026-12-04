@@ -1776,6 +1776,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0), lyrical (3.3.0) |
 | `MOLA_RELOCALIZATION_HAS_CANDIDATES` | `LidarOdometry_InitialLocalization.cpp`, `test_initial_global_search.cpp` | mola_relocalization | 3.4.0 | 2026-10-13 | no: lyrical (3.3.0) |
 | `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0), lyrical (3.3.0) |
+| Release coupling, no code gate: the Oxford Spires, FoMo and GrandTour profiles default to `MOLA_MAP_MODE=dual-cells` (`lidar3d-gicp-dual-cells.yaml`), which needs `mola::VoxelStatsMap` (mola_metric_maps built against an mp2p_icp with `NearestCellCapable` and `Matcher_VoxelCell`) and mola_yaml's `$append`; without them the run fails, by design (no fallback) | `scripts/lib/profiles/{oxford-spires,fomo,grandtour}.sh` | mp2p_icp, mola | mp2p_icp: the release after 3.3.0; mola: the release after 3.7.0 | 2026-12-04 | no: unreleased. Release mp2p_icp, mola and mola_lidar_odometry together in one round, and raise the `version_gte` floors in that round, not before |
 | `__has_include(<mola_state_estimation_smoother/Parameters.h>)`, `MOLA_STATE_ESTIMATION_SMOOTHER_HAS_ORIENTATION_GAUGE` | `test_initial_global_search.cpp` | mola_state_estimation_smoother | 3.1.0 | 2026-10-13 | no: lyrical (3.0.2) |
 | `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
 | `MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS` | `IcpPrior.cpp`, `test_icp_prior.cpp` | mp2p_icp | 3.1.0 | 2026-10-25 | no: lyrical (3.0.0) |
@@ -1808,5 +1809,7 @@ The Oxford Spires, FoMo and GrandTour profiles run it by default (`MOLA_MAP_MODE
 feed `between`, no neighbor fallback, `keypoints`, map input `cells_keypoints_fine`; there
 `MOLA_ICP_POINTS` defaults to `default`). `MOLA_MAP_MODE=default` restores the single point map
 pipeline exactly; like `MOLA_ICP_POINTS`, keep it working (benchmark rows force the defaults).
+There is deliberately no fallback when the installed mola lacks `VoxelStatsMap`: the run fails
+instead of silently using another map mode (see the release coupling row in "Compatibility gates").
 On GrandTour the point map stays `MOLA_LOCALMAP_CLASS` (IncrementalPointCloud); the cells are a
 second layer.
