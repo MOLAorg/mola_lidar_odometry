@@ -173,10 +173,21 @@ mola_lo_profile_resolve() {
   # 0.82x the CPU per scan. Neither half helps alone: the closest-to-average
   # rule at 0.45 m and 1 m voxels with the first point are both neutral or
   # worse. The point count is only a floor: every occupied voxel gives one.
-  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.0}"
-  : "${MOLA_VOXEL_STRIDE_ICP:=1}"
-  : "${MOLA_DECIMATED_POINTS_ICP:=1}"
-  : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
+  # MOLA_ICP_POINTS=default restores the previous layer (0.45 m voxels, the
+  # first point, every second voxel).
+  : "${MOLA_ICP_POINTS:=keypoints}"
+  export MOLA_ICP_POINTS
+  if [ "$MOLA_ICP_POINTS" = "keypoints" ]; then
+    # keypoints: one point per 1 m voxel, closest to the voxel average.
+    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.0}"
+    : "${MOLA_VOXEL_STRIDE_ICP:=1}"
+    : "${MOLA_DECIMATED_POINTS_ICP:=1}"
+    : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
+  else
+    # default: the previous layer.
+    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=0.45}"
+    : "${MOLA_VOXEL_STRIDE_ICP:=2}"
+  fi
   export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
   export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATE_METHOD_ICP
 

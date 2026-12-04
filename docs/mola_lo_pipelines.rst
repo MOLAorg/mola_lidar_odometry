@@ -959,7 +959,8 @@ Observation filter pipeline
 - ``MOLA_DECIMATE_METHOD_ICP`` (Default: the value of ``MOLA_DECIMATE_METHOD``; GICP pipeline only): The same, for the
   ICP stage alone. The Oxford Spires, KITTI and FoMo profiles set it to ``ClosestToAverage`` with a 1-1.5 m ICP voxel:
   ``FirstPoint`` keeps the first point of each voxel in the sensor's order, a sample biased towards where the sweep
-  enters the voxel.
+  enters the voxel. On those profiles, ``MOLA_ICP_POINTS=default`` restores their previous ICP layer
+  (``keypoints``, the default, selects the new one).
 
 - ``MOLA_DECIMATED_POINTS_MAP`` (Default: ``10000``; GICP pipeline only): Target point count for the cloud inserted
   into the local map after adaptive decimation.

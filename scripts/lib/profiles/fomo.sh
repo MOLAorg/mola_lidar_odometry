@@ -49,13 +49,19 @@ mola_lo_profile_resolve() {
   # sits where the sweep enters the voxel, a biased sample. Measured on four
   # deployments of the red route: APE geomean 0.87x, better on all four. The
   # map stage keeps the pipeline defaults. The point count is only a floor:
-  # every occupied voxel gives one.
-  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.0}"
-  : "${MOLA_VOXEL_STRIDE_ICP:=1}"
-  : "${MOLA_DECIMATED_POINTS_ICP:=1}"
-  : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
-  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
-  export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATE_METHOD_ICP
+  # every occupied voxel gives one. MOLA_ICP_POINTS=default restores the
+  # pipeline's own ICP layer.
+  : "${MOLA_ICP_POINTS:=keypoints}"
+  export MOLA_ICP_POINTS
+  if [ "$MOLA_ICP_POINTS" = "keypoints" ]; then
+    # keypoints: one point per 1 m voxel, closest to the voxel average.
+    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.0}"
+    : "${MOLA_VOXEL_STRIDE_ICP:=1}"
+    : "${MOLA_DECIMATED_POINTS_ICP:=1}"
+    : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
+    export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
+    export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATE_METHOD_ICP
+  fi
 
   MOLA_INPUT_ROSBAG2="$file"
   export MOLA_INPUT_ROSBAG2

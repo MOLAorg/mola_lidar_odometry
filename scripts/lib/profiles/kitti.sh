@@ -79,11 +79,21 @@ mola_lo_profile_resolve() {
   # 0.7 m 1.01x, 1 m 0.93x (7/11 better), 1.5 m 0.86x (9/11 better; 00:
   # 3.99 -> 2.47 m, 05: 1.41 -> 0.93 m, 10: 0.80 -> 0.69 m), no failure. Oxford
   # Spires peaks at 1 m instead. The point count is only a floor: every
-  # occupied voxel gives one.
-  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.5}"
-  : "${MOLA_VOXEL_STRIDE_ICP:=1}"
-  : "${MOLA_DECIMATED_POINTS_ICP:=1}"
-  : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
+  # occupied voxel gives one. MOLA_ICP_POINTS=default restores the previous
+  # layer (0.45 m voxels, the first point, every second voxel).
+  : "${MOLA_ICP_POINTS:=keypoints}"
+  export MOLA_ICP_POINTS
+  if [ "$MOLA_ICP_POINTS" = "keypoints" ]; then
+    # keypoints: one point per 1.5 m voxel, closest to the voxel average.
+    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.5}"
+    : "${MOLA_VOXEL_STRIDE_ICP:=1}"
+    : "${MOLA_DECIMATED_POINTS_ICP:=1}"
+    : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
+  else
+    # default: the previous layer.
+    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=0.45}"
+    : "${MOLA_VOXEL_STRIDE_ICP:=2}"
+  fi
   export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
   export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATE_METHOD_ICP
 
