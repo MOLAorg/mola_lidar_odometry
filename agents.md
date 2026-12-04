@@ -1787,4 +1787,5 @@ cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25) sets its share. Two env-select
 every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_SCAN_SIDE`
 (`blocks/cells-dual-scan-{points,point_covs,keypoints}.yaml`; `point_covs` computes the covariances on
 `decimated_for_icp` after the GICP `observation` layer is filled from it; `keypoints` adds its own scan layer
-`decimated_for_cells`, 1 m voxels, closest to the voxel average, from a 0.25 m layer deleted in the final pass).
+`decimated_for_cells`, 1 m voxels, closest to the voxel average, from a 0.25 m layer `cells_keypoints_fine`, which
+`MOLA_CELLS_MAP_INPUT_LAYER` can also select as the cells' map input).

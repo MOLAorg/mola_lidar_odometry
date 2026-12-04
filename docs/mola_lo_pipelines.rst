@@ -343,8 +343,9 @@ block in the same solve. A metric cell pairing carries 10-20x the information of
 - ``MOLA_CELLS_SCAN_SIDE``: ``points`` (default), the decimated scan points; ``point_covs``, the same points with their
   2 m k-NN covariances; ``keypoints``, a scan layer of its own (``decimated_for_cells``): one point per 1 m voxel
   (``MOLA_CELLS_KEYPOINT_VOXEL``), the representative closest to the voxel average, chosen among those of a 0.25 m
-  grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``): evenly spread points from the middle of their voxels, rather than the
-  first point of each voxel in scan order.
+  grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``, layer ``cells_keypoints_fine``): evenly spread points from the middle of
+  their voxels, rather than the first point of each voxel in scan order. ``MOLA_CELLS_MAP_INPUT_LAYER`` set to
+  ``cells_keypoints_fine`` also feeds the cells from that 0.25 m layer.
 
 .. dropdown:: YAML listing
     :icon: code-review

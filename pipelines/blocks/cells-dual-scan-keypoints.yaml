@@ -8,6 +8,9 @@
 # points from the middle of their voxels, instead of the first point of each
 # voxel in scan order, which leans towards the voxel edges. The GICP matcher
 # keeps decimated_for_icp.
+#
+# With MOLA_CELLS_MAP_INPUT_LAYER=cells_keypoints_fine the cells are also fed
+# from the 0.25 m layer, so the keypoints fall where the map has statistics.
 # =====================================================================================
 
 observations_filter_1st_pass:
@@ -26,13 +29,6 @@ observations_filter_1st_pass:
         output_pointcloud_layer: "decimated_for_cells"
         voxel_filter_resolution: ${MOLA_CELLS_KEYPOINT_VOXEL|1.0} # [m]
         decimate_method: DecimateMethod::ClosestToAverage
-
-# The fine layer is only an intermediate step:
-observations_filter_final_pass:
-  $append:
-    - class_name: mp2p_icp_filters::FilterDeleteLayer
-      params:
-        pointcloud_layer_to_remove: ["cells_keypoints_fine"]
 
 icp_settings_with_vel:
   matchers:
