@@ -665,6 +665,9 @@ Sensor inputs: LiDAR
   ``MOLA_LO_PRIOR_COV_INNOVATION_FLOOR_ANG`` (Default: ``0.005`` [rad]), instead of the state
   estimator's prediction covariance. The prior then stays safe whatever the scale of the
   registration covariance (by default that covariance is pessimistic, which keeps the prior weak).
+  The estimator's covariance is still used until the statistics are ready (the first
+  ``MOLA_LO_PRIOR_COV_INNOVATION_MIN_SAMPLES`` registrations), and always with an mp2p_icp that does
+  not report the pairing information (``MP2P_ICP_HAS_MEASUREMENT_INFORMATION``; a warning at start).
   It does not improve accuracy on its own: on 14 LiDAR-inertial sequences it was neutral on most,
   and worse along a long tunnel and on a stairwell. Other knobs:
   ``MOLA_LO_PRIOR_COV_INNOVATION_TAU`` (``10`` [s], time constant of the statistics),

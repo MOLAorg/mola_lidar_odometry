@@ -1848,6 +1848,10 @@ void LidarOdometry::processLidarScan(  // NOLINT
       state_.last_lidar_pose = out.found_pose_to_wrt_from;
       state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
       state_.last_registered_lidar_pose = state_.last_lidar_pose.mean;
+      if (params_.prior_cov_from_innovation.enabled) {
+        state_.prior_innovation_anchor = state_.last_lidar_pose;
+        state_.prior_innovation_anchor_stamp = state_.last_lidar_pose_stamp;
+      }
     } else if (usePrediction) {
       state_.last_lidar_pose.copyFrom(state_.last_motion_model_output->pose);
       state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
@@ -2417,6 +2421,10 @@ void LidarOdometry::startMapAtFirstScan(
   state_.last_lidar_pose = initPose;
   state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
   state_.last_registered_lidar_pose = state_.last_lidar_pose.mean;
+  if (params_.prior_cov_from_innovation.enabled) {
+    state_.prior_innovation_anchor = initPose;
+    state_.prior_innovation_anchor_stamp = state_.last_lidar_pose_stamp;
+  }
   if (!state_.kf_decider_simplemap) {
     state_.kf_decider_simplemap.emplace(params_.simplemap);
   }
@@ -2481,16 +2489,16 @@ std::optional<mrpt::math::CMatrixDouble66> LidarOdometry::priorInformationFromIn
 {
   const auto & p = params_.prior_cov_from_innovation;
   const auto & stats = state_.prior_innovation;
-  if (!stats.ready(p.min_samples) || !state_.last_lidar_pose_stamp.has_value()) {
+  if (!stats.ready(p.min_samples) || !state_.prior_innovation_anchor_stamp.has_value()) {
     return {};
   }
-  const double dt = scanTime - *state_.last_lidar_pose_stamp;
+  const double dt = scanTime - *state_.prior_innovation_anchor_stamp;
 
   // Optionally, the anchor (the last registration and its covariance) carried
   // to the prediction and expressed in the same tangent:
   std::optional<Eigen::Matrix<double, 6, 6>> anchorCov;
   if (p.keep_anchor) {
-    const auto & anchor = state_.last_lidar_pose;
+    const auto & anchor = state_.prior_innovation_anchor;
     const mrpt::poses::CPose3DPDFGaussian increment(
       priorMean - anchor.mean, mrpt::math::CMatrixDouble66::Zero());
     const mrpt::poses::CPose3DPDFGaussian carried = anchor + increment;
@@ -2509,15 +2517,19 @@ void LidarOdometry::updatePriorInnovationStats(
 {
 #if defined(MP2P_ICP_HAS_MEASUREMENT_INFORMATION)
   const auto & p = params_.prior_cov_from_innovation;
-  if (!state_.last_lidar_pose_stamp.has_value()) {
+  if (!state_.prior_innovation_anchor_stamp.has_value()) {
     return;
   }
+  // Only the pose prior's pull is removed. The rank-2 gravity prior, when
+  // set, is not in the pairing information either, but it holds a negligible
+  // share of the rotational information next to the pairings.
   const auto innovation = prior_free_innovation(
     icpResult.optimal_tf.mean, in.prior->mean, icpResult.measurement_information.asEigen(),
     in.prior->cov_inv.asEigen());
   if (innovation.has_value()) {
     state_.prior_innovation.add(
-      *innovation, scanTime - *state_.last_lidar_pose_stamp, p.time_constant, p.min_samples);
+      *innovation, scanTime - *state_.prior_innovation_anchor_stamp, p.time_constant,
+      p.min_samples);
   }
 #else
   // Needs the pairing information of the solver (newer mp2p_icp): inert.

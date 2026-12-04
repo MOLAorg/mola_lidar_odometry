@@ -1749,6 +1749,11 @@ private:
     /// Parameters::prior_cov_from_innovation: per-axis running mean of the
     /// squared prior-free innovation rates, in the solver tangent order.
     PriorInnovationRates prior_innovation;
+    /// Parameters::prior_cov_from_innovation: the last accepted registration
+    /// (or initial pose) and its stamp. A prediction standing in for a rejected
+    /// scan is not one: it does not reset the prediction error.
+    mrpt::poses::CPose3DPDFGaussian prior_innovation_anchor;
+    std::optional<double> prior_innovation_anchor_stamp;
 
     /// Pose set by the last initial localization, whatever its method. The
     /// first keyframe of an empty local map is placed here.
@@ -2580,7 +2585,7 @@ private:
     const mrpt::poses::CPose3D & priorMean, double scanTime) const;
 
   /** Parameters::prior_cov_from_innovation: adds the prior-free innovation of
-   * a registration that used a prior. Call before `last_lidar_pose` moves to
+   * a registration that used a prior. Call before `prior_innovation_anchor` moves to
    * the new registration. Caller holds state_mtx_. */
   void updatePriorInnovationStats(
     const ICP_Input & in, const mp2p_icp::Results & icpResult, double scanTime);
