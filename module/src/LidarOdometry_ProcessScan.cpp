@@ -265,10 +265,17 @@ void writeSolverDiagnostics(std::ostream & o)
 }
 
 /** Diagnostic knob: scale of the registration covariance handed downstream
- *  (MOLA_DIAG_REG_COV_SCALE, 1 when unset). */
+ *  (MOLA_DIAG_REG_COV_SCALE, 1 when unset). It scales the solver's covariance
+ *  only: a learned covariance, when enabled and successful, is not scaled. */
 double diagRegCovScale()
 {
-  static const double scale = mrpt::get_env<double>("MOLA_DIAG_REG_COV_SCALE", 1.0);
+  static const double scale = []() {
+    const double s = mrpt::get_env<double>("MOLA_DIAG_REG_COV_SCALE", 1.0);
+    ASSERTMSG_(
+      std::isfinite(s) && s > 0,
+      mrpt::format("MOLA_DIAG_REG_COV_SCALE must be a finite value > 0, got %f", s));
+    return s;
+  }();
   return scale;
 }
 }  // namespace
@@ -1296,8 +1303,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
     if (
       params_.gyro_rotation_prior.enabled && state_.last_lidar_pose_stamp.has_value() &&
       state_.step_counter_post_relocalization == 0) {
-      applyGyroRotationPrior(in, mrpt::Clock::toDouble(scan_ref_time));
-      diagGyroPrior = true;
+      diagGyroPrior = applyGyroRotationPrior(in, mrpt::Clock::toDouble(scan_ref_time));
     }
 
     // Apply the IMU verticality constraint as a yaw-free, rank-2 observation
@@ -2457,13 +2463,13 @@ std::optional<mrpt::math::CMatrixDouble33> LidarOdometry::gyroAttitudeAtLocked(c
   return it->R * mrpt::poses::Lie::SO<3>::exp(v);
 }
 
-void LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime)
+bool LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime)
 {
   const auto & gp = params_.gyro_rotation_prior;
   const double t0 = *state_.last_lidar_pose_stamp;
   const double dt = scanTime - t0;
   if (dt <= 0 || dt > gp.max_interval) {
-    return;
+    return false;
   }
   std::optional<mrpt::math::CMatrixDouble33> R0;
   std::optional<mrpt::math::CMatrixDouble33> R1;
@@ -2473,7 +2479,7 @@ void LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
     R1 = gyroAttitudeAtLocked(scanTime);
   }
   if (!R0 || !R1) {
-    return;
+    return false;
   }
 
   // Rotation: last registered pose plus the gyroscope rotation since then.
@@ -2505,6 +2511,7 @@ void LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
   for (int j = 3; j < 6; j++) {
     in.prior->cov_inv(j, j) = 1.0 / (sigma * sigma);
   }
+  return true;
 }
 
 bool LidarOdometry::motionModelIsTooFast(const double scanTime, const double predictedSpeed)
