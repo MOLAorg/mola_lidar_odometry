@@ -512,6 +512,7 @@ void LidarOdometry::applyMapFrameRelevel()
   // map-frame poses, so leaving them behind would make the next distance check
   // compare frames rather than positions.
   state_.last_lidar_pose.changeCoordinatesReference(b);
+  state_.prior_innovation_anchor.changeCoordinatesReference(b);
   if (state_.last_motion_model_output) {
     state_.last_motion_model_output->pose.changeCoordinatesReference(b);
     // `twist` is in the vehicle frame, hence invariant.
