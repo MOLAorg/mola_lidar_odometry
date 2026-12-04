@@ -301,8 +301,8 @@ hand-held motion (4-8x ATE on one sequence), while IMU de-skew was fine there.
 
 ## IMU gyroscope biases from other modules (`use_imu_bias_source`)
 
-If a module offers `mola::ImuBiasSource` (e.g. the smoother with
-`imu_bias_tracking`), `consumePendingImu()` removes each reading's gyro bias
+If a module offers `mola::ImuBiasSource` (e.g. the smoother: its preintegration
+biases by default, or `imu_bias_tracking`), `consumePendingImu()` removes each reading's gyro bias
 (`remove_imu_gyro_bias()`, `ImuBiasCorrection.h`) before the de-skew generators
 and the gravity estimator; the IMU initializer and the map gravity estimator keep
 the raw readings (they estimate biases themselves). Sources are found at
@@ -874,7 +874,7 @@ a few sequences worse (up to x1.8), and a private hand-held rig (MEMS gyro bias 
 rest, no bias source) broken on 8/8 sequences (x6 to x1400 APE; maps with doubled walls,
 1.2-2.7x the occupied voxels). Raising `sigma_deg_per_s` to 5 removes most of the
 harm but also most of the gains. The prior uses raw readings unless an IMU bias source is active
-(smoother `imu_bias_tracking`, off by default); turning that on did not fix the rig.
+(at the time, only the smoother's `imu_bias_tracking`, off by default); turning that on did not fix the rig.
 Refusing whole registrations on a LIO vs gyro
 disagreement instead was tried and dropped: a sliding window only bounds the
 drift rate, longer ones need the gyro bias first, and without a gyro-aware
