@@ -2481,22 +2481,14 @@ std::optional<mrpt::math::CMatrixDouble66> LidarOdometry::priorInformationFromIn
 {
   const auto & p = params_.prior_cov_from_innovation;
   const auto & stats = state_.prior_innovation;
-  if (stats.count < p.min_samples || !state_.last_lidar_pose_stamp.has_value()) {
+  if (!stats.ready(p.min_samples) || !state_.last_lidar_pose_stamp.has_value()) {
     return {};
   }
   const double dt = scanTime - *state_.last_lidar_pose_stamp;
-  if (dt <= 0) {
-    return {};
-  }
 
-  // The extrapolated increment, in the solver tangent of the prediction:
-  Eigen::Matrix<double, 6, 6> cov = Eigen::Matrix<double, 6, 6>::Zero();
-  for (int i = 0; i < 6; i++) {
-    cov(i, i) = stats.var_rate[static_cast<size_t>(i)] * dt * dt;
-  }
-
-  // The anchor, i.e. the last registration and its covariance, carried to the
-  // prediction and expressed in the same tangent:
+  // Optionally, the anchor (the last registration and its covariance) carried
+  // to the prediction and expressed in the same tangent:
+  std::optional<Eigen::Matrix<double, 6, 6>> anchorCov;
   if (p.keep_anchor) {
     const auto & anchor = state_.last_lidar_pose;
     const mrpt::poses::CPose3DPDFGaussian increment(
@@ -2505,94 +2497,33 @@ std::optional<mrpt::math::CMatrixDouble66> LidarOdometry::priorInformationFromIn
     mrpt::poses::CPose3DPDFGaussianInf carriedInf;
     carriedInf.mean = carried.mean;
     carriedInf.cov_inv = carried.cov.inverse_LLt();
-    const auto tangentInf = icp_prior_from_motion_model(carriedInf).cov_inv;
-    cov += tangentInf.asEigen().inverse();
+    anchorCov = icp_prior_from_motion_model(carriedInf).cov_inv.asEigen().inverse();
   }
 
-  for (int i = 0; i < 3; i++) {
-    cov(i, i) += mrpt::square(p.sigma_floor_lin);
-    cov(3 + i, 3 + i) += mrpt::square(p.sigma_floor_ang);
-  }
-
-  mrpt::math::CMatrixDouble66 info;
-  info.asEigen() = cov.inverse();
-  if (!info.asEigen().allFinite()) {
-    return {};
-  }
-  return info;
+  return prior_information_from_rates(
+    stats.var_rate, dt, p.sigma_floor_lin, p.sigma_floor_ang, anchorCov);
 }
 
 void LidarOdometry::updatePriorInnovationStats(
   const ICP_Input & in, const mp2p_icp::Results & icpResult, const double scanTime)
 {
+#if defined(MP2P_ICP_HAS_MEASUREMENT_INFORMATION)
   const auto & p = params_.prior_cov_from_innovation;
-  auto & stats = state_.prior_innovation;
   if (!state_.last_lidar_pose_stamp.has_value()) {
     return;
   }
-  const double dt = scanTime - *state_.last_lidar_pose_stamp;
-  if (dt <= 1e-3) {
-    return;
+  const auto innovation = prior_free_innovation(
+    icpResult.optimal_tf.mean, in.prior->mean, icpResult.measurement_information.asEigen(),
+    in.prior->cov_inv.asEigen());
+  if (innovation.has_value()) {
+    state_.prior_innovation.add(
+      *innovation, scanTime - *state_.last_lidar_pose_stamp, p.time_constant, p.min_samples);
   }
-
-#if !defined(MP2P_ICP_HAS_MEASUREMENT_INFORMATION)
+#else
   // Needs the pairing information of the solver (newer mp2p_icp): inert.
   (void)in;
   (void)icpResult;
-  return;
-#else
-  // Prior residual at the solution, and the first-order shift the prior
-  // caused: without it, the pairings alone would have settled at the solution
-  // plus H^-1 P e.
-  const auto e = mrpt::poses::Lie::SE<3>::log(icpResult.optimal_tf.mean - in.prior->mean);
-  const Eigen::Matrix<double, 6, 1> ev = e.asEigen();
-  const Eigen::Matrix<double, 6, 6> H = icpResult.measurement_information.asEigen();
-  const Eigen::Matrix<double, 6, 6> P = in.prior->cov_inv.asEigen();
-  const auto ldlt = H.ldlt();
-  if (ldlt.info() != Eigen::Success) {
-    return;
-  }
-  const Eigen::Matrix<double, 6, 1> shift = ldlt.solve(P * ev);
-  if (!shift.allFinite()) {
-    return;
-  }
-  const Eigen::Matrix<double, 6, 1> innovation = ev + shift;
-
-  std::array<double, 6> q{};
-  for (size_t i = 0; i < q.size(); i++) {
-    q[i] = mrpt::square(innovation[static_cast<Eigen::Index>(i)] / dt);
-  }
-
-  // Warm-up: the per-axis median seeds the running mean, so a start-up
-  // transient cannot set it.
-  if (stats.count < p.min_samples) {
-    stats.warmup.push_back(q);
-    stats.count++;
-    if (stats.count == p.min_samples) {
-      for (size_t i = 0; i < q.size(); i++) {
-        std::vector<double> v;
-        v.reserve(stats.warmup.size());
-        for (const auto & w : stats.warmup) {
-          v.push_back(w[i]);
-        }
-        const auto mid = v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2);
-        std::nth_element(v.begin(), mid, v.end());
-        stats.var_rate[i] = *mid;
-      }
-      stats.warmup.clear();
-    }
-    return;
-  }
-
-  // One gross error must not dominate the mean:
-  constexpr double maxRatio = 25.0;
-  constexpr double minVarRate = 1e-6;
-  const double alpha = 1.0 - std::exp(-dt / p.time_constant);
-  for (size_t i = 0; i < q.size(); i++) {
-    const double qi = std::min(q[i], maxRatio * std::max(stats.var_rate[i], minVarRate));
-    stats.var_rate[i] += alpha * (qi - stats.var_rate[i]);
-  }
-  stats.count++;
+  (void)scanTime;
 #endif
 }
 

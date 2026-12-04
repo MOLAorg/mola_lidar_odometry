@@ -52,6 +52,7 @@
 #include <mola_lidar_odometry/KeyframeDecider.h>
 #include <mola_lidar_odometry/MapFrameRelevel.h>
 #include <mola_lidar_odometry/PointTimeOutlierFilter.h>
+#include <mola_lidar_odometry/PriorInnovation.h>
 
 // MP2P_ICP
 #include <mp2p_icp/GravityPrior.h>
@@ -1273,24 +1274,25 @@ public:
 
     /** Optional replacement for the covariance of the ICP prior. By default it
      *  is the state estimator's prediction covariance. Enabled, it is built
-     *  from the running statistics of the prior-free innovation instead: the
-     *  registration the pairings alone would give (the solution minus the
-     *  prior's first-order shift) relative to the prediction, per axis of the
-     *  solver tangent, as a rate per squared second. Unlike residuals of the
-     *  solution itself, these do not shrink when the prior pulls the solution
-     *  toward the prediction. Off by default. */
+     *  from the running statistics of the prior-free innovation instead (see
+     *  PriorInnovation.h): the registration the pairings alone would give
+     *  relative to the prediction, per axis of the solver tangent, as a rate
+     *  per squared second. Unlike residuals of the solution itself, these do
+     *  not shrink when the prior pulls the solution toward the prediction, so
+     *  the prior strength does not depend on the scale of the registration
+     *  covariance. Off by default. */
     struct PriorCovFromInnovation
     {
       bool enabled = false;
       /// Add the last registration covariance, carried to the prediction.
-      bool keep_anchor = true;
+      bool keep_anchor = false;
       /// [s] Time constant of the running mean of the squared rates.
       double time_constant = 10.0;
       /// Innovations collected (their per-axis median seeds the mean) before use.
       uint32_t min_samples = 10;
       /// [m], [rad] Flat sigmas added to the translation and rotation blocks.
-      double sigma_floor_lin = 0;
-      double sigma_floor_ang = 0;
+      double sigma_floor_lin = 0.02;
+      double sigma_floor_ang = 0.005;
 
       void initialize(const Yaml & cfg);
     };
@@ -1746,13 +1748,7 @@ private:
 
     /// Parameters::prior_cov_from_innovation: per-axis running mean of the
     /// squared prior-free innovation rates, in the solver tangent order.
-    struct PriorInnovationStats
-    {
-      std::array<double, 6> var_rate{};
-      uint32_t count = 0;
-      std::vector<std::array<double, 6>> warmup;
-    };
-    PriorInnovationStats prior_innovation;
+    PriorInnovationRates prior_innovation;
 
     /// Pose set by the last initial localization, whatever its method. The
     /// first keyframe of an empty local map is placed here.
