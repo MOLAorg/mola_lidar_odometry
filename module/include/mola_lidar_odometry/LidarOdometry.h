@@ -2538,8 +2538,9 @@ private:
 
   /** Parameters::gyro_rotation_prior: sets the rotation of the ICP
    * initial guess and prior from the last registered pose and the gyroscope.
-   * Caller holds state_mtx_. */
-  void applyGyroRotationPrior(ICP_Input & in, double scanTime);
+   * Returns false (and changes nothing) when the interval or the gyroscope
+   * readings do not allow it. Caller holds state_mtx_. */
+  bool applyGyroRotationPrior(ICP_Input & in, double scanTime);
 
   /** Integrates one (bias corrected) gyroscope reading into
    * MethodState::gyro_attitude. Caller holds imu_state_mtx_. */
