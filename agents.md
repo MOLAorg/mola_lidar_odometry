@@ -1263,6 +1263,21 @@ same profile: pooled vertical drift +1.415 -> +0.166 mm/m (13/13 sequences
 better), per-segment tilt drift better on 11/13, median APE 0.142 -> 0.117 m,
 at about +21% per scan.
 
+## Decimation rule per GICP stage
+
+`blocks/observations-gicp.yaml` sets the ICP stage's rule from
+`MOLA_DECIMATE_METHOD_ICP`, whose `$define` default is `MOLA_DECIMATE_METHOD`, so
+setting only the latter still changes both stages (and
+`lidar3d-default-voxelavg.yaml` still does). The Oxford Spires, KITTI and FoMo
+profiles set the ICP stage to one point per voxel, closest to the voxel average,
+at 1 m (KITTI 1.5 m); the map stage is unchanged. `MOLA_ICP_POINTS=default`
+restores their previous ICP layer exactly (`keypoints` is the profile default;
+keep that selector working: benchmark rows that force the defaults use it). Not a
+pipeline default: the
+same ICP layer breaks the GrandTour stair and arc missions. A pipeline that
+folds both stages into one filter (`lidar3d-gicp-single-filter.yaml`) has a
+single rule and ignores `MOLA_DECIMATE_METHOD_ICP`.
+
 ## `pipelines/lidar3d-gicp-single-filter.yaml` (temporary test variant)
 
 Same as `lidar3d-gicp.yaml`, except that the two chained `FilterDecimateAdaptive`

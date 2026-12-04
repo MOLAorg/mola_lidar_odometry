@@ -5,6 +5,11 @@
 # "Pipeline blocks" section in the docs for how to override it.
 # =====================================================================================
 
+# The ICP stage's decimation rule is MOLA_DECIMATE_METHOD_ICP if set, and
+# otherwise MOLA_DECIMATE_METHOD, which also sets the map stage's rule:
+$define:
+  MOLA_DECIMATE_METHOD_ICP: "${MOLA_DECIMATE_METHOD|DecimateMethod::FirstPoint}"
+
 # ---------------------------------------------------------------------------------
 # LIDAR observations are, first, loaded using a generator
 # from "observations_generator".
@@ -116,7 +121,7 @@ observations_filter_1st_pass:
       voxel_size: "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP|0.10}" # [m]
       desired_output_point_count: "${MOLA_DECIMATED_POINTS_ICP|3000}"
       maximum_voxel_stride: "${MOLA_VOXEL_STRIDE_ICP|0}" # 0=off; 2=visit one occupied voxel in two
-      decimate_method: "${MOLA_DECIMATE_METHOD|DecimateMethod::FirstPoint}"
+      decimate_method: "${MOLA_DECIMATE_METHOD_ICP|DecimateMethod::FirstPoint}"
       parallelization_grain_size: 8000 # When TBB is enabled, the grainsize for splitting the input clouds into threads
 
 # 2nd pass:
