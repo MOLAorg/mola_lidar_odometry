@@ -135,6 +135,19 @@ void LidarOdometry::Parameters::StallRecovery::initialize(const Yaml & cfg)
     mrpt::format("stall_recovery: after_n_scans (%u) must be >= 1", after_n_scans));
 }
 
+void LidarOdometry::Parameters::PriorCovFromInnovation::initialize(const Yaml & cfg)
+{
+  YAML_LOAD_OPT(enabled, bool);
+  YAML_LOAD_OPT(keep_anchor, bool);
+  YAML_LOAD_OPT(time_constant, double);
+  YAML_LOAD_OPT(min_samples, uint32_t);
+
+  ASSERTMSG_(
+    time_constant > 0,
+    mrpt::format("prior_cov_from_innovation: time_constant (%f) must be > 0", time_constant));
+  ASSERTMSG_(min_samples > 0, "prior_cov_from_innovation: min_samples must be > 0");
+}
+
 void LidarOdometry::Parameters::GyroRotationPrior::initialize(const Yaml & cfg)
 {
   YAML_LOAD_OPT(enabled, bool);

@@ -257,6 +257,10 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
       params_.gyro_rotation_prior.initialize(cfg["gyro_rotation_prior"]);
     }
 
+    if (cfg.has("prior_cov_from_innovation")) {
+      params_.prior_cov_from_innovation.initialize(cfg["prior_cov_from_innovation"]);
+    }
+
     if (cfg.has("adaptive_decimation")) {
       params_.adaptive_decimation.initialize(cfg["adaptive_decimation"]);
     }

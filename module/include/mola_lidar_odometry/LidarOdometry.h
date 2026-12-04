@@ -1271,6 +1271,28 @@ public:
     };
     GyroRotationPrior gyro_rotation_prior;
 
+    /** Optional replacement for the covariance of the ICP prior. By default it
+     *  is the state estimator's prediction covariance. Enabled, it is built
+     *  from the running statistics of the prior-free innovation instead: the
+     *  registration the pairings alone would give (the solution minus the
+     *  prior's first-order shift) relative to the prediction, per axis of the
+     *  solver tangent, as a rate per squared second. Unlike residuals of the
+     *  solution itself, these do not shrink when the prior pulls the solution
+     *  toward the prediction. Off by default. */
+    struct PriorCovFromInnovation
+    {
+      bool enabled = false;
+      /// Add the last registration covariance, carried to the prediction.
+      bool keep_anchor = true;
+      /// [s] Time constant of the running mean of the squared rates.
+      double time_constant = 10.0;
+      /// Innovations collected (their per-axis median seeds the mean) before use.
+      uint32_t min_samples = 10;
+
+      void initialize(const Yaml & cfg);
+    };
+    PriorCovFromInnovation prior_cov_from_innovation;
+
     /** When publishing pose updates, the reference frame for both, estimated robot poses, and the local map.*/
     std::string publish_reference_frame = "odom";
 
@@ -1718,6 +1740,16 @@ private:
     /// The instant `last_lidar_pose` refers to [s], if known (the reference
     /// time of the scan it was registered or predicted for).
     std::optional<double> last_lidar_pose_stamp;
+
+    /// Parameters::prior_cov_from_innovation: per-axis running mean of the
+    /// squared prior-free innovation rates, in the solver tangent order.
+    struct PriorInnovationStats
+    {
+      std::array<double, 6> var_rate{};
+      uint32_t count = 0;
+      std::vector<std::array<double, 6>> warmup;
+    };
+    PriorInnovationStats prior_innovation;
 
     /// Pose set by the last initial localization, whatever its method. The
     /// first keyframe of an empty local map is placed here.
@@ -2541,6 +2573,18 @@ private:
    * Returns false (and changes nothing) when the interval or the gyroscope
    * readings do not allow it. Caller holds state_mtx_. */
   bool applyGyroRotationPrior(ICP_Input & in, double scanTime);
+
+  /** Parameters::prior_cov_from_innovation: the information of the ICP prior
+   * (solver tangent at `priorMean`) from the prior-free innovation statistics,
+   * or nothing while they are not ready. Caller holds state_mtx_. */
+  std::optional<mrpt::math::CMatrixDouble66> priorInformationFromInnovation(
+    const mrpt::poses::CPose3D & priorMean, double scanTime) const;
+
+  /** Parameters::prior_cov_from_innovation: adds the prior-free innovation of
+   * a registration that used a prior. Call before `last_lidar_pose` moves to
+   * the new registration. Caller holds state_mtx_. */
+  void updatePriorInnovationStats(
+    const ICP_Input & in, const mp2p_icp::Results & icpResult, double scanTime);
 
   /** Integrates one (bias corrected) gyroscope reading into
    * MethodState::gyro_attitude. Caller holds imu_state_mtx_. */
