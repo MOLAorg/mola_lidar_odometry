@@ -143,6 +143,24 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
 
     ASSERT_(!state_.obs2map_merge.empty());
 
+    // Optional: a second insertion pipeline between keyframes, with its own
+    // distance policy:
+    state_.obs2map_merge_between_keyframes.clear();
+    if (
+      c.has("insert_observation_between_keyframes") &&
+      !c["insert_observation_between_keyframes"].isNullNode()) {
+      ASSERT_(c["insert_observation_between_keyframes"].isSequence());
+      ASSERTMSG_(
+        cfg.has("local_map_updates") && cfg["local_map_updates"].has("between_keyframes") &&
+          !cfg["local_map_updates"]["between_keyframes"].isNullNode(),
+        "`insert_observation_between_keyframes` needs "
+        "`params.local_map_updates.between_keyframes`");
+      state_.obs2map_merge_between_keyframes = mp2p_icp_filters::filter_pipeline_from_yaml(
+        c["insert_observation_between_keyframes"], this->getMinLoggingLevel());
+      mp2p_icp::AttachToParameterSource(
+        state_.obs2map_merge_between_keyframes, state_.parameter_source);
+    }
+
     // Deskew for visualization in fallback mode (see gicp.yaml comments)
     // If not specified, the "raw" cloud will be shown instead of the de-skewed one.
     if (c.has("observations_filter_deskew_for_visualization")) {

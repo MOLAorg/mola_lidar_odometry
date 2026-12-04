@@ -419,6 +419,13 @@ void LidarOdometry::Parameters::MapUpdateOptions::initialize(const Yaml & cfg, P
   YAML_LOAD_OPT(save_final_local_map, std::string);
 
   YAML_LOAD_OPT(load_map_after_gui_init, bool);
+
+  between_keyframes.reset();
+  if (cfg.has("between_keyframes") && !cfg["between_keyframes"].isNullNode()) {
+    parent.load_keyframe_policy(
+      between_keyframes.emplace(), cfg["between_keyframes"], "local_map_updates.between_keyframes",
+      true /*distances_required*/);
+  }
 }
 
 void LidarOdometry::Parameters::TrajectoryOutputOptions::initialize(const Yaml & cfg)

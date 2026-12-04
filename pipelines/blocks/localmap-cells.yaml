@@ -1,0 +1,46 @@
+# =====================================================================================
+# Pipeline block: local map of surface statistics (mola::VoxelStatsMap)
+#
+# Shared by the pipelines/*.yaml files through `$import`. See the
+# "Pipeline blocks" section in the docs for how to override it.
+# =====================================================================================
+
+localmap_generator:
+  - class_name: mp2p_icp_filters::Generator
+    params:
+      target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
+      throw_on_unhandled_observation_class: true
+      process_class_names_regex: "" # NONE: don't process observations in the generator.
+
+      metric_map_definition:
+        class: mola::VoxelStatsMap
+        plugin: "libmola_metric_maps.so"
+        creationOpts:
+          voxel_size: ${MOLA_CELLS_VOXEL_SIZE|0.5} # [m]
+        insertOpts:
+          # A scan's n points in a cell weigh 1/n each:
+          equal_weight_per_scan: ${MOLA_CELLS_EQUAL_WEIGHT_PER_SCAN|true}
+          # Maturity, in scans (keyframes inserted) and points:
+          min_scans_active: ${MOLA_CELLS_MIN_SCANS|5}
+          min_points_active: ${MOLA_CELLS_MIN_POINTS|5}
+          # Plane model: thinner than this [m], and spread in a second
+          # direction (eigenvalue ratio), otherwise a Gaussian:
+          plane_max_thickness: ${MOLA_CELLS_PLANE_MAX_THICKNESS|0.03}
+          plane_min_ratio: ${MOLA_CELLS_PLANE_MIN_RATIO|20.0}
+          # 0: every past scan keeps its weight.
+          max_scans_per_cell: ${MOLA_CELLS_MAX_SCANS_PER_CELL|0}
+          remove_cells_farther_than: "${MOLA_CELLS_MAP_EXTENT|$f{max(100.0, 1.0*ESTIMATED_OBSERVATION_RADIUS)}}" # [m]
+          max_cells: ${MOLA_CELLS_MAX_CELLS|5000000}
+        likelihoodOpts: ~
+        renderOpts:
+          point_size: ${MOLA_CELLS_POINT_SIZE|3.0}
+
+# Insertion of each keyframe:
+insert_observation_into_local_map:
+  - class_name: mp2p_icp_filters::FilterMerge
+    params:
+      name: "FilterMerge (map into cells)"
+      input_pointcloud_layer: "${MOLA_CELLS_MAP_INPUT_LAYER|decimated_for_map}"
+      target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
+      input_layer_in_local_coordinates: true
+      robot_pose: [robot_x, robot_y, robot_z, robot_yaw, robot_pitch, robot_roll]

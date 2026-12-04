@@ -395,6 +395,15 @@ public:
              */
       bool load_map_after_gui_init = false;
 
+      /** Keyframe policy of the optional `insert_observation_between_keyframes`
+             * pipeline, which tops up some local map layers between keyframes
+             * (e.g. a map of cell statistics, whose update is cheap). YAML
+             * subsection `between_keyframes`, required with that pipeline.
+             * Its distances are measured against the scans inserted by either
+             * pipeline (the nearest one, unless measure_from_last_kf_only).
+             */
+      std::optional<mola::KeyframeDecisionOptions> between_keyframes;
+
       void initialize(const Yaml & c, Parameters & parent);
     };
 
@@ -1379,8 +1388,10 @@ public:
      */
   mrpt::maps::CSimpleMap reconstructedMap() const;
 
-  /** Called by the odometry worker, under its state lock, for every scan
-   *  inserted into the local map, once that scan is done (local map and
+  /** Called by the odometry worker, under its state lock, for every keyframe
+   *  inserted into the local map (not for the scans an optional
+   *  `insert_observation_between_keyframes` list adds to some of its layers
+   *  in between), once that scan is done (local map and
    *  simplemap updated): the scan's reference time, the vehicle pose, the
    *  scan's whole cloud in the vehicle frame, and whether that cloud is
    *  de-skewed (false when the pipeline has no early de-skew, e.g. twist
@@ -1889,6 +1900,8 @@ private:
     mp2p_icp_filters::GeneratorSet local_map_generators;
     mp2p_icp::metric_map_t::Ptr local_map = mp2p_icp::metric_map_t::Create();
     mp2p_icp_filters::FilterPipeline obs2map_merge;
+    /// Optional: `insert_observation_between_keyframes` (empty if not given).
+    mp2p_icp_filters::FilterPipeline obs2map_merge_between_keyframes;
 
     /// Set to true whenever a preexisting map is loaded into local_map /
     /// reconstructed_simplemap, either at start-up (doPreloadLocalMap()) or
@@ -1910,6 +1923,9 @@ private:
     // setting their type in the ctor:
     std::optional<KeyframeDecider> kf_decider_local_map;
     std::optional<KeyframeDecider> kf_decider_simplemap;
+    /// Only with obs2map_merge_between_keyframes: every scan inserted by
+    /// either pipeline.
+    std::optional<KeyframeDecider> kf_decider_between_keyframes;
 
     /// See check_for_removal_every_n
     uint32_t localmap_check_removal_counter = 0;
@@ -2611,11 +2627,13 @@ private:
   /// The plausibility check starts over: settling time, no previous speed.
   void restartPlausibilityCheck();
 
-  /// Merges the observation layers into the local map, creating it from the
-  /// raw observations if empty. Caller must hold state_mtx_.
+  /// Merges the observation layers into the local map with `pipeline`
+  /// (obs2map_merge for a keyframe), creating it from the raw observations if
+  /// empty. Caller must hold state_mtx_.
   void insertScanIntoLocalMap(
     const mrpt::obs::CSensoryFrame & sf, const mp2p_icp::metric_map_t & observation,
-    const mrpt::Clock::time_point & scan_ref_time);
+    const mrpt::Clock::time_point & scan_ref_time,
+    const mp2p_icp_filters::FilterPipeline & pipeline);
 
   /// Publishes the pose, the de-skewed scan and the local map, writes the
   /// debug traces, and updates the GUI. Caller must hold state_mtx_ via

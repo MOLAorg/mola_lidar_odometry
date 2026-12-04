@@ -1,0 +1,46 @@
+# =====================================================================================
+# Pipeline block: lidar3d-gicp-dual-cells.yaml, MOLA_CELLS_SCAN_SIDE=keypoints
+#
+# The cell matcher, with a scan layer of its own: one point per
+# MOLA_CELLS_KEYPOINT_VOXEL (1 m) voxel, the representative closest to the
+# voxel average, chosen among the representatives of a finer
+# MOLA_CELLS_KEYPOINT_FINE_VOXEL (0.25 m) grid. A coarse, spatially even set of
+# points from the middle of their voxels, instead of the first point of each
+# voxel in scan order, which leans towards the voxel edges. The GICP matcher
+# keeps decimated_for_icp.
+#
+# With MOLA_CELLS_MAP_INPUT_LAYER=cells_keypoints_fine the cells are also fed
+# from the 0.25 m layer, so the keypoints fall where the map has statistics.
+# =====================================================================================
+
+observations_filter_1st_pass:
+  $append:
+    - class_name: mp2p_icp_filters::FilterDecimateVoxels
+      params:
+        name: "FilterDecimateVoxels (cells keypoints, fine)"
+        input_pointcloud_layer: "deskewed"
+        output_pointcloud_layer: "cells_keypoints_fine"
+        voxel_filter_resolution: ${MOLA_CELLS_KEYPOINT_FINE_VOXEL|0.25} # [m]
+        decimate_method: DecimateMethod::ClosestToAverage
+    - class_name: mp2p_icp_filters::FilterDecimateVoxels
+      params:
+        name: "FilterDecimateVoxels (cells keypoints)"
+        input_pointcloud_layer: "cells_keypoints_fine"
+        output_pointcloud_layer: "decimated_for_cells"
+        voxel_filter_resolution: ${MOLA_CELLS_KEYPOINT_VOXEL|1.0} # [m]
+        decimate_method: DecimateMethod::ClosestToAverage
+
+icp_settings_with_vel:
+  matchers:
+    $append:
+    - class: mp2p_icp::Matcher_VoxelCell
+      params:
+        scan_side: points
+        layerMatches:
+          - { global: "${MOLA_CELLS_LAYER_NAME|cells}", local: "decimated_for_cells" }
+        weight: ${MOLA_CELLS_WEIGHT|0.25}
+        residual_sigma: ${MOLA_CELLS_RESIDUAL_SIGMA|0.01} # [m]
+        information_floor: ${MOLA_CELLS_INFORMATION_FLOOR|1e-3} # [m^-2]
+        neighbor_fallback: ${MOLA_CELLS_NEIGHBOR_FALLBACK|true}
+        max_mahalanobis: ${MOLA_CELLS_MAX_MAHALANOBIS|0} # 0: off
+        pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|3000}

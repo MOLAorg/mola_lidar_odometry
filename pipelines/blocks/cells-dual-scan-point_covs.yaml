@@ -1,0 +1,34 @@
+# =====================================================================================
+# Pipeline block: lidar3d-gicp-dual-cells.yaml, MOLA_CELLS_SCAN_SIDE=point_covs
+#
+# The cell matcher, with each decimated scan point carrying the covariance of its
+# own 2 m neighborhood in the scan, in m^2, added to the cell's variance. The
+# covariances are computed after the GICP observation layer is filled from the
+# same points, which is left as it is.
+# =====================================================================================
+
+icp_settings_with_vel:
+  matchers:
+    $append:
+    - class: mp2p_icp::Matcher_VoxelCell
+      params:
+        scan_side: point_covs
+        layerMatches:
+          - { global: "${MOLA_CELLS_LAYER_NAME|cells}", local: "decimated_for_icp" }
+        weight: ${MOLA_CELLS_WEIGHT|0.25}
+        residual_sigma: ${MOLA_CELLS_RESIDUAL_SIGMA|0.01} # [m]
+        information_floor: ${MOLA_CELLS_INFORMATION_FLOOR|1e-3} # [m^-2]
+        neighbor_fallback: ${MOLA_CELLS_NEIGHBOR_FALLBACK|true}
+        max_mahalanobis: ${MOLA_CELLS_MAX_MAHALANOBIS|0} # 0: off
+        pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|3000}
+
+observations_filter_2nd_pass:
+  $append:
+    - class_name: mp2p_icp_filters::FilterPointCovariances
+      params:
+        name: "FilterPointCovariances (cell scan side)"
+        pointcloud_layer: "decimated_for_icp"
+        knn: ${MOLA_CELLS_SCAN_COV_KNN|20}
+        max_search_distance: ${MOLA_CELLS_SCAN_COV_RADIUS|2.0} # [m]
+        min_neighbors: ${MOLA_CELLS_SCAN_COV_MIN_NEIGHBORS|5}
+        eigenvalue_floor: ${MOLA_CELLS_SCAN_COV_FLOOR|1e-4} # [m^2]

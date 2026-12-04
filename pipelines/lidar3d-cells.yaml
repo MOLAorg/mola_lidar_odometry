@@ -1,0 +1,41 @@
+# =====================================================================================
+# Pipeline: scan against a map of surface statistics (mola::VoxelStatsMap)
+#
+# The local map holds no points: each 0.5 m cell keeps the running mean and
+# scatter of what was inserted into it, with equal weight per scan, and offers a
+# plane or Gaussian model once it has seen enough scans. Each decimated scan
+# point, with the covariance of its own 2 m neighborhood in the scan (in m^2), is
+# paired with the cell it falls in by mp2p_icp::Matcher_VoxelCell, as a metric
+# cov2cov pairing, so the Gauss-Newton solver is the same as in lidar3d-gicp.yaml.
+#
+# A cell update is cheap, so the map is fed every 0.2 m / 2 deg instead of at the
+# point maps' keyframe spacing. Everything else (inputs, de-skew, decimation,
+# acceptance) is the GICP pipeline's, block by block.
+# =====================================================================================
+
+$import:
+  - ${MOLA_LO_BLOCK_INPUTS|blocks/inputs.yaml}
+  - ${MOLA_LO_BLOCK_IMU_GRAVITY|blocks/imu-gravity.yaml}
+  - ${MOLA_LO_BLOCK_RUNTIME|blocks/runtime.yaml}
+  - ${MOLA_LO_BLOCK_ACCEPTANCE|blocks/acceptance.yaml}
+  - ${MOLA_LO_BLOCK_ADAPTIVE_THRESHOLD|blocks/adaptive-threshold.yaml}
+  - ${MOLA_LO_BLOCK_SIMPLEMAP|blocks/simplemap.yaml}
+  - ${MOLA_LO_BLOCK_VISUALIZATION|blocks/visualization.yaml}
+  - ${MOLA_LO_BLOCK_INITIAL_LOCALIZATION|blocks/initial-localization.yaml}
+  - ${MOLA_LO_BLOCK_ICP|blocks/icp-cells.yaml}
+  - ${MOLA_LO_BLOCK_LOCALMAP_UPDATES|blocks/localmap-updates.yaml}
+  - ${MOLA_LO_BLOCK_LOCALMAP|blocks/localmap-cells.yaml}
+  - ${MOLA_LO_BLOCK_OBSERVATIONS_COMMON|blocks/observations-common.yaml}
+  - ${MOLA_LO_BLOCK_OBSERVATIONS|blocks/observations-cells.yaml}
+  - ${MOLA_LO_BLOCK_DESKEW_EARLY|blocks/deskew-early.yaml}
+  - ${MOLA_LO_BLOCK_DESKEW_VIZ|blocks/deskew-viz.yaml}
+  - ${MOLA_LO_BLOCK_LEARNED_COVARIANCE|blocks/learned-covariance.yaml}
+
+params:
+  pipeline_name: "Scan against a map of surface statistics (VoxelStatsMap)" # For display/debug only
+
+  optimize_twist: ${MOLA_OPTIMIZE_TWIST|false}
+
+  local_map_updates:
+    min_translation_between_keyframes: "${MOLA_MIN_XYZ_BETWEEN_MAP_UPDATES|0.2}" # [m]
+    min_rotation_between_keyframes: "${MOLA_MIN_ROT_BETWEEN_MAP_UPDATES|2.0}" # [deg]
