@@ -438,14 +438,11 @@ mola_lo_profile_resolve() {
   # sparser layer leaves keypoints in cells that never form, and the first
   # scans are refused.
   # The point map is still the one chosen by MOLA_LOCALMAP_CLASS above; the
-  # cells are a second layer next to it, and GICP keeps its own points. Measured
-  # on six missions with a reference trajectory against the single point map:
-  # APE geomean 0.90x (6/6 better), and the stairwell mission keeps its result.
-  # It needs a mola built with mola::VoxelStatsMap and falls back to the single
-  # point map otherwise. MOLA_MAP_MODE=default restores the single point map
-  # pipeline.
+  # cells are a second layer next to it, and GICP keeps its own points.
+  # Measured on six missions with a reference trajectory against the single
+  # point map: APE geomean 0.90x (6/6 better), and the stairwell mission keeps
+  # its result. MOLA_MAP_MODE=default restores the single point map pipeline.
   : "${MOLA_MAP_MODE:=dual-cells}"
-  mola_lo_check_map_mode
   export MOLA_MAP_MODE
   if [ "$MOLA_MAP_MODE" = "dual-cells" ]; then
     # With MOLA_MAP_MODE=dual-cells: the dual pipeline and its cell options.

@@ -53,11 +53,9 @@ mola_lo_profile_resolve() {
   # sparser layer leaves keypoints in cells that never form, and the first
   # scans are refused.
   # Measured on four red-route deployments against the single point map: APE
-  # geomean 0.73x (4/4 better). It needs a mola built with mola::VoxelStatsMap
-  # and falls back to the single point map otherwise. MOLA_MAP_MODE=default
-  # restores the single point map pipeline.
+  # geomean 0.73x (4/4 better). MOLA_MAP_MODE=default restores the single
+  # point map pipeline.
   : "${MOLA_MAP_MODE:=dual-cells}"
-  mola_lo_check_map_mode
   export MOLA_MAP_MODE
   if [ "$MOLA_MAP_MODE" = "dual-cells" ]; then
     # With MOLA_MAP_MODE=dual-cells: the dual pipeline and its cell options.
