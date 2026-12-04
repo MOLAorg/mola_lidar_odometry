@@ -1262,7 +1262,7 @@ setting only the latter still changes both stages (and
 profiles set the ICP stage to one point per voxel, closest to the voxel average,
 at 1 m (KITTI 1.5 m); the map stage is unchanged. `MOLA_ICP_POINTS=default`
 restores their previous ICP layer exactly (`keypoints` is the profile default;
-keep that selector working, the paper's default rows rely on it). Not a
+keep that selector working: benchmark rows that force the defaults use it). Not a
 pipeline default: the
 same ICP layer breaks the GrandTour stair and arc missions. A pipeline that
 folds both stages into one filter (`lidar3d-gicp-single-filter.yaml`) has a
