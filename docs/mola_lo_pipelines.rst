@@ -649,7 +649,9 @@ Sensor inputs: LiDAR
   ``MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG_PER_S`` (Default: ``0.5`` [deg/s]) times the interval. It
   constrains rotations the scene does not (e.g. yaw with few distinctive structures in view), and
   is inert without an IMU. It uses the gyroscope bias of an IMU bias source when one is active
-  (e.g. the smoother, by default with IMU preintegration); otherwise the raw readings.
+  (e.g. the smoother with IMU preintegration, by default in versions with
+  ``imu_bias_from_preintegration``, or with ``MOLA_NAVSTATE_IMU_BIAS_TRACKING=true``); otherwise the
+  raw readings.
   Measured with an IMU on 37 sequences (hand-held, legged and wheeled): it lowered the error of
   hand-held runs in a large building by up to 60%, was neutral on most others, and made a few
   worse (up to x1.8). On a hand-held rig with a MEMS gyroscope biased by ~0.7 deg/s and no bias
