@@ -20,10 +20,12 @@
 #include <gtest/gtest.h>
 #include <mola_yaml/yaml_helpers.h>
 #include <mrpt/core/get_env.h>
+#include <mrpt/expr/CRuntimeCompiledExpression.h>
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -67,6 +69,24 @@ void unsetEnv(const std::string & name)
 #else
   ::unsetenv(name.c_str());                  // NOLINT(concurrency-mt-unsafe)
 #endif
+}
+
+// The half side of the incremental local map's eviction cube, as the GICP
+// pipeline resolves it with the current environment, for an observation radius:
+double incrementalMapWindow(double observationRadius)
+{
+  const auto cfg = mola::load_yaml_file((pipelinesDir() / "lidar3d-gicp.yaml").string());
+  const auto gen = cfg["localmap_generator"](0);
+  const auto f =
+    gen["params"]["metric_map_definition"]["creationOpts"]["remove_points_farther_than"]
+      .as<std::string>();
+  EXPECT_EQ(f.substr(0, 3), "$f{");
+  EXPECT_EQ(f.back(), '}');
+  // The expression binds the variables by reference: they must outlive it.
+  const std::map<std::string, double> vars = {{"ESTIMATED_OBSERVATION_RADIUS", observationRadius}};
+  mrpt::expr::CRuntimeCompiledExpression expr;
+  expr.compile(f.substr(3, f.size() - 4), vars);
+  return expr.eval();
 }
 }  // namespace
 
@@ -117,4 +137,28 @@ TEST(Pipelines, BlockIsReplaceableFromEnvironment)
     at["initial_sigma"].as<double>(),
     stock["params"]["adaptive_threshold"]["initial_sigma"].as<double>());
   EXPECT_NE(stock["params"]["adaptive_threshold"]["kp"].as<double>(), 123.0);
+}
+
+TEST(Pipelines, IncrementalMapWindowRule)
+{
+  unsetEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE");
+  unsetEnv("MOLA_INCREMENTAL_MAP_MIN_SIZE");
+
+  // Default: max(200, R)
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 200.0);
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 250.0);
+
+  // A floor of 100 m gives the rule before the floor variable existed:
+  setEnv("MOLA_INCREMENTAL_MAP_MIN_SIZE", "100");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 100.0);
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 250.0);
+  unsetEnv("MOLA_INCREMENTAL_MAP_MIN_SIZE");
+
+  // The full override keeps its meaning, 0 included (no eviction):
+  setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "30");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 30.0);
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 30.0);
+  setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "0");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 0.0);
+  unsetEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE");
 }

@@ -1303,11 +1303,14 @@ a single YAML enough. When adding keys, keep KFM's *required* ones
   index (`INDEX_TYPE`: the default voxel hash, or a self-balancing k-d tree), no
   per-scan rebuild. **Odometry only** (a global
   SE(3) re-map would force a full rebuild). Tuned by `MOLA_INCREMENTAL_MAP_*`:
-  `MAX_SIZE` (eviction cube **half-side** [m] -- a much tighter budget than KFM's
-  `remove_frames_farther_than`, which is a radius over keyframe centres; its
-  100 m floor is a long-range-sensor safety net, and on a short-range or indoor
-  capture the whole trajectory fits inside it, so nothing is ever evicted and
-  the local map silently becomes a global one -- set it explicitly there),
+  `MAX_SIZE` (eviction cube **half-side** [m], if set the whole rule, 0 = no
+  eviction; default `max(MIN_SIZE, 1.0 x R)` -- a much tighter budget than KFM's
+  `remove_frames_farther_than`, which is a radius over keyframe centres),
+  `MIN_SIZE` (200 m floor: with 100 m, places revisited after moving >100 m away
+  were already evicted; on a short-range or indoor capture the whole trajectory
+  fits inside the cube and the local map becomes a global one -- set `MAX_SIZE`
+  there; the expression is a single `$f{if(...)}`, since a `${}` nested in another
+  `${}`'s default is not expanded),
   `INDEX_TYPE` (empty: the class default, `PointIndexType::VoxelHash`; no
   rebuilds, so no latency spikes and deterministic), `INDEX_VOXEL_SIZE` (1.0 m),
   `ASYNC_REBUILD` (k-d tree only, default `true`; moves the k-d tree rebuilds
