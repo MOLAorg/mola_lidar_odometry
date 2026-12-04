@@ -1268,13 +1268,14 @@ at about +21% per scan.
 `blocks/observations-gicp.yaml` sets the ICP stage's rule from
 `MOLA_DECIMATE_METHOD_ICP`, whose `$define` default is `MOLA_DECIMATE_METHOD`, so
 setting only the latter still changes both stages (and
-`lidar3d-default-voxelavg.yaml` still does). The Oxford Spires, KITTI and FoMo
-profiles set the ICP stage to one point per voxel, closest to the voxel average,
-at 1 m (KITTI 1.5 m); the map stage is unchanged. `MOLA_ICP_POINTS=default`
-restores their previous ICP layer exactly (`keypoints` is the profile default;
-keep that selector working: benchmark rows that force the defaults use it). Not a
-pipeline default: the
-same ICP layer breaks the GrandTour stair and arc missions. A pipeline that
+`lidar3d-default-voxelavg.yaml` still does). The Oxford Spires and FoMo
+profiles set the ICP stage to one point per 1 m voxel, closest to the voxel
+average; the map stage is unchanged. `MOLA_ICP_POINTS=default` restores their
+previous ICP layer exactly (`keypoints` is the profile default; keep that
+selector working: benchmark rows that force the defaults use it). Not a pipeline
+default: the same ICP layer breaks the GrandTour stair and arc missions. KITTI
+keeps its layer: with the LiDAR-only smoother, keypoint layers coarser than 1 m
+slip at a sharp turn exit on one sequence, with no voxel size at a safe margin. A pipeline that
 folds both stages into one filter (`lidar3d-gicp-single-filter.yaml`) has a
 single rule and ignores `MOLA_DECIMATE_METHOD_ICP`.
 
