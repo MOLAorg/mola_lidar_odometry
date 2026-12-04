@@ -54,7 +54,8 @@ mola_lo_profile_resolve() {
   : "${MOLA_ICP_POINTS:=keypoints}"
   export MOLA_ICP_POINTS
   if [ "$MOLA_ICP_POINTS" = "keypoints" ]; then
-    # keypoints: one point per 1 m voxel, closest to the voxel average.
+    # With MOLA_ICP_POINTS=keypoints: one point per 1 m voxel, closest to the
+    # voxel average.
     : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.0}"
     : "${MOLA_VOXEL_STRIDE_ICP:=1}"
     : "${MOLA_DECIMATED_POINTS_ICP:=1}"

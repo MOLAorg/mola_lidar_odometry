@@ -84,15 +84,16 @@ mola_lo_profile_resolve() {
   : "${MOLA_ICP_POINTS:=keypoints}"
   export MOLA_ICP_POINTS
   if [ "$MOLA_ICP_POINTS" = "keypoints" ]; then
-    # keypoints: one point per 1.5 m voxel, closest to the voxel average.
+    # With MOLA_ICP_POINTS=keypoints: one point per 1.5 m voxel, closest to the
+    # voxel average.
     : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=1.5}"
     : "${MOLA_VOXEL_STRIDE_ICP:=1}"
     : "${MOLA_DECIMATED_POINTS_ICP:=1}"
     : "${MOLA_DECIMATE_METHOD_ICP:=DecimateMethod::ClosestToAverage}"
   else
-    # default: the previous layer.
-    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=0.45}"
-    : "${MOLA_VOXEL_STRIDE_ICP:=2}"
+    # The previous layer.
+    MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP=${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:-0.45}
+    MOLA_VOXEL_STRIDE_ICP=${MOLA_VOXEL_STRIDE_ICP:-2}
   fi
   export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
   export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATE_METHOD_ICP
