@@ -19,12 +19,17 @@
 
 #include <gtest/gtest.h>
 #include <mola_yaml/yaml_helpers.h>
+#include <mrpt/containers/yaml.h>
 #include <mrpt/core/get_env.h>
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
+#include <optional>
+#include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -117,6 +122,139 @@ TEST(Pipelines, BlockIsReplaceableFromEnvironment)
     at["initial_sigma"].as<double>(),
     stock["params"]["adaptive_threshold"]["initial_sigma"].as<double>());
   EXPECT_NE(stock["params"]["adaptive_threshold"]["kp"].as<double>(), 123.0);
+}
+
+namespace
+{
+/** Sets (or, with nullptr, unsets) environment variables for a scope, and
+ *  restores their previous values on exit. */
+class ScopedEnv
+{
+public:
+  ScopedEnv(std::initializer_list<std::pair<const char *, const char *>> vars)
+  {
+    for (const auto & [name, value] : vars) {
+      const char * prev = std::getenv(name);  // NOLINT(concurrency-mt-unsafe)
+      saved_.emplace_back(name, prev ? std::optional<std::string>(prev) : std::nullopt);
+      if (value) {
+        setEnv(name, value);
+      } else {
+        unsetEnv(name);
+      }
+    }
+  }
+  ~ScopedEnv()
+  {
+    for (const auto & [name, prev] : saved_) {
+      if (prev) {
+        setEnv(name, *prev);
+      } else {
+        unsetEnv(name);
+      }
+    }
+  }
+  ScopedEnv(const ScopedEnv &) = delete;
+  ScopedEnv & operator=(const ScopedEnv &) = delete;
+
+private:
+  std::vector<std::pair<std::string, std::optional<std::string>>> saved_;
+};
+
+/** Whether this mola_yaml resolves `$append` against an `$import`ed list. */
+bool yamlResolvesAppend()
+{
+  // Unique names: several test runs may share the temp directory.
+  const std::string tag = std::to_string(std::random_device{}());
+  const fs::path dir = fs::temp_directory_path();
+  const fs::path base = dir / ("mola_lo_test_append_base_" + tag + ".yaml");
+  const fs::path child = dir / ("mola_lo_test_append_child_" + tag + ".yaml");
+  {
+    std::ofstream(base) << "l: [1]\n";
+    std::ofstream(child) << "$import: " << base.string() << "\nl:\n  $append: [2]\n";
+  }
+  const auto cfg = mola::load_yaml_file(child.string());
+  fs::remove(base);
+  fs::remove(child);
+  return cfg["l"].isSequence() && cfg["l"].asSequence().size() == 2;
+}
+}  // namespace
+
+TEST(Pipelines, DualCellsBlocksFromEnvironment)
+{
+  const auto file = (pipelinesDir() / "lidar3d-gicp-dual-cells.yaml").string();
+
+  const ScopedEnv defaults(
+    {{"MOLA_CELLS_FEED", nullptr},
+     {"MOLA_CELLS_SCAN_SIDE", nullptr},
+     {"MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES", nullptr}});
+
+  // The pipeline edits the imported lists with `$append`, which mola_yaml
+  // resolves since 3.4.0 (compatibility gate, see agents.md):
+  if (!yamlResolvesAppend()) {
+    GTEST_SKIP() << "this mola_yaml does not resolve $append";
+  }
+
+  // Defaults: keyframes only, plain scan points.
+  {
+    const auto cfg = mola::load_yaml_file(file);
+    EXPECT_FALSE(cfg.has("insert_observation_between_keyframes"));
+    EXPECT_FALSE(cfg["params"]["local_map_updates"].has("between_keyframes"));
+    const auto & m = cfg["icp_settings_with_vel"]["matchers"].asSequence();
+    ASSERT_EQ(m.size(), 2U);
+    const auto cells = mrpt::containers::yaml(m.at(1));
+    EXPECT_EQ(cells["params"]["scan_side"].as<std::string>(), "points");
+    EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
+  }
+
+  // Keypoints: the cell matcher gets a scan layer of its own, built at the end
+  // of the first pass, while GICP keeps decimated_for_icp.
+  {
+    const auto kp = [&file]() {
+      const ScopedEnv variant({{"MOLA_CELLS_SCAN_SIDE", "keypoints"}});
+      return mola::load_yaml_file(file);
+    }();
+    const auto & m = kp["icp_settings_with_vel"]["matchers"].asSequence();
+    ASSERT_EQ(m.size(), 2U);
+    const auto cells = mrpt::containers::yaml(m.at(1));
+    EXPECT_EQ(cells["params"]["scan_side"].as<std::string>(), "points");
+    const auto & lm = cells["params"]["layerMatches"].asSequence();
+    ASSERT_EQ(lm.size(), 1U);
+    EXPECT_EQ(mrpt::containers::yaml(lm.at(0))["local"].as<std::string>(), "decimated_for_cells");
+    const auto & pass1 = kp["observations_filter_1st_pass"].asSequence();
+    ASSERT_GE(pass1.size(), 2U);
+    EXPECT_EQ(
+      mrpt::containers::yaml(pass1.back())["params"]["output_pointcloud_layer"].as<std::string>(),
+      "decimated_for_cells");
+  }
+
+  const auto cfg = [&file]() {
+    const ScopedEnv variant(
+      {{"MOLA_CELLS_FEED", "between"}, {"MOLA_CELLS_SCAN_SIDE", "point_covs"}});
+    return mola::load_yaml_file(file);
+  }();
+
+  // The cell layer is fed at keyframes and between them:
+  EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
+  ASSERT_TRUE(cfg.has("insert_observation_between_keyframes"));
+  EXPECT_EQ(cfg["insert_observation_between_keyframes"].asSequence().size(), 1U);
+  const auto & bk = cfg["params"]["local_map_updates"]["between_keyframes"];
+  EXPECT_DOUBLE_EQ(bk["min_translation_between_keyframes"].as<double>(), 0.2);
+  // The keyframe policy of the point map is untouched:
+  EXPECT_TRUE(cfg["params"]["local_map_updates"].has("min_translation_between_keyframes"));
+
+  const auto & m = cfg["icp_settings_with_vel"]["matchers"].asSequence();
+  ASSERT_EQ(m.size(), 2U);
+  EXPECT_EQ(mrpt::containers::yaml(m.at(1))["params"]["scan_side"].as<std::string>(), "point_covs");
+
+  // The scan covariances come after the GICP observation layer is filled:
+  const auto & pass2 = cfg["observations_filter_2nd_pass"].asSequence();
+  ASSERT_GE(pass2.size(), 2U);
+  EXPECT_EQ(
+    mrpt::containers::yaml(pass2.back())["class_name"].as<std::string>(),
+    "mp2p_icp_filters::FilterPointCovariances");
+  EXPECT_EQ(
+    mrpt::containers::yaml(pass2.at(pass2.size() - 2))["class_name"].as<std::string>(),
+    "mp2p_icp_filters::FilterMerge");
 }
 
 namespace

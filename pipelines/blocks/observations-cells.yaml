@@ -1,0 +1,58 @@
+# =====================================================================================
+# Pipeline block: observation generation and filtering (cells)
+#
+# Shared by the pipelines/*.yaml files through `$import`. See the
+# "Pipeline blocks" section in the docs for how to override it.
+#
+# As observations-gicp.yaml, without the cov-capable "observation" layer: the
+# scan side is the decimated_for_icp layer, with each point's neighborhood
+# covariance in metric units (FilterPointCovariances).
+# =====================================================================================
+
+observations_generator:
+  - class_name: mp2p_icp_filters::Generator
+    params:
+      name: "Generator (raw)"
+      target_layer: "raw"
+      throw_on_unhandled_observation_class: true
+      process_class_names_regex: ".*"
+      process_sensor_labels_regex: ".*"
+
+observations_filter_1st_pass:
+  - class_name: mp2p_icp_filters::FilterDecimateAdaptive
+    params:
+      name: "FilterDecimateAdaptive (map)"
+      input_pointcloud_layer: "deskewed"
+      output_pointcloud_layer: "decimated_for_map"
+      voxel_size: "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP|0.15}" # [m]
+      desired_output_point_count: "${MOLA_DECIMATED_POINTS_MAP|10000}"
+      maximum_voxel_stride: "${MOLA_VOXEL_STRIDE_MAP|0}" # 0=off; 1=visit every occupied voxel
+      decimate_method: "${MOLA_DECIMATE_METHOD|DecimateMethod::FirstPoint}"
+      parallelization_grain_size: 8000
+
+  - class_name: mp2p_icp_filters::FilterDecimateAdaptive
+    params:
+      name: "FilterDecimateAdaptive (icp)"
+      input_pointcloud_layer: "decimated_for_map"
+      output_pointcloud_layer: "decimated_for_icp"
+      voxel_size: "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP|0.10}" # [m]
+      desired_output_point_count: "${MOLA_DECIMATED_POINTS_ICP|3000}"
+      maximum_voxel_stride: "${MOLA_VOXEL_STRIDE_ICP|0}" # 0=off; 2=visit one occupied voxel in two
+      decimate_method: "${MOLA_DECIMATE_METHOD|DecimateMethod::FirstPoint}"
+      parallelization_grain_size: 8000
+
+# Scan-side preparation, run again whenever the twist is re-estimated:
+observations_filter_2nd_pass:
+  - class_name: mp2p_icp_filters::FilterPointCovariances
+    params:
+      name: "FilterPointCovariances (scan side)"
+      pointcloud_layer: "${MOLA_CELLS_LOCAL_LAYER|decimated_for_icp}"
+      knn: ${MOLA_CELLS_SCAN_COV_KNN|20}
+      max_search_distance: ${MOLA_CELLS_SCAN_COV_RADIUS|2.0} # [m]
+      min_neighbors: ${MOLA_CELLS_SCAN_COV_MIN_NEIGHBORS|5}
+      eigenvalue_floor: ${MOLA_CELLS_SCAN_COV_FLOOR|1e-4} # [m^2]
+
+observations_filter_final_pass:
+  - class_name: mp2p_icp_filters::FilterDeleteLayer
+    params:
+      pointcloud_layer_to_remove: ["raw", "deskewed"]

@@ -1,0 +1,33 @@
+# =====================================================================================
+# Pipeline block: lidar3d-gicp-dual-cells.yaml, MOLA_CELLS_FEED=between
+#
+# The cell layer gets the point map's keyframes and, between them, a scan every
+# 0.2 m / 2 deg (from the nearest scan inserted either way): a cell update is
+# cheap, and a cell needs several scans before it is offered to the matcher.
+# The point map keeps its own keyframe spacing.
+# =====================================================================================
+
+params:
+  local_map_updates:
+    between_keyframes:
+      min_translation_between_keyframes: "${MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES|0.2}" # [m]
+      min_rotation_between_keyframes: "${MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES|2.0}" # [deg]
+
+insert_observation_into_local_map:
+  $append:
+    - class_name: mp2p_icp_filters::FilterMerge
+      params:
+        name: "FilterMerge (map into cells)"
+        input_pointcloud_layer: "${MOLA_CELLS_MAP_INPUT_LAYER|decimated_for_map}"
+        target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
+        input_layer_in_local_coordinates: true
+        robot_pose: [robot_x, robot_y, robot_z, robot_yaw, robot_pitch, robot_roll]
+
+insert_observation_between_keyframes:
+  - class_name: mp2p_icp_filters::FilterMerge
+    params:
+      name: "FilterMerge (map into cells, between keyframes)"
+      input_pointcloud_layer: "${MOLA_CELLS_MAP_INPUT_LAYER|decimated_for_map}"
+      target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
+      input_layer_in_local_coordinates: true
+      robot_pose: [robot_x, robot_y, robot_z, robot_yaw, robot_pitch, robot_roll]

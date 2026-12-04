@@ -1,0 +1,21 @@
+# =====================================================================================
+# Pipeline block: lidar3d-gicp-dual-cells.yaml, MOLA_CELLS_SCAN_SIDE=points
+#
+# The cell matcher, with the decimated scan points as they are (no covariance of
+# their own), appended to the GICP matcher.
+# =====================================================================================
+
+icp_settings_with_vel:
+  matchers:
+    $append:
+    - class: mp2p_icp::Matcher_VoxelCell
+      params:
+        scan_side: points
+        layerMatches:
+          - { global: "${MOLA_CELLS_LAYER_NAME|cells}", local: "decimated_for_icp" }
+        weight: ${MOLA_CELLS_WEIGHT|0.25}
+        residual_sigma: ${MOLA_CELLS_RESIDUAL_SIGMA|0.01} # [m]
+        information_floor: ${MOLA_CELLS_INFORMATION_FLOOR|1e-3} # [m^-2]
+        neighbor_fallback: ${MOLA_CELLS_NEIGHBOR_FALLBACK|true}
+        max_mahalanobis: ${MOLA_CELLS_MAX_MAHALANOBIS|0} # 0: off
+        pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|3000}
