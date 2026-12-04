@@ -1130,6 +1130,16 @@ even fed), it is scanned newest-first and left as soon as
 `min_nearby_poses_occupied` matches, and `insert()` clamps non-monotonic
 timestamps so the time-ordered pruning stays valid.
 
+**Between keyframes (optional):** a pipeline file may add
+`insert_observation_between_keyframes` (a filter list, as
+`insert_observation_into_local_map`) with its policy in
+`params.local_map_updates.between_keyframes` (the same keys). A third decider,
+`state_.kf_decider_between_keyframes`, gets every scan inserted by either
+pipeline; a scan that is not a keyframe but passes it (and the keyframe's other
+conditions: good ICP, mapping on, motion model, not frozen) is merged with that
+pipeline instead. Meant for layers whose update is cheap (cell statistics). Not
+replayed by a local map rebuild, which uses the keyframe pipeline only.
+
 ## Non-repetitive (solid-state) LiDARs (e.g. Livox AVIA)
 
 Spinning LiDARs (Velodyne, Ouster, ...) cover their full FOV every rotation, so
@@ -1761,5 +1771,21 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
 | `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | unreleased (after 3.3.0) | 2026-12-04 | no: not released yet |
 | `MRPT_VERSION < 0x030600` | `LidarOdometry_LocalMapRebuild.cpp` | MRPT | 3.6.0 | 2026-11-04 | no: lyrical (3.3.1) |
+| `$append` resolved (test skips otherwise) | `test/test_pipelines_load.cpp` (`DualCellsBlocksFromEnvironment`) | mola_yaml | 3.4.0 | 2026-12-04 | no: lyrical (mola 3.3.0) |
 | `MRPT_HAS_METRIC_MAP_POINTS_VIEW` and `asPointsMapView` (grep of both headers) | `test/CMakeLists.txt` | MRPT, mola_metric_maps | 3.5.3, 3.4.0 | 2026-10-16 | no: lyrical (MRPT 3.3.1, mola 3.3.0) |
 | `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | mp2p_icp 3.3.0 (unreleased) | 2026-11-30 | no |
+
+## Cells pipeline (`lidar3d-cells.yaml`, experimental)
+
+Local map `mola::VoxelStatsMap` (layer `cells`) matched by `mp2p_icp::Matcher_VoxelCell`, scan
+side `point_covs` (`FilterPointCovariances` in `observations_filter_2nd_pass`); everything else is
+the GICP pipeline's blocks, with the map insertion gate overridden to 0.2 m / 2 deg. The shipped
+pipelines do not import any of these files.
+`lidar3d-gicp-dual-cells.yaml` keeps the GICP point map and adds the cell layer as a second
+cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25) sets its share. Two env-selected blocks:
+`MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between}.yaml`: keyframes only, or also
+every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_SCAN_SIDE`
+(`blocks/cells-dual-scan-{points,point_covs,keypoints}.yaml`; `point_covs` computes the covariances on
+`decimated_for_icp` after the GICP `observation` layer is filled from it; `keypoints` adds its own scan layer
+`decimated_for_cells`, 1 m voxels, closest to the voxel average, from a 0.25 m layer `cells_keypoints_fine`, which
+`MOLA_CELLS_MAP_INPUT_LAYER` can also select as the cells' map input).

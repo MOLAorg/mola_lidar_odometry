@@ -519,6 +519,9 @@ void LidarOdometry::applyMapFrameRelevel()
   if (state_.kf_decider_local_map) {
     state_.kf_decider_local_map->transform_left_multiply(b);
   }
+  if (state_.kf_decider_between_keyframes) {
+    state_.kf_decider_between_keyframes->transform_left_multiply(b);
+  }
   if (state_.kf_decider_simplemap) {
     state_.kf_decider_simplemap->transform_left_multiply(b);
   }
@@ -1113,6 +1116,8 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   // local map: used for LIDAR odometry:
   bool updateLocalMap = false;
+  // Only with insert_observation_between_keyframes: a top-up of some layers.
+  bool updateBetweenKeyframes = false;
 
   // Simplemap: an optional map to be saved to disk at the end of the mapping
   // session:
@@ -2103,6 +2108,38 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
         const auto nFinal = state_.kf_decider_local_map->size();
         MRPT_LOG_DEBUG_STREAM("removeAllFartherThan: " << nInit << " => " << nFinal << " KFs");
+
+        if (state_.kf_decider_between_keyframes) {
+          state_.kf_decider_between_keyframes->removeAllFartherThan(
+            lidarPoseInWorld, params_.local_map_updates.max_distance_to_keep_keyframes);
+        }
+      }
+    }
+
+    // Optional insertions between keyframes, with their own distance policy,
+    // measured against the scans inserted by either pipeline:
+    if (!state_.obs2map_merge_between_keyframes.empty()) {
+      const auto & bkOpts = params_.local_map_updates.between_keyframes.value();
+      if (!state_.kf_decider_between_keyframes) {
+        state_.kf_decider_between_keyframes.emplace(bkOpts);
+      }
+      auto & bkDecider = *state_.kf_decider_between_keyframes;
+      if (updateLocalMap) {
+        bkDecider.insert(lidarPoseInWorld, obsTimestamp);
+      } else {
+        // The keyframe conditions, with the other distance test:
+        // clang-format off
+        updateBetweenKeyframes =
+          (icpIsGood &&
+           params_.local_map_updates.enabled &&
+           hasMotionModel &&
+           !mapFrozenPostReloc &&
+           bkDecider.check(bkOpts, lidarPoseInWorld, obsTimestamp).create
+           );
+        // clang-format on
+        if (updateBetweenKeyframes) {
+          bkDecider.insert(lidarPoseInWorld, obsTimestamp);
+        }
       }
     }
 
@@ -2148,17 +2185,23 @@ void LidarOdometry::processLidarScan(  // NOLINT
   if (restartFromScratch) {
     restartLocalMapFromScratch();
     updateLocalMap = false;
+    updateBetweenKeyframes = false;
   }
 
   if (recoverFromStallNow) {
     recoverFromStall();
     updateLocalMap = false;
+    updateBetweenKeyframes = false;
     updateSimpleMap = false;
   }
 
-  // Stage 3: a new keyframe into the local map:
+  // Stage 3: a new keyframe into the local map, or a top-up of some of its
+  // layers between keyframes:
+  if (updateBetweenKeyframes) {
+    insertScanIntoLocalMap(sf, *observation, scan_ref_time, state_.obs2map_merge_between_keyframes);
+  }
   if (updateLocalMap) {
-    insertScanIntoLocalMap(sf, *observation, scan_ref_time);
+    insertScanIntoLocalMap(sf, *observation, scan_ref_time, state_.obs2map_merge);
 
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
     // Kept to insert it again into a rebuilt local map:
@@ -2660,6 +2703,7 @@ void LidarOdometry::recoverFromStall()
   // away. The trajectory is kept:
   state_.initial_pose = state_.last_registered_lidar_pose.value_or(state_.last_lidar_pose.mean);
   state_.kf_decider_local_map.reset();
+  state_.kf_decider_between_keyframes.reset();
 
   // The estimator may hold a diverged state. The trajectory goes on in the
   // same frame, so an estimator that can keep its frames does:
@@ -2675,7 +2719,7 @@ void LidarOdometry::recoverFromStall()
 
 void LidarOdometry::insertScanIntoLocalMap(
   const mrpt::obs::CSensoryFrame & sf, const mp2p_icp::metric_map_t & observation,
-  const mrpt::Clock::time_point & scan_ref_time)
+  const mrpt::Clock::time_point & scan_ref_time, const mp2p_icp_filters::FilterPipeline & pipeline)
 {
   ProfilerEntry tle2(profiler_, "onLidar.4.update_local_map");
 
@@ -2724,7 +2768,7 @@ void LidarOdometry::insertScanIntoLocalMap(
   }
 
   // 3/4: Apply pipeline
-  mp2p_icp_filters::apply_filter_pipeline(state_.obs2map_merge, *state_.local_map, profiler_);
+  mp2p_icp_filters::apply_filter_pipeline(pipeline, *state_.local_map, profiler_);
 
   // 4/4: remove temporary layers:
   for (const auto & [lyName, lyMap] : observation.layers) {
