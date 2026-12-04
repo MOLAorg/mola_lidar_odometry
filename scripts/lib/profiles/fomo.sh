@@ -43,6 +43,34 @@ mola_lo_profile_resolve() {
   : "${MOLA_DESKEW_METHOD:=MotionCompensationMethod::IMU}"
   export MOLA_DESKEW_METHOD
 
+  # Map: besides the point map, a map of per-voxel surface statistics
+  # (lidar3d-gicp-dual-cells.yaml). GICP keeps registering its points against
+  # the point map, and a second matcher pairs one point per 1 m voxel (the one
+  # closest to the average of 0.25 m representatives) with the planar cells
+  # around it. The cells are fed from that same 0.25 m layer, also between
+  # keyframes, and a point whose own cell is not active stays unpaired
+  # instead of falling back to a neighbor cell. Feeding the cells from a
+  # sparser layer leaves keypoints in cells that never form, and the first
+  # scans are refused.
+  # Measured on four red-route deployments against the single point map: APE
+  # geomean 0.73x (4/4 better). MOLA_MAP_MODE=default restores the single
+  # point map pipeline.
+  : "${MOLA_MAP_MODE:=dual-cells}"
+  export MOLA_MAP_MODE
+  if [ "$MOLA_MAP_MODE" = "dual-cells" ]; then
+    # With MOLA_MAP_MODE=dual-cells: the dual pipeline and its cell options.
+    : "${MOLA_ODOMETRY_PIPELINE_YAML:=$MOLA_LO_PIPELINES_DIR/lidar3d-gicp-dual-cells.yaml}"
+    : "${MOLA_CELLS_FEED:=between}"
+    : "${MOLA_CELLS_NEIGHBOR_FALLBACK:=false}"
+    : "${MOLA_CELLS_SCAN_SIDE:=keypoints}"
+    : "${MOLA_CELLS_MAP_INPUT_LAYER:=cells_keypoints_fine}"
+    export MOLA_ODOMETRY_PIPELINE_YAML MOLA_CELLS_FEED MOLA_CELLS_NEIGHBOR_FALLBACK
+    export MOLA_CELLS_SCAN_SIDE MOLA_CELLS_MAP_INPUT_LAYER
+    # GICP keeps the previous layer here: the cell matcher draws its own
+    # keypoints, which is the measured setup.
+    MOLA_ICP_POINTS=${MOLA_ICP_POINTS:-default}
+  fi
+
   # Registered points: one per 1 m voxel, the one closest to the average of
   # the voxel's points, instead of the pipeline's first point of each 0.10 m
   # voxel in the sensor's order up to a 3000-point budget. That first point
@@ -50,7 +78,8 @@ mola_lo_profile_resolve() {
   # deployments of the red route: APE geomean 0.87x, better on all four. The
   # map stage keeps the pipeline defaults. The point count is only a floor:
   # every occupied voxel gives one. MOLA_ICP_POINTS=default restores the
-  # pipeline's own ICP layer.
+  # pipeline's own ICP layer, which is the profile default with
+  # MOLA_MAP_MODE=dual-cells.
   : "${MOLA_ICP_POINTS:=keypoints}"
   export MOLA_ICP_POINTS
   if [ "$MOLA_ICP_POINTS" = "keypoints" ]; then

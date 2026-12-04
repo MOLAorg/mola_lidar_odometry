@@ -1804,3 +1804,9 @@ every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_
 `decimated_for_icp` after the GICP `observation` layer is filled from it; `keypoints` adds its own scan layer
 `decimated_for_cells`, 1 m voxels, closest to the voxel average, from a 0.25 m layer `cells_keypoints_fine`, which
 `MOLA_CELLS_MAP_INPUT_LAYER` can also select as the cells' map input).
+The Oxford Spires, FoMo and GrandTour profiles run it by default (`MOLA_MAP_MODE=dual-cells`:
+feed `between`, no neighbor fallback, `keypoints`, map input `cells_keypoints_fine`; there
+`MOLA_ICP_POINTS` defaults to `default`). `MOLA_MAP_MODE=default` restores the single point map
+pipeline exactly; like `MOLA_ICP_POINTS`, keep it working (benchmark rows force the defaults).
+On GrandTour the point map stays `MOLA_LOCALMAP_CLASS` (IncrementalPointCloud); the cells are a
+second layer.

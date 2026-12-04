@@ -347,6 +347,11 @@ block in the same solve. A metric cell pairing carries 10-20x the information of
   their voxels, rather than the first point of each voxel in scan order. ``MOLA_CELLS_MAP_INPUT_LAYER`` set to
   ``cells_keypoints_fine`` also feeds the cells from that 0.25 m layer.
 
+The Oxford Spires, FoMo and GrandTour dataset profiles run this pipeline by default, with ``MOLA_CELLS_FEED=between``,
+``MOLA_CELLS_NEIGHBOR_FALLBACK=false``, ``MOLA_CELLS_SCAN_SIDE=keypoints`` and
+``MOLA_CELLS_MAP_INPUT_LAYER=cells_keypoints_fine``; on those profiles, ``MOLA_MAP_MODE=default`` restores the single
+point map pipeline (``dual-cells``, the profile default, selects this one).
+
 .. dropdown:: YAML listing
     :icon: code-review
 
@@ -1014,7 +1019,8 @@ Observation filter pipeline
   ICP stage alone. The Oxford Spires, KITTI and FoMo profiles set it to ``ClosestToAverage`` with a 1-1.5 m ICP voxel:
   ``FirstPoint`` keeps the first point of each voxel in the sensor's order, a sample biased towards where the sweep
   enters the voxel. On those profiles, ``MOLA_ICP_POINTS=default`` restores their previous ICP layer
-  (``keypoints``, the default, selects the new one).
+  (``keypoints``, the default, selects the new one). Oxford Spires and FoMo run the dual cells pipeline by default
+  (``MOLA_MAP_MODE=dual-cells``), and there the ICP layer defaults to the previous one.
 
 - ``MOLA_DECIMATED_POINTS_MAP`` (Default: ``10000``; GICP pipeline only): Target point count for the cloud inserted
   into the local map after adaptive decimation.
