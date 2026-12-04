@@ -46,8 +46,8 @@ namespace mola
  *  order: `nu = e + H^-1 P e`, with `e = log(prior^-1 * solution)` the prior
  *  residual at the solution, `H` the information of the pairings and `P` that
  *  of the prior, both in the tangent of the prior mean. Exact when both costs
- *  are quadratic in that tangent. Empty if `H` cannot be factorized or the
- *  result is not finite. */
+ *  are quadratic in that tangent. Empty if `H` or `P` are not finite, `H` is
+ *  not positive (semi)definite, or the result is not finite. */
 std::optional<Eigen::Matrix<double, 6, 1>> prior_free_innovation(
   const mrpt::poses::CPose3D & solution, const mrpt::poses::CPose3D & priorMean,
   const Eigen::Matrix<double, 6, 6> & H, const Eigen::Matrix<double, 6, 6> & P);

@@ -33,6 +33,9 @@ std::optional<Eigen::Matrix<double, 6, 1>> prior_free_innovation(
   // Prior residual at the solution, and the first-order shift the prior
   // caused: without it, the pairings alone would have settled at the solution
   // plus H^-1 P e.
+  if (!H.allFinite() || !P.allFinite()) {
+    return {};
+  }
   const Eigen::Matrix<double, 6, 1> e =
     mrpt::poses::Lie::SE<3>::log(solution - priorMean).asEigen();
   const auto ldlt = H.ldlt();
