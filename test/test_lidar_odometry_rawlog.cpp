@@ -27,6 +27,11 @@
 #include <mrpt/obs/CRawlog.h>
 #include <mrpt/poses/Lie/SE.h>
 #include <mrpt/rtti/CObject.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <fstream>
+#include <string>
 
 namespace
 {
@@ -36,7 +41,36 @@ struct OdometryTestParams
   std::string stateEstimConfigFile;
   std::string rawlogFile;
   std::string gtTrajectory;
+  /// If set, the per-registration prior log (MOLA_LO_PRIOR_DIAG_LOG) to check.
+  std::string priorDiagLog;
 };
+
+// The prior log has rows, all with the header's columns.
+void check_prior_diag_log(const std::string & fileSetting, const size_t trajectoryPoses)
+{
+  // The writer replaces the first "%p" with the process id (this process):
+  std::string file = fileSetting;
+  if (const auto pos = file.find("%p"); pos != std::string::npos) {
+    file.replace(pos, 2, std::to_string(::getpid()));
+  }
+  std::ifstream f(file);
+  ASSERT_(f.is_open());
+  std::string header;
+  std::getline(f, header);
+  ASSERT_EQUAL_(header.rfind("timestamp,align_kind,gate_pass,", 0), 0U);
+  const auto columns = std::count(header.begin(), header.end(), ',');
+  size_t rows = 0;
+  std::string line;
+  while (std::getline(f, line)) {
+    ASSERT_EQUAL_(std::count(line.begin(), line.end(), ','), columns);
+    rows++;
+  }
+  std::cout << "prior diagnostic log: " << rows << " rows, " << trajectoryPoses
+            << " trajectory poses\n";
+  // A rejected registration without a prediction writes a row but adds no
+  // pose, so the trajectory size is not an upper bound.
+  EXPECT_GT(rows, 0U);
+}
 
 int main_odometry(const OdometryTestParams & p)
 {
@@ -131,6 +165,10 @@ int main_odometry(const OdometryTestParams & p)
     EXPECT_LT(err, 0.50);
   }
 
+  if (!p.priorDiagLog.empty()) {
+    check_prior_diag_log(p.priorDiagLog, trajectory.size());
+  }
+
   return 0;
 }
 
@@ -143,6 +181,7 @@ TEST(RunDataset, FromRawlog)
   params.stateEstimConfigFile = mrpt::get_env<std::string>("LO_STATE_ESTIM_YAML");
   params.rawlogFile = mrpt::get_env<std::string>("LO_TEST_RAWLOG");
   params.gtTrajectory = mrpt::get_env<std::string>("LO_TEST_GT_TUM");
+  params.priorDiagLog = mrpt::get_env<std::string>("MOLA_LO_PRIOR_DIAG_LOG");
 
   main_odometry(params);
 }

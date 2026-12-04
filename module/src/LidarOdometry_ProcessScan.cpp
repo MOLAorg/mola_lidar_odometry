@@ -25,6 +25,7 @@
 #include <mola_lidar_odometry/MapFrameRelevel.h>
 
 // mp2p_icp:
+#include <mp2p_icp/optimal_tf_gauss_newton.h>
 #include <mp2p_icp_filters/FilterDeskew.h>
 #if __has_include(<mp2p_icp/keyframe_metadata.h>)
 #include <mp2p_icp/keyframe_metadata.h>
@@ -43,9 +44,12 @@
 #include <mrpt/obs/CObservationPointCloud.h>
 #include <mrpt/obs/CObservationRotatingScan.h>
 #include <mrpt/obs/CObservationVelodyneScan.h>
+#include <mrpt/poses/Lie/SE.h>
 #include <mrpt/poses/Lie/SO.h>
 
 // Eigen (CMatrixFixed::asEigen() products):
+#include <unistd.h>
+
 #include <Eigen/Dense>
 #include <algorithm>
 #include <cmath>
@@ -55,6 +59,7 @@
 #include <memory>
 #include <mutex>
 #include <ostream>
+#include <string>
 
 namespace mola
 {
@@ -160,6 +165,119 @@ std::ostream * regGateStream()
 
 uint64_t regGateScanCounter = 0;
 double regGateLastStamp = 0;
+
+/** Optional diagnostic: append, for every scan that runs ICP, how strong the
+ *  motion-model prior was against the pairings inside the registration, and
+ *  what the registration reported back. Matrices are written as their upper
+ *  triangle, row by row: the prior information and the pairing information in
+ *  the solver's SE(3) tangent (translation first), the registration
+ *  covariance in [x y z yaw pitch roll].
+ *
+ *  Enabled only if MOLA_LO_PRIOR_DIAG_LOG names a writable path; "%p" in it
+ *  is replaced by the process id.
+ *
+ *  Not thread-safe by design: it is for single-threaded diagnostic runs.
+ */
+std::ostream * priorDiagStream()
+{
+  static std::unique_ptr<std::ofstream> s_file = []() -> std::unique_ptr<std::ofstream> {
+    const char * envPath = ::getenv("MOLA_LO_PRIOR_DIAG_LOG");
+    if (!envPath || !envPath[0]) {
+      return {};
+    }
+    // "%p" becomes the process id, so concurrent runs can share one setting:
+    std::string path = envPath;
+    if (const auto pos = path.find("%p"); pos != std::string::npos) {
+      path.replace(pos, 2, std::to_string(::getpid()));
+    }
+    auto f = std::make_unique<std::ofstream>(path, std::ios::out | std::ios::trunc);
+    if (!f->is_open()) {
+      return {};
+    }
+    *f << "timestamp,align_kind,gate_pass,model_present,model_xyz_info_min,post_reloc,"
+          "prior_present,prior_weight,override_2d,override_legacy_gravity,gyro_prior,"
+          "gravity_prior,gravity_sigma_deg,gravity_info_share,quality,iters,icp_good,"
+          "gn_calls,gn_inner,birge_active,birge_above_one,kappa_first,kappa_last,kappa_max,"
+          "chi2_cc,dof_cc,n_cc";
+    for (const char * c : {"init", "prior", "final"}) {
+      for (const char * a : {"x", "y", "z", "yaw", "pitch", "roll"}) {
+        *f << "," << c << "_" << a;
+      }
+    }
+    for (int i = 0; i < 6; i++) {
+      *f << ",eprior_" << i;
+    }
+    for (const char * m : {"priorinf", "hmeas", "regcov"}) {
+      for (int i = 0; i < 6; i++) {
+        for (int j = i; j < 6; j++) {
+          *f << "," << m << "_" << i << j;
+        }
+      }
+    }
+    *f << "\n";
+    if (!f->good()) {
+      return {};
+    }
+    return f;
+  }();
+  if (s_file && !s_file->good()) {
+    s_file.reset();
+  }
+  return s_file ? s_file.get() : nullptr;
+}
+
+void writeUpperTriangle(std::ostream & o, const mrpt::math::CMatrixDouble66 & m)
+{
+  for (int i = 0; i < 6; i++) {
+    for (int j = i; j < 6; j++) {
+      o << "," << mrpt::format("%.9g", m(i, j));
+    }
+  }
+}
+
+void writePose(std::ostream & o, const mrpt::poses::CPose3D & p)
+{
+  o << "," << mrpt::format("%.9g", p.x()) << "," << mrpt::format("%.9g", p.y()) << ","
+    << mrpt::format("%.9g", p.z()) << "," << mrpt::format("%.9g", p.yaw()) << ","
+    << mrpt::format("%.9g", p.pitch()) << "," << mrpt::format("%.9g", p.roll());
+}
+
+/** The Gauss-Newton solver statistics of the last registration (Birge ratio),
+ *  or empty fields with an mp2p_icp that does not report them. */
+void resetSolverDiagnostics()
+{
+#if defined(MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS)
+  mp2p_icp::gauss_newton_diagnostics_reset();
+#endif
+}
+
+void writeSolverDiagnostics(std::ostream & o)
+{
+#if defined(MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS)
+  const auto gn = mp2p_icp::gauss_newton_diagnostics();
+  o << "," << gn.calls << "," << gn.inner_iterations << "," << gn.birge_active_iterations << ","
+    << gn.birge_above_one_iterations << "," << gn.first_kappa << "," << gn.last_kappa << ","
+    << gn.max_kappa << "," << gn.last_chi2_cov2cov << "," << gn.last_dof_cov2cov << ","
+    << gn.last_n_cov2cov;
+#else
+  o << ",,,,,,,,,,";
+#endif
+}
+
+/** Diagnostic knob: scale of the registration covariance handed downstream
+ *  (MOLA_DIAG_REG_COV_SCALE, 1 when unset). It scales the solver's covariance
+ *  only: a learned covariance, when enabled and successful, is not scaled. */
+double diagRegCovScale()
+{
+  static const double scale = []() {
+    const double s = mrpt::get_env<double>("MOLA_DIAG_REG_COV_SCALE", 1.0);
+    ASSERTMSG_(
+      std::isfinite(s) && s > 0,
+      mrpt::format("MOLA_DIAG_REG_COV_SCALE must be a finite value > 0, got %f", s));
+    return s;
+  }();
+  return scale;
+}
 }  // namespace
 
 bool LidarOdometry::isPipelineUsingIMU() const
@@ -1112,6 +1230,11 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
     in.init_guess_local_wrt_global = mrpt::math::TPose3D::Identity();
 
+    // For the optional prior diagnostic log only:
+    bool diagOverride2d = false;
+    bool diagOverrideLegacyGravity = false;
+    bool diagGyroPrior = false;
+
     // Right after a re-localization the state estimator is not fed our poses
     // (see additional_uncertainty_after_reloc_how_many_timesteps), so its
     // estimate follows its other sources only (e.g. a GNSS meters off), not the
@@ -1154,6 +1277,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
           in.prior->cov_inv(2, 2) = large_certainty;  // dz
           in.prior->cov_inv(3, 3) = large_certainty;  // roll  (w_x)
           in.prior->cov_inv(4, 4) = large_certainty;  // pitch (w_y)
+          diagOverride2d = true;
         }
 
         MRPT_LOG_DEBUG_STREAM("ICP prior=" << *in.prior);
@@ -1184,7 +1308,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
     if (
       params_.gyro_rotation_prior.enabled && state_.last_lidar_pose_stamp.has_value() &&
       state_.step_counter_post_relocalization == 0) {
-      applyGyroRotationPrior(in, mrpt::Clock::toDouble(scan_ref_time));
+      diagGyroPrior = applyGyroRotationPrior(in, mrpt::Clock::toDouble(scan_ref_time));
     }
 
     // Apply the IMU verticality constraint as a yaw-free, rank-2 observation
@@ -1264,6 +1388,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
         // yaw and left roll completely unconstrained.
         mrpt::keep_max(in.prior->cov_inv(3, 3), inv_var);  // roll  (w_x)
         mrpt::keep_max(in.prior->cov_inv(4, 4), inv_var);  // pitch (w_y)
+        diagOverrideLegacyGravity = true;
 
         MRPT_LOG_DEBUG_FMT(
           "IMU gravity correction: pitch=%.2f deg, roll=%.2f deg "
@@ -1344,6 +1469,10 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
     mp2p_icp::Results icp_result;
     auto icp_params = in.icp_params;
+
+    if (priorDiagStream() != nullptr) {
+      resetSolverDiagnostics();
+    }
     size_t remainingIcpIters = icp_params.maxIterations;
 
     // Debug helper: dump ICP logs to file if quality is under a threshold, or if the timestamp is
@@ -1468,6 +1597,9 @@ void LidarOdometry::processLidarScan(  // NOLINT
     icpCase.icp->setIterationHook({});
 
     out.found_pose_to_wrt_from = icp_result.optimal_tf;
+    if (diagRegCovScale() != 1.0) {
+      out.found_pose_to_wrt_from.cov *= diagRegCovScale();
+    }
     out.goodness = icp_result.quality;
     out.icp_iterations = icp_result.nIterations;
 
@@ -1618,6 +1750,55 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // registration whose quality was actually fine.
     const bool icpQualityGood = out.goodness >= params_.min_icp_goodness;
     const bool icpIsGood = icpQualityGood && registrationPlausible;
+
+    if (std::ostream * pds = priorDiagStream(); pds != nullptr) {
+      const auto & mm = state_.last_motion_model_output;
+      double xyzInfoMin = 0;
+      if (mm) {
+        xyzInfoMin =
+          std::min({mm->pose.cov_inv(0, 0), mm->pose.cov_inv(1, 1), mm->pose.cov_inv(2, 2)});
+      }
+      double gravitySigmaDeg = 0;
+      if (in.gravityPrior.has_value()) {
+        gravitySigmaDeg = mrpt::RAD2DEG(in.gravityPrior->sigma_rad);
+      }
+      const auto & finalPose = icp_result.optimal_tf.mean;
+      mrpt::poses::CPose3D priorMean = mrpt::poses::CPose3D(in.init_guess_local_wrt_global);
+      mrpt::math::CMatrixDouble66 priorInf;
+      priorInf.setZero();
+      if (in.prior.has_value()) {
+        priorMean = in.prior->mean;
+        priorInf = in.prior->cov_inv;
+      }
+      // Residual of the prior at the solution, as the solver defines it:
+      const auto ePrior = mrpt::poses::Lie::SE<3>::log(finalPose - priorMean);
+
+      std::ostream & o = *pds;
+      o << mrpt::format("%.6f", mrpt::Clock::toDouble(scan_ref_time)) << ","
+        << static_cast<int>(in.align_kind) << "," << (hasMotionModel ? 1 : 0) << "," << (mm ? 1 : 0)
+        << "," << mrpt::format("%.9g", xyzInfoMin) << "," << state_.step_counter_post_relocalization
+        << "," << (in.prior.has_value() ? 1 : 0) << "," << params_.icp_prior_weight << ","
+        << (diagOverride2d ? 1 : 0) << "," << (diagOverrideLegacyGravity ? 1 : 0) << ","
+        << (diagGyroPrior ? 1 : 0) << "," << (in.gravityPrior.has_value() ? 1 : 0) << ","
+        << gravitySigmaDeg << "," << icp_result.gravity_information_share << "," << out.goodness
+        << "," << out.icp_iterations << "," << (icpIsGood ? 1 : 0);
+      writeSolverDiagnostics(o);
+      writePose(o, mrpt::poses::CPose3D(in.init_guess_local_wrt_global));
+      writePose(o, priorMean);
+      writePose(o, finalPose);
+      for (int i = 0; i < 6; i++) {
+        o << "," << mrpt::format("%.9g", ePrior[i]);
+      }
+      writeUpperTriangle(o, priorInf);
+#if defined(MP2P_ICP_HAS_MEASUREMENT_INFORMATION)
+      writeUpperTriangle(o, icp_result.measurement_information);
+#else
+      o << std::string(21, ',');
+#endif
+      writeUpperTriangle(o, out.found_pose_to_wrt_from.cov);
+      o << "\n";
+      o.flush();
+    }
 
     state_.last_icp_was_good = icpQualityGood;
     if (!icpQualityGood) {
@@ -2325,13 +2506,13 @@ std::optional<mrpt::math::CMatrixDouble33> LidarOdometry::gyroAttitudeAtLocked(c
   return it->R * mrpt::poses::Lie::SO<3>::exp(v);
 }
 
-void LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime)
+bool LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime)
 {
   const auto & gp = params_.gyro_rotation_prior;
   const double t0 = *state_.last_lidar_pose_stamp;
   const double dt = scanTime - t0;
   if (dt <= 0 || dt > gp.max_interval) {
-    return;
+    return false;
   }
   std::optional<mrpt::math::CMatrixDouble33> R0;
   std::optional<mrpt::math::CMatrixDouble33> R1;
@@ -2341,7 +2522,7 @@ void LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
     R1 = gyroAttitudeAtLocked(scanTime);
   }
   if (!R0 || !R1) {
-    return;
+    return false;
   }
 
   // Rotation: last registered pose plus the gyroscope rotation since then.
@@ -2373,6 +2554,7 @@ void LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
   for (int j = 3; j < 6; j++) {
     in.prior->cov_inv(j, j) = 1.0 / (sigma * sigma);
   }
+  return true;
 }
 
 bool LidarOdometry::motionModelIsTooFast(const double scanTime, const double predictedSpeed)

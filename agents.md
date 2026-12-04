@@ -995,7 +995,9 @@ them to `pending_imu_` (`PendingImuBuffer`, `ImuScanSync.h`) and updates
 `latest_imu_time_`, inline on the sensor-input thread. A scan is held on
 `worker_lidar_wait_for_imu_list_` (`ScanImuWaitList`) until `latest_imu_time_`
 reaches the scan's own coverage end (its timestamp plus the estimated scan
-period, frozen when the scan is parked). `processLidarScan()` then calls
+period, frozen when the scan is parked), within
+`ScanImuWaitList::COVERAGE_STAMP_TOLERANCE` (10 us, for the rounding of the
+doubles). `processLidarScan()` then calls
 `consumePendingImu()`, which feeds every buffered sample up to that same time,
 in timestamp order, into the de-skew velocity buffer, the pitch/roll
 calibrator and the gravity estimators.
@@ -1651,6 +1653,8 @@ pipeline YAML, not read directly in C++.)
 | `MOLA_MAX_REGISTRATION_MAHALANOBIS` | double | 0 (off) | `pipelines/lidar3d-gicp.yaml` | Largest distance, in sigmas of the state estimator's predicted pose covariance, that a registration may sit from that prediction and still be accepted. Only meaningful if the estimator reports an honest covariance: a filter whose covariance is dominated by a constant floor can make the statistic poorly reflect the actual prediction error. A rejection here does not count as a bad ICP, so it cannot trigger the sustained-failure recovery path |
 | `MOLA_GYRO_ROTATION_PRIOR` / `_SIGMA_DEG` / `_SIGMA_DEG_PER_S` | bool / double / double | false / 0.05 / 0.5 | `pipelines/blocks/acceptance.yaml` | ICP prior rotation from the last registered pose and the gyroscope (see "Gyroscope rotation prior for ICP") |
 | `MOLA_LO_REG_GATE_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path to a TSV dump, one row per scan: correction, predicted and ICP sigmas, and the Mahalanobis statistic, for choosing the threshold above from data. Same idiom as `MOLA_LO_MAP_GATE_LOG` |
+| `MOLA_LO_PRIOR_DIAG_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path (`%p` = process id) to a CSV dump, one row per registration: prior and pairing information, Birge ratio, prior residual, registration covariance |
+| `MOLA_DIAG_REG_COV_SCALE` | double | 1 (no change) | `module/src/LidarOdometry_ProcessScan.cpp` | Diagnostic knob: scales the solver's registration covariance handed downstream (state estimator, last pose); a learned covariance is not scaled. Must be finite and > 0 |
 | `MOLA_LO_DISABLE_VERSION_CHECK` | bool | false | `module/src/LidarOdometry_Main.cpp` | Skips the daily online check for a newer release. Set in CI, so test coverage does not depend on network timing |
 | `MOLA_DROP_STALE_SCANS` | bool | true | all `pipelines/*.yaml` | false = lossless input queue (producer blocks instead of the queue evicting the older scan). `mola-lidar-odometry-cli` defaults it to false |
 | `MOLA_MIN_TIME_BETWEEN_SCANS` | double | 1e-3 (0 in `extras/lidar3d-kissicp-like.yaml`) | all `pipelines/*.yaml` | Intentional decimation: skip scans closer than this [s] to the last processed one (see "Intentional decimation") |
@@ -1764,6 +1768,8 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MP2P_ICP_HAS_RENDER_HIDE_BACK_FACING` | `LidarOdometry_GUI.cpp` | mp2p_icp | 3.1.0 | 2026-10-27 | no: lyrical (3.0.0) |
 | `__has_include(<mp2p_icp_filters/estimate_up_from_normals.h>)` | `WallUpReader.cpp`, `test_wall_up_reader.cpp` | mp2p_icp | 3.1.0 | 2026-11-26 | no: lyrical (3.0.0) |
 | `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | unreleased (after 3.2.1) | 2026-11-26 | no: not released yet |
+| `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
+| `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | unreleased (after 3.3.0) | 2026-12-04 | no: not released yet |
 | `MRPT_VERSION < 0x030600` | `LidarOdometry_LocalMapRebuild.cpp` | MRPT | 3.6.0 | 2026-11-04 | no: lyrical (3.3.1) |
 | `$append` resolved (test skips otherwise) | `test/test_pipelines_load.cpp` (`DualCellsBlocksFromEnvironment`) | mola_yaml | 3.4.0 | 2026-12-04 | no: lyrical (mola 3.3.0) |
 | `MRPT_HAS_METRIC_MAP_POINTS_VIEW` and `asPointsMapView` (grep of both headers) | `test/CMakeLists.txt` | MRPT, mola_metric_maps | 3.5.3, 3.4.0 | 2026-10-16 | no: lyrical (MRPT 3.3.1, mola 3.3.0) |
