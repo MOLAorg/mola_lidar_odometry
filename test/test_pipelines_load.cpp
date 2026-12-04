@@ -25,7 +25,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
+#include <optional>
+#include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -120,9 +124,75 @@ TEST(Pipelines, BlockIsReplaceableFromEnvironment)
   EXPECT_NE(stock["params"]["adaptive_threshold"]["kp"].as<double>(), 123.0);
 }
 
+namespace
+{
+/** Sets (or, with nullptr, unsets) environment variables for a scope, and
+ *  restores their previous values on exit. */
+class ScopedEnv
+{
+public:
+  ScopedEnv(std::initializer_list<std::pair<const char *, const char *>> vars)
+  {
+    for (const auto & [name, value] : vars) {
+      const char * prev = std::getenv(name);  // NOLINT(concurrency-mt-unsafe)
+      saved_.emplace_back(name, prev ? std::optional<std::string>(prev) : std::nullopt);
+      if (value) {
+        setEnv(name, value);
+      } else {
+        unsetEnv(name);
+      }
+    }
+  }
+  ~ScopedEnv()
+  {
+    for (const auto & [name, prev] : saved_) {
+      if (prev) {
+        setEnv(name, *prev);
+      } else {
+        unsetEnv(name);
+      }
+    }
+  }
+  ScopedEnv(const ScopedEnv &) = delete;
+  ScopedEnv & operator=(const ScopedEnv &) = delete;
+
+private:
+  std::vector<std::pair<std::string, std::optional<std::string>>> saved_;
+};
+
+/** Whether this mola_yaml resolves `$append` against an `$import`ed list. */
+bool yamlResolvesAppend()
+{
+  // Unique names: several test runs may share the temp directory.
+  const std::string tag = std::to_string(std::random_device{}());
+  const fs::path dir = fs::temp_directory_path();
+  const fs::path base = dir / ("mola_lo_test_append_base_" + tag + ".yaml");
+  const fs::path child = dir / ("mola_lo_test_append_child_" + tag + ".yaml");
+  {
+    std::ofstream(base) << "l: [1]\n";
+    std::ofstream(child) << "$import: " << base.string() << "\nl:\n  $append: [2]\n";
+  }
+  const auto cfg = mola::load_yaml_file(child.string());
+  fs::remove(base);
+  fs::remove(child);
+  return cfg["l"].isSequence() && cfg["l"].asSequence().size() == 2;
+}
+}  // namespace
+
 TEST(Pipelines, DualCellsBlocksFromEnvironment)
 {
   const auto file = (pipelinesDir() / "lidar3d-gicp-dual-cells.yaml").string();
+
+  const ScopedEnv defaults(
+    {{"MOLA_CELLS_FEED", nullptr},
+     {"MOLA_CELLS_SCAN_SIDE", nullptr},
+     {"MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES", nullptr}});
+
+  // The pipeline edits the imported lists with `$append`, which mola_yaml
+  // resolves since 3.4.0 (compatibility gate, see agents.md):
+  if (!yamlResolvesAppend()) {
+    GTEST_SKIP() << "this mola_yaml does not resolve $append";
+  }
 
   // Defaults: keyframes only, plain scan points.
   {
@@ -136,11 +206,11 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
     EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
   }
 
-  setEnv("MOLA_CELLS_FEED", "between");
-  setEnv("MOLA_CELLS_SCAN_SIDE", "point_covs");
-  const auto cfg = mola::load_yaml_file(file);
-  unsetEnv("MOLA_CELLS_FEED");
-  unsetEnv("MOLA_CELLS_SCAN_SIDE");
+  const auto cfg = [&file]() {
+    const ScopedEnv variant(
+      {{"MOLA_CELLS_FEED", "between"}, {"MOLA_CELLS_SCAN_SIDE", "point_covs"}});
+    return mola::load_yaml_file(file);
+  }();
 
   // The cell layer is fed at keyframes and between them:
   EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);

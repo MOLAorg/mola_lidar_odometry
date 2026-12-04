@@ -1361,8 +1361,10 @@ public:
      */
   mrpt::maps::CSimpleMap reconstructedMap() const;
 
-  /** Called by the odometry worker, under its state lock, for every scan
-   *  inserted into the local map, once that scan is done (local map and
+  /** Called by the odometry worker, under its state lock, for every keyframe
+   *  inserted into the local map (not for the scans an optional
+   *  `insert_observation_between_keyframes` list adds to some of its layers
+   *  in between), once that scan is done (local map and
    *  simplemap updated): the scan's reference time, the vehicle pose, the
    *  scan's whole cloud in the vehicle frame, and whether that cloud is
    *  de-skewed (false when the pipeline has no early de-skew, e.g. twist

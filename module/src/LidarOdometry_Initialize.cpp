@@ -150,7 +150,8 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
       !c["insert_observation_between_keyframes"].isNullNode()) {
       ASSERT_(c["insert_observation_between_keyframes"].isSequence());
       ASSERTMSG_(
-        cfg.has("local_map_updates") && cfg["local_map_updates"].has("between_keyframes"),
+        cfg.has("local_map_updates") && cfg["local_map_updates"].has("between_keyframes") &&
+          !cfg["local_map_updates"]["between_keyframes"].isNullNode(),
         "`insert_observation_between_keyframes` needs "
         "`params.local_map_updates.between_keyframes`");
       state_.obs2map_merge_between_keyframes = mp2p_icp_filters::filter_pipeline_from_yaml(
