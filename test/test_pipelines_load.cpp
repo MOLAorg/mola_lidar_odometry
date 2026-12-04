@@ -76,8 +76,8 @@ void unsetEnv(const std::string & name)
 #endif
 }
 
-// The half side of a local map layer's eviction cube (the creation option `key`
-// of a local map generator of `pipeline`), as resolved with the current
+// The half side of a local map layer's eviction cube (the creation or insertion
+// option `key` of a local map generator of `pipeline`), as resolved with the current
 // environment, for an observation radius:
 double mapWindow(const std::string & pipeline, const std::string & key, double observationRadius)
 {
@@ -89,8 +89,10 @@ double mapWindow(const std::string & pipeline, const std::string & key, double o
       continue;
     }
     const auto & def = g["params"]["metric_map_definition"];
-    if (def.has("creationOpts") && def["creationOpts"].has(key)) {
-      f = def["creationOpts"][key].as<std::string>();
+    for (const char * section : {"creationOpts", "insertOpts"}) {
+      if (def.has(section) && def[section].isMap() && def[section].has(key)) {
+        f = def[section][key].as<std::string>();
+      }
     }
   }
   EXPECT_GE(f.size(), 4U) << key << " not found in " << pipeline;
