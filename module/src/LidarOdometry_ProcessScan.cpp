@@ -558,12 +558,22 @@ void LidarOdometry::applyMapFrameRelevel()
     }
   }
 
-  // 6/6: the verticality reference is now level by construction, and the
-  // map-gravity estimator's window was expressed in the frame just rotated.
+  // 6/6: an accelerometer verticality reference is now level by construction,
+  // and the map-gravity estimator's window was expressed in the frame just rotated.
   {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-    state_.gravity_calib_pitch_roll = std::make_pair(0.0, 0.0);
-    state_.gravity_calib_pose = mrpt::poses::CPose3D::Identity();
+    if (state_.gravity_calib_from_odometry) {
+      // Captured from an odometry attitude source, whose vertical differs from
+      // the map's by a constant: it moves with the map frame instead.
+      if (state_.gravity_calib_pose) {
+        state_.gravity_calib_pose = b + *state_.gravity_calib_pose;
+      }
+    } else if (!(params_.imu_gravity_correction.odometry_attitude.enabled &&
+                 !state_.gravity_calib_pitch_roll.has_value())) {
+      state_.gravity_calib_pitch_roll = std::make_pair(0.0, 0.0);
+      state_.gravity_calib_pose = mrpt::poses::CPose3D::Identity();
+    }
+    // Otherwise still waiting for that source: it is captured later, in the new frame.
 
     auto & mg = state_.map_gravity;
     mg.estimator.reset();

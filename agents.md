@@ -1485,10 +1485,12 @@ never on a loaded or geo-referenced map.
 - The fit is refused (map left as is) if the fitted |g| differs from the mean
   specific force by >5 % or from 9.81 by >10 % (readings in units of g), or
   the position residual exceeds 0.1 m (poses the IMU does not explain). No
-  estimate across a gap >0.1 s in the readings; without poses for >1 s the
+  estimate across a gap >0.1 s in the readings; without poses for >2 s the
   window restarts at the next pose.
 - The estimator without frame support (the smoother) is reset by the re-level,
-  as with `relevel_map_frame`.
+  as with `relevel_map_frame`. The verticality reference is reset to level,
+  except one captured from an odometry attitude source, which carries that
+  source's own vertical: it moves with the map frame instead.
 
 ## Gravity-leveled fused output (`--output-fused-gravity-leveled`)
 

@@ -38,8 +38,10 @@ constexpr double MAX_COVERAGE_GAP = 0.05;
 // specific force is not interpolated across an unobserved interval.
 constexpr double MAX_READING_GAP = 0.1;
 
-// Without a pose for this long, the window restarts at the next pose [s]:
-constexpr double MAX_POSE_GAP = 1.0;
+// Without a pose for this long, the window restarts at the next pose [s].
+// Above the time between accepted scans plus the readings consumed up to the
+// end of a sweep, which arrive before that sweep's pose.
+constexpr double MAX_POSE_GAP = 2.0;
 
 // Below this span, velocity and gravity cannot be told apart [s]:
 constexpr double MIN_SPAN = 0.5;
