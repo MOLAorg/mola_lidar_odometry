@@ -27,6 +27,7 @@
 
 // MP2P_ICP:
 #include <mp2p_icp/IcpPrepareCapable.h>
+#include <mp2p_icp/Results.h>
 #include <mp2p_icp/icp_pipeline_from_yaml.h>
 #include <mrpt/system/filesystem.h>
 
@@ -273,6 +274,17 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
 
     if (cfg.has("gyro_rotation_prior")) {
       params_.gyro_rotation_prior.initialize(cfg["gyro_rotation_prior"]);
+    }
+
+    if (cfg.has("prior_cov_from_innovation")) {
+      params_.prior_cov_from_innovation.initialize(cfg["prior_cov_from_innovation"]);
+#if !defined(MP2P_ICP_HAS_MEASUREMENT_INFORMATION)
+      if (params_.prior_cov_from_innovation.enabled) {
+        MRPT_LOG_WARN(
+          "prior_cov_from_innovation: this mp2p_icp does not report the pairing information; "
+          "the option has no effect.");
+      }
+#endif
     }
 
     if (cfg.has("adaptive_decimation")) {

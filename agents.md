@@ -880,6 +880,32 @@ disagreement instead was tried and dropped: a sliding window only bounds the
 drift rate, longer ones need the gyro bias first, and without a gyro-aware
 estimator the kept prediction has a wheel-odometry heading.
 
+## ICP prior covariance from the prior-free innovation (`prior_cov_from_innovation`)
+
+Off by default (`pipelines/blocks/acceptance.yaml`). By default the ICP prior's
+covariance is the state estimator's prediction covariance, whose LiDAR part is the
+reported registration covariance: a pairing count (Censi with unit-normalized
+per-point covariances), several times larger than the real registration error. That
+inflation is what keeps the prior a tie-breaker. The smoother learns its prediction
+noise from the innovations the prior itself shapes, so shrinking the registration
+covariance lets the prior suppress the innovations it learns from, and the loop runs
+away. Enabled, `priorInformationFromInnovation()` builds the prior instead from the
+running per-axis statistics of the prior-free innovation `nu = e + H^-1 P e`
+(`PriorInnovation.h`; `e` the prior residual at the solution, `H` the pairing
+information, `P` the prior's), plus flat floors (`sigma_floor_lin` 0.02 m,
+`sigma_floor_ang` 0.005 rad). `keep_anchor` adds the carried last registration
+covariance (default false). It needs `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` (warning
+at init otherwise).
+Measured on 14 LIO sequences (smoother, ratios to the default): with the registration
+covariance scaled by 1e-4 the default fails on 7; the option (even without floors) on none,
+with the same result as unscaled.
+Enabled at the shipped scale, APE is within the run-to-run noise on 11; a long tunnel
+(unconstrained along-track) is x1.72 and a stairwell x1.12. RPE: translation 0.97-1.18
+except those two (1.42, 1.54), rotation 0.85-1.19. Without the floors, a prior with
+authority loses on the tunnel (x4.2) and in a forest (x1.35), and RPE rises up to x1.4-1.7.
+So it does not improve accuracy on its own: it is the safe prior for when the
+registration covariance becomes honest (calibrated or learned), not a default before that.
+
 ## Per-point time outliers (`point_time_outliers`, `PointTimeOutlierFilter`)
 
 Seen on an Ouster OS0-32 left in `TIME_FROM_SYNC_PULSE_IN` with nothing wired to that
@@ -1655,6 +1681,7 @@ pipeline YAML, not read directly in C++.)
 | `MOLA_LO_REG_GATE_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path to a TSV dump, one row per scan: correction, predicted and ICP sigmas, and the Mahalanobis statistic, for choosing the threshold above from data. Same idiom as `MOLA_LO_MAP_GATE_LOG` |
 | `MOLA_LO_PRIOR_DIAG_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path (`%p` = process id) to a CSV dump, one row per registration: prior and pairing information, Birge ratio, prior residual, registration covariance |
 | `MOLA_DIAG_REG_COV_SCALE` | double | 1 (no change) | `module/src/LidarOdometry_ProcessScan.cpp` | Diagnostic knob: scales the solver's registration covariance handed downstream (state estimator, last pose); a learned covariance is not scaled. Must be finite and > 0 |
+| `MOLA_LO_PRIOR_COV_FROM_INNOVATION`; `MOLA_LO_PRIOR_COV_INNOVATION_` + `KEEP_ANCHOR` / `TAU` / `MIN_SAMPLES` / `FLOOR_LIN` / `FLOOR_ANG` | bool / bool / double / int / double / double | false / false / 10 / 10 / 0.02 / 0.005 | `pipelines/blocks/acceptance.yaml` | ICP prior covariance from the prior-free innovation statistics (see "ICP prior covariance from the prior-free innovation") |
 | `MOLA_LO_DISABLE_VERSION_CHECK` | bool | false | `module/src/LidarOdometry_Main.cpp` | Skips the daily online check for a newer release. Set in CI, so test coverage does not depend on network timing |
 | `MOLA_DROP_STALE_SCANS` | bool | true | all `pipelines/*.yaml` | false = lossless input queue (producer blocks instead of the queue evicting the older scan). `mola-lidar-odometry-cli` defaults it to false |
 | `MOLA_MIN_TIME_BETWEEN_SCANS` | double | 1e-3 (0 in `extras/lidar3d-kissicp-like.yaml`) | all `pipelines/*.yaml` | Intentional decimation: skip scans closer than this [s] to the last processed one (see "Intentional decimation") |
@@ -1768,7 +1795,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MP2P_ICP_HAS_RENDER_HIDE_BACK_FACING` | `LidarOdometry_GUI.cpp` | mp2p_icp | 3.1.0 | 2026-10-27 | no: lyrical (3.0.0) |
 | `__has_include(<mp2p_icp_filters/estimate_up_from_normals.h>)` | `WallUpReader.cpp`, `test_wall_up_reader.cpp` | mp2p_icp | 3.1.0 | 2026-11-26 | no: lyrical (3.0.0) |
 | `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | unreleased (after 3.2.1) | 2026-11-26 | no: not released yet |
-| `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
+| `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
 | `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | unreleased (after 3.3.0) | 2026-12-04 | no: not released yet |
 | `MRPT_VERSION < 0x030600` | `LidarOdometry_LocalMapRebuild.cpp` | MRPT | 3.6.0 | 2026-11-04 | no: lyrical (3.3.1) |
 | `$append` resolved (test skips otherwise) | `test/test_pipelines_load.cpp` (`DualCellsBlocksFromEnvironment`) | mola_yaml | 3.4.0 | 2026-12-04 | no: lyrical (mola 3.3.0) |
