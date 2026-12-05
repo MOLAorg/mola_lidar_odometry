@@ -1082,10 +1082,11 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
   ``MOLA_LOCAL_MAP_MAX_SIZE``, which is a radius over keyframe *centers*, here every
   point inside the cube is kept in a single tree and rendered, so memory and matching cost grow with this size.
 
-- ``MOLA_INCREMENTAL_MAP_MIN_SIZE`` (Default: ``200.0`` [m]): Floor of the default cube half side above. A place
-  the platform comes back to after moving farther than this is no longer in the map, so the return is pure
-  odometry. With 100 m (the floor before this variable existed) such returns drifted on long walks over a large
-  site; 200 m was neutral or better on most sequences of a 96-sequence corpus, with ~1.0-1.4x the map memory
+- ``MOLA_INCREMENTAL_MAP_MIN_SIZE`` (Default: ``200.0`` [m]): Floor of the default cube half side above. A point
+  is evicted at a map update once it is outside the cube, i.e. farther than the resolved half side
+  (``max(MIN_SIZE, R)``) from the robot along some axis; a place left that far behind is no longer in the map when
+  the platform comes back, and the return is pure odometry. With 100 m (the floor before this variable existed)
+  such returns drifted on long walks over a large site; 200 m was neutral or better on most sequences of a 96-sequence corpus, with ~1.0-1.4x the map memory
   depending on the site. Unlike the rest of this list, it also applies whatever the point-map class: it is the
   floor of the cell layer's default window too (``MOLA_CELLS_MAP_EXTENT`` unset), in the dual-cells pipelines and
   in ``lidar3d-cells.yaml``.

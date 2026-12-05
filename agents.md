@@ -1340,8 +1340,9 @@ a single YAML enough. When adding keys, keep KFM's *required* ones
   per-scan rebuild. **Odometry only** (a global
   SE(3) re-map would force a full rebuild). Tuned by `MOLA_INCREMENTAL_MAP_*`:
   `MAX_SIZE` (eviction cube **half-side** [m], if set the whole rule, 0 = no
-  eviction; default `max(MIN_SIZE, 1.0 x R)` -- a much tighter budget than KFM's
-  `remove_frames_farther_than`, which is a radius over keyframe centres),
+  eviction; default `max(MIN_SIZE, 1.0 x R)`, a cube around the robot that evicts
+  points; KFM's `remove_frames_farther_than` (default `max(100, 1.5 x R)`) is instead a
+  radius over keyframe centres that evicts whole keyframes),
   `MIN_SIZE` (200 m floor, also of the cell layer's default window, whose full
   override is `MOLA_CELLS_MAP_EXTENT`: with 100 m, places revisited after moving >100 m away
   were already evicted; on a short-range or indoor capture the whole trajectory
