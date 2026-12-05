@@ -19,6 +19,7 @@
 #include <mola_imu_preintegration/MapGravityEstimator.h>
 #include <mola_lidar_odometry/KeyframeDecider.h>
 #include <mola_lidar_odometry/MapFrameRelevel.h>
+#include <mrpt/maps/COccupancyGridMap2D.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 #include <mrpt/obs/CSensoryFrame.h>
 #include <mrpt/poses/Lie/SO.h>
@@ -169,6 +170,22 @@ TEST(MapFrameRelevel, MetricMapRefusesGeoreferencedMaps)
   mm.georeferencing.emplace();
 
   EXPECT_THROW(mola::transform_to_new_map_frame(mm, theCorrection()), std::exception);
+}
+
+TEST(MapFrameRelevel, CanTransformTellsBeforeTryingIt)
+{
+  mp2p_icp::metric_map_t mm;
+  mm.layers["localmap"] = mrpt::maps::CSimplePointsMap::Create();
+  EXPECT_TRUE(mola::can_transform_to_new_map_frame(mm));
+
+  // A layer that is neither a points map nor merge-capable:
+  mm.layers["grid"] = mrpt::maps::COccupancyGridMap2D::Create();
+  EXPECT_FALSE(mola::can_transform_to_new_map_frame(mm));
+  EXPECT_THROW(mola::transform_to_new_map_frame(mm, theCorrection()), std::exception);
+
+  mm.layers.erase("grid");
+  mm.georeferencing.emplace();
+  EXPECT_FALSE(mola::can_transform_to_new_map_frame(mm));
 }
 
 // Exercises KeyframeDecider::transform_left_multiply().

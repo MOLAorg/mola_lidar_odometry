@@ -1460,6 +1460,43 @@ The applied rotation is logged once at INFO and written to the local map's
 `metadata` and to every later keyframe's metadata observation, since a run with
 a re-leveled map frame is not pose-comparable with one without it.
 
+All or nothing: if a local-map layer cannot change its frame
+(`can_transform_to_new_map_frame()`: neither a points map nor merge-capable,
+e.g. the `cells` layer of the dual-cells profiles, a `VoxelStatsMap`), the
+re-level is dropped with a warning before anything is touched.
+
+## Checking the initial IMU leveling (`imu_initial_calibration_check_*`)
+
+`PitchAndRollFromIMU` levels the map frame from an accelerometer average, which
+measures gravity only while the platform is still. Its dispersion gate cannot
+see a steady acceleration (the average tilts by atan(a/g) with no dispersion),
+and on a start that is never still it times out and accepts a moving window.
+So, once initialized, `mola::InitialLevelCheck` (`InitialLevelCheck.h`) fits
+gravity in the map frame to the odometry's own positions and attitudes plus
+the double-integrated specific force, over
+`imu_initial_calibration_check_seconds` (3 s; 0 disables), where the platform's
+acceleration cancels. A tilt above `imu_initial_calibration_check_min_tilt_deg`
+(1 deg) sets `map_gravity.pending_relevel`, applied by the same
+`applyMapFrameRelevel()` as above, once per session (`relevel_decided`), and
+never on a loaded or geo-referenced map.
+
+- A constant accelerometer bias tilts the average and the fit alike, so a
+  still start reports ~0 and its run is unchanged byte for byte: only starts
+  that leaked motion into the average are re-leveled.
+- Not run when pitch and roll came from the IMU's own orientation
+  (`use_imu_orientation`): that is not an accelerometer average, and the bias
+  would then read as tilt. Detected by recomputing the calibration from the
+  accelerometer alone and comparing.
+- The fit is refused (map left as is) if the fitted |g| differs from the mean
+  specific force by >5 % or from 9.81 by >10 % (readings in units of g), or
+  the position residual exceeds 0.1 m (poses the IMU does not explain). No
+  estimate across a gap >0.1 s in the readings; without poses for >2 s the
+  window restarts at the next pose.
+- The estimator without frame support (the smoother) is reset by the re-level,
+  as with `relevel_map_frame`. The verticality reference is reset to level,
+  except one captured from an odometry attitude source, which carries that
+  source's own vertical: it moves with the map frame instead.
+
 ## Gravity-leveled fused output (`--output-fused-gravity-leveled`)
 
 `mola::GravityLeveler` (`GravityLeveler.h`) levels an output trajectory

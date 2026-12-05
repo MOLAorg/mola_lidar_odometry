@@ -798,6 +798,9 @@ void LidarOdometry::consumePendingImu(const double upToTime)
         sf.f = imu.sensorPose.rotateVector(f);
         sf.acc_bias = imu.sensorPose.rotateVector(accBias);
         buf.push_back(sf);
+        if (state_.initial_level_check) {
+          state_.initial_level_check->add_specific_force(t, sf.f);
+        }
         constexpr double MAX_AGE = 2.0;  // [s]
         while (buf.front().stamp < t - MAX_AGE) {
           buf.pop_front();

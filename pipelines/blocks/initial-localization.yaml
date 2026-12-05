@@ -24,6 +24,14 @@ initial_localization:
   # never still still initializes.
   imu_initial_calibration_max_dispersion_deg: "${MOLA_LO_INITIAL_IMU_MAX_DISPERSION|1.5}"
   imu_initial_calibration_dispersion_timeout: "${MOLA_LO_INITIAL_IMU_DISPERSION_TIMEOUT|5.0}"
+  # The average is also tilted by any acceleration of the platform during it,
+  # which its dispersion does not reveal if the acceleration is steady. So,
+  # after initializing from it, measure over this many seconds of odometry
+  # how tilted the map frame came out (gravity fitted to the odometry's own
+  # positions and the accelerometer), and above the threshold [deg] re-level
+  # the map frame once, about its origin. 0 seconds disables the check.
+  imu_initial_calibration_check_seconds: "${MOLA_LO_INITIAL_IMU_CHECK_SECONDS|3.0}"
+  imu_initial_calibration_check_min_tilt_deg: "${MOLA_LO_INITIAL_IMU_CHECK_MIN_TILT|1.0}"
   use_imu_orientation: "${MOLA_LO_INITIAL_IMU_USE_ORIENTATION|true}"
   # Right after a re-localization (or initial localization), also hold off
   # local map / simplemap updates for this many timesteps (shares the same

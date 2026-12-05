@@ -67,4 +67,19 @@ void transform_to_new_map_frame(mp2p_icp::metric_map_t & m, const mrpt::poses::C
   }
 }
 
+bool can_transform_to_new_map_frame(const mp2p_icp::metric_map_t & m)
+{
+  if (m.georeferencing.has_value() || !m.lines.empty() || !m.planes.empty()) {
+    return false;
+  }
+  for (const auto & [name, layer] : m.layers) {
+    if (
+      !std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer) &&
+      !std::dynamic_pointer_cast<mp2p_icp::MetricMapMergeCapable>(layer)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace mola

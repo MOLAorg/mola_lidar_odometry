@@ -54,6 +54,13 @@ void transform_to_new_map_frame(mrpt::maps::CSimpleMap & sm, const mrpt::poses::
  */
 void transform_to_new_map_frame(mp2p_icp::metric_map_t & m, const mrpt::poses::CPose3D & b);
 
+/** Whether transform_to_new_map_frame() can change the frame of `m`: it is not
+ *  geo-referenced, holds no lines or planes, and every layer is a points map or
+ *  merge-capable. Checked before a re-level, so that one is dropped as a whole
+ *  instead of failing half-way.
+ */
+bool can_transform_to_new_map_frame(const mp2p_icp::metric_map_t & m);
+
 /** @} */
 
 }  // namespace mola
