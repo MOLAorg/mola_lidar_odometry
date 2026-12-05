@@ -1017,9 +1017,21 @@ Observation filter pipeline
   file applied to raw observations before any built-in filtering. Use this to inject custom filters (e.g. a ring-based
   ground filter or a sector masking filter) without modifying the main pipeline file.
 
-- ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE`` (Default: ``0.15`` [m] for map, ``0.10`` [m] for ICP; GICP pipeline only):
-  Minimum voxel size for adaptive decimation of point clouds. The GICP pipeline uses two separate decimation stages;
-  this sets the floor voxel size for both. See also ``MOLA_DECIMATED_POINTS_MAP`` and ``MOLA_DECIMATED_POINTS_ICP``.
+- ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP`` (Default: ``0.15`` [m]) and ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP``
+  (Default: ``0.10`` [m]; GICP pipeline only): Voxel size of each of the two adaptive decimation stages, the cloud
+  inserted into the local map and the cloud registered with ICP (taken from the former). The older single
+  ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE`` has no effect. See also ``MOLA_DECIMATED_POINTS_MAP`` and
+  ``MOLA_DECIMATED_POINTS_ICP``.
+
+- ``MOLA_DECIMATE_METHOD`` (Default: ``DecimateMethod::FirstPoint``; GICP pipeline only): Which point represents each
+  voxel in both decimation stages (``FirstPoint``, ``RotatingIndex``, ``ClosestToAverage``, ``VoxelAverage``,
+  ``RandomPoint``).
+
+- ``MOLA_DECIMATE_METHOD_ICP`` (Default: the value of ``MOLA_DECIMATE_METHOD``; GICP pipeline only): The same, for the
+  ICP stage alone. The Oxford Spires and FoMo profiles set it to ``ClosestToAverage`` with a 1 m ICP voxel:
+  ``FirstPoint`` keeps the first point of each voxel in the sensor's order, a sample biased towards where the sweep
+  enters the voxel. On those profiles, ``MOLA_ICP_POINTS=default`` restores their previous ICP layer
+  (``keypoints``, the default, selects the new one).
 
 - ``MOLA_DECIMATED_POINTS_MAP`` (Default: ``10000``; GICP pipeline only): Target point count for the cloud inserted
   into the local map after adaptive decimation.
