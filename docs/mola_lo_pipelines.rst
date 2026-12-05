@@ -330,7 +330,9 @@ Its knobs (all optional): ``MOLA_CELLS_WEIGHT`` (scale of every pairing's inform
 ``MOLA_CELLS_PAIRS_REF`` (each pairing weighs ``N_ref / N``, default 3000), ``MOLA_CELLS_RESIDUAL_SIGMA``
 (0.01 m), ``MOLA_CELLS_NEIGHBOR_FALLBACK`` (true), ``MOLA_CELLS_VOXEL_SIZE`` (0.5 m), ``MOLA_CELLS_MIN_SCANS``
 (5), ``MOLA_CELLS_PLANE_MAX_THICKNESS`` (0.03 m), ``MOLA_CELLS_PLANE_MIN_RATIO`` (20),
-``MOLA_CELLS_MAP_INPUT_LAYER`` (``decimated_for_map``), ``MOLA_CELLS_MAP_EXTENT``, ``MOLA_CELLS_SCAN_COV_KNN``
+``MOLA_CELLS_MAP_INPUT_LAYER`` (``decimated_for_map``), ``MOLA_CELLS_MAP_EXTENT`` (half side of the cube of cells
+kept; if set, its value is used as given, otherwise the default is
+``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)``, the same as the point map's), ``MOLA_CELLS_SCAN_COV_KNN``
 (20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m); see the block files for the rest.
 
 ``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it, as a second cov2cov
@@ -1085,10 +1087,22 @@ ICP settings
 
 The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud``:
 
-- ``MOLA_INCREMENTAL_MAP_MAX_SIZE`` (Default: ``max(100.0, 1.0*ESTIMATED_OBSERVATION_RADIUS)`` [m]): **Half side**
+- ``MOLA_INCREMENTAL_MAP_MAX_SIZE`` (Default: unset, i.e.
+  ``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)`` [m]): **Half side**
   of the axis-aligned cube of points kept around the robot; everything outside it is evicted on each map update.
-  Unlike the keyframe map's ``MOLA_LOCAL_MAP_MAX_SIZE``, which is a radius over keyframe *centers*, here every
+  If set, its value replaces the whole rule, as before this default existed (``0`` or a negative value disables
+  eviction). Unlike the keyframe map's
+  ``MOLA_LOCAL_MAP_MAX_SIZE``, which is a radius over keyframe *centers*, here every
   point inside the cube is kept in a single tree and rendered, so memory and matching cost grow with this size.
+
+- ``MOLA_INCREMENTAL_MAP_MIN_SIZE`` (Default: ``200.0`` [m]): Floor of the default cube half side above. A point
+  is evicted at a map update once it is outside the cube, i.e. farther than the resolved half side
+  (``max(MIN_SIZE, R)``) from the robot along some axis; a place left that far behind is no longer in the map when
+  the platform comes back, and the return is pure odometry. With 100 m (the floor before this variable existed)
+  such returns drifted on long walks over a large site; 200 m was neutral or better on most sequences of a 96-sequence corpus, with ~1.0-1.4x the map memory
+  depending on the site. Unlike the rest of this list, it also applies whatever the point-map class: it is the
+  floor of the cell layer's default window too (``MOLA_CELLS_MAP_EXTENT`` unset), in the dual-cells pipelines and
+  in ``lidar3d-cells.yaml``.
 
 - ``MOLA_INCREMENTAL_MAP_INDEX_TYPE`` (Default: empty, i.e. the class default, ``PointIndexType::VoxelHash``):
   The spatial index answering the map's nearest-neighbor queries, ``PointIndexType::VoxelHash`` or

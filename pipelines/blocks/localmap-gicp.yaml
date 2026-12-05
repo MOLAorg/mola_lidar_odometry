@@ -124,14 +124,18 @@ localmap_generator:
           # a much tighter budget than 'remove_frames_farther_than' below:
           # it is its own default, not a copy of the keyframe map's.
           #
-          # Note the 100 m floor is a safety net for long-range outdoor
-          # sensors, NOT a recommendation: on short-range or indoor captures
-          # the whole trajectory fits inside it, nothing is ever evicted, and
-          # the local map silently becomes a global one. Symptoms are a
-          # storage/live point count that only grows and insertion times that
-          # climb with it. Set MOLA_INCREMENTAL_MAP_MAX_SIZE explicitly (a
-          # value near the observation radius) whenever that applies.
-          remove_points_farther_than: "${MOLA_INCREMENTAL_MAP_MAX_SIZE|$f{max(100.0, 1.0*ESTIMATED_OBSERVATION_RADIUS)}}" # [m]
+          # Default: max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0 x the observation
+          # radius), with a 200 m floor. A smaller floor evicts a place once the
+          # platform has moved that far away, so coming back to it later is
+          # pure odometry instead of a registration against the old map; 200 m
+          # was neutral or better on most of a 96-sequence corpus at a moderate
+          # memory cost. On short-range or indoor captures the whole trajectory
+          # may fit inside the cube, nothing is ever evicted, and the local map
+          # becomes a global one: storage and insertion times then only grow.
+          # MOLA_INCREMENTAL_MAP_MAX_SIZE, if set, replaces the whole rule as
+          # before (0 or less disables eviction), e.g. a value near the
+          # observation radius. -1e9 is only the "unset" marker.
+          remove_points_farther_than: "$f{if((${MOLA_INCREMENTAL_MAP_MAX_SIZE|-1e9}) > -1e9, (${MOLA_INCREMENTAL_MAP_MAX_SIZE|-1e9}), max(${MOLA_INCREMENTAL_MAP_MIN_SIZE|200.0}, 1.0*ESTIMATED_OBSERVATION_RADIUS))}" # [m]
           # Spatial index of the map (mola::PointIndexType): VoxelHash or
           # KDTree, e.g. MOLA_INCREMENTAL_MAP_INDEX_TYPE=PointIndexType::KDTree.
           # Left empty, the class default applies (VoxelHash). Both return the

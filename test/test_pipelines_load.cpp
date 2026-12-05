@@ -21,11 +21,13 @@
 #include <mola_yaml/yaml_helpers.h>
 #include <mrpt/containers/yaml.h>
 #include <mrpt/core/get_env.h>
+#include <mrpt/expr/CRuntimeCompiledExpression.h>
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -72,6 +74,43 @@ void unsetEnv(const std::string & name)
 #else
   ::unsetenv(name.c_str());                  // NOLINT(concurrency-mt-unsafe)
 #endif
+}
+
+// The half side of a local map layer's eviction cube (the creation or insertion
+// option `key` of a local map generator of `pipeline`), as resolved with the current
+// environment, for an observation radius:
+double mapWindow(const std::string & pipeline, const std::string & key, double observationRadius)
+{
+  const auto cfg = mola::load_yaml_file((pipelinesDir() / pipeline).string());
+  std::string f;
+  for (const auto & node : cfg["localmap_generator"].asSequence()) {
+    const auto g = mrpt::containers::yaml(node);
+    if (!g.has("params") || !g["params"].has("metric_map_definition")) {
+      continue;
+    }
+    const auto & def = g["params"]["metric_map_definition"];
+    for (const char * section : {"creationOpts", "insertOpts"}) {
+      if (def.has(section) && def[section].isMap() && def[section].has(key)) {
+        f = def[section][key].as<std::string>();
+      }
+    }
+  }
+  EXPECT_GE(f.size(), 4U) << key << " not found in " << pipeline;
+  if (f.size() < 4) {
+    return -1;
+  }
+  EXPECT_EQ(f.substr(0, 3), "$f{");
+  EXPECT_EQ(f.back(), '}');
+  // The expression binds the variables by reference: they must outlive it.
+  const std::map<std::string, double> vars = {{"ESTIMATED_OBSERVATION_RADIUS", observationRadius}};
+  mrpt::expr::CRuntimeCompiledExpression expr;
+  expr.compile(f.substr(3, f.size() - 4), vars);
+  return expr.eval();
+}
+
+double incrementalMapWindow(double observationRadius)
+{
+  return mapWindow("lidar3d-gicp.yaml", "remove_points_farther_than", observationRadius);
 }
 }  // namespace
 
@@ -122,6 +161,32 @@ TEST(Pipelines, BlockIsReplaceableFromEnvironment)
     at["initial_sigma"].as<double>(),
     stock["params"]["adaptive_threshold"]["initial_sigma"].as<double>());
   EXPECT_NE(stock["params"]["adaptive_threshold"]["kp"].as<double>(), 123.0);
+}
+
+TEST(Pipelines, IncrementalMapWindowRule)
+{
+  unsetEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE");
+  unsetEnv("MOLA_INCREMENTAL_MAP_MIN_SIZE");
+
+  // Default: max(200, R)
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 200.0);
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 250.0);
+
+  // A floor of 100 m gives the rule before the floor variable existed:
+  setEnv("MOLA_INCREMENTAL_MAP_MIN_SIZE", "100");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 100.0);
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 250.0);
+  unsetEnv("MOLA_INCREMENTAL_MAP_MIN_SIZE");
+
+  // The full override keeps its meaning, 0 and negative values included (no eviction):
+  setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "30");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 30.0);
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 30.0);
+  setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "0");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 0.0);
+  setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "-1");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), -1.0);
+  unsetEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE");
 }
 
 namespace
@@ -255,6 +320,33 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
   EXPECT_EQ(
     mrpt::containers::yaml(pass2.at(pass2.size() - 2))["class_name"].as<std::string>(),
     "mp2p_icp_filters::FilterMerge");
+}
+
+TEST(Pipelines, CellMapWindowRule)
+{
+  if (!yamlResolvesAppend()) {
+    GTEST_SKIP() << "this mola_yaml does not resolve $append";
+  }
+  const auto window = [](double radius) {
+    return mapWindow("lidar3d-gicp-dual-cells.yaml", "remove_cells_farther_than", radius);
+  };
+  {
+    // Default: the same as the point map, max(200, R)
+    const ScopedEnv env(
+      {{"MOLA_CELLS_MAP_EXTENT", nullptr}, {"MOLA_INCREMENTAL_MAP_MIN_SIZE", nullptr}});
+    EXPECT_DOUBLE_EQ(window(67.0), 200.0);
+    EXPECT_DOUBLE_EQ(window(250.0), 250.0);
+  }
+  {
+    const ScopedEnv env(
+      {{"MOLA_CELLS_MAP_EXTENT", nullptr}, {"MOLA_INCREMENTAL_MAP_MIN_SIZE", "100"}});
+    EXPECT_DOUBLE_EQ(window(67.0), 100.0);
+  }
+  {
+    // The full override keeps its meaning:
+    const ScopedEnv env({{"MOLA_CELLS_MAP_EXTENT", "60"}});
+    EXPECT_DOUBLE_EQ(window(250.0), 60.0);
+  }
 }
 
 namespace
