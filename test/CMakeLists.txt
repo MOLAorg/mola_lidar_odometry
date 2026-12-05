@@ -22,7 +22,7 @@ ament_add_gtest(test_initial_level_check test_initial_level_check.cpp)
 target_link_libraries(test_initial_level_check mola::mola_lidar_odometry)
 
 ament_add_gtest(test_map_frame_relevel test_map_frame_relevel.cpp)
-target_link_libraries(test_map_frame_relevel mola::mola_lidar_odometry mrpt::mrpt_obs)
+target_link_libraries(test_map_frame_relevel mola::mola_lidar_odometry mrpt::mrpt_obs mrpt::mrpt_maps)
 
 ament_add_gtest(test_imu_scan_sync test_imu_scan_sync.cpp)
 target_link_libraries(test_imu_scan_sync mola::mola_lidar_odometry mrpt::mrpt_obs)

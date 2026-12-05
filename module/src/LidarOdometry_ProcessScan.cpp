@@ -480,6 +480,19 @@ void LidarOdometry::applyMapFrameRelevel()
   const auto & b = *pending;
   const ProfilerEntry tle(profiler_, "onLidar.map_frame_relevel");
 
+  // All or nothing: a local map with a layer that cannot change its frame
+  // keeps the current one.
+  {
+    auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
+    if (state_.local_map && !can_transform_to_new_map_frame(*state_.local_map)) {
+      MRPT_LOG_WARN_STREAM(
+        "Map-frame re-level by [" << b.asString()
+                                  << "] dropped: a layer of the local map cannot change its "
+                                     "reference frame. The map frame is left as it is.");
+      return;
+    }
+  }
+
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
   // The rebuild reference pose is in the old frame:
   invalidateLocalMapRebuild();

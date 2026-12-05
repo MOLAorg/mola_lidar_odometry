@@ -1460,6 +1460,11 @@ The applied rotation is logged once at INFO and written to the local map's
 `metadata` and to every later keyframe's metadata observation, since a run with
 a re-leveled map frame is not pose-comparable with one without it.
 
+All or nothing: if a local-map layer cannot change its frame
+(`can_transform_to_new_map_frame()`: neither a points map nor merge-capable,
+e.g. the `cells` layer of the dual-cells profiles, a `VoxelStatsMap`), the
+re-level is dropped with a warning before anything is touched.
+
 ## Checking the initial IMU leveling (`imu_initial_calibration_check_*`)
 
 `PitchAndRollFromIMU` levels the map frame from an accelerometer average, which
