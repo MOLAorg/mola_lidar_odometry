@@ -275,6 +275,12 @@ void LidarOdometry::handleInitialLocalization()
         state_.initial_localization_done = true;
         state_.imu_initializer.reset();  // no longer needed
 
+        // The average above assumed a still platform. Measure, over the first
+        // seconds of odometry, what it actually leveled (see checkInitialLevel()):
+        if (il.imu_initial_calibration_check_seconds > 0 && !state_.map_has_been_loaded) {
+          state_.initial_level_check.emplace();
+        }
+
       } else {
         MRPT_LOG_THROTTLE_INFO_FMT(
           5.0,
@@ -288,6 +294,75 @@ void LidarOdometry::handleInitialLocalization()
     default:
       THROW_EXCEPTION("Unknown value for initial_localization.method");
   };
+}
+
+void LidarOdometry::checkInitialLevel(double timestamp, const mrpt::poses::CPose3D & pose)
+{
+  // Caller holds state_mtx_; the check is fed by the IMU thread too:
+  auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+
+  auto & chk = state_.initial_level_check;
+  if (!chk) {
+    return;
+  }
+  const auto & il = params_.initial_localization;
+  chk->add_pose(timestamp, pose);
+  if (chk->span() < il.imu_initial_calibration_check_seconds) {
+    return;
+  }
+  const auto r = chk->estimate();
+  chk.reset();  // one decision per session
+
+  if (!r) {
+    MRPT_LOG_WARN(
+      "Initial leveling check: too few IMU readings along the odometry poses; the map frame is "
+      "left as it is.");
+    return;
+  }
+
+  const double tiltDeg = mrpt::RAD2DEG(r->tilt);
+  const double gNorm = r->gravity_in_map.norm();
+  MRPT_LOG_INFO_FMT(
+    "Initial leveling check: the map frame is tilted %.2f deg (fitted gravity [%.3f %.3f %.3f], "
+    "norm %.3f vs mean specific force %.3f m/s^2, residual %.3f m, %zu poses over %.2f s)",
+    tiltDeg, r->gravity_in_map.x, r->gravity_in_map.y, r->gravity_in_map.z, gNorm,
+    r->mean_specific_force, r->residual_rms, r->poses, r->span);
+
+  // The fit must explain the odometry with a gravity of the magnitude the
+  // accelerometer reads: otherwise the readings, their units or the poses are
+  // not what this check assumes, and its tilt means nothing.
+  constexpr double MAX_RELATIVE_GRAVITY_MISMATCH = 0.05;
+  constexpr double MAX_RESIDUAL_RMS = 0.10;  // [m]
+  constexpr double MAX_PLAUSIBLE_TILT_DEG = 45.0;
+  if (
+    !(std::abs(gNorm - r->mean_specific_force) <=
+      MAX_RELATIVE_GRAVITY_MISMATCH * r->mean_specific_force) ||
+    !(r->residual_rms <= MAX_RESIDUAL_RMS) || !(tiltDeg <= MAX_PLAUSIBLE_TILT_DEG)) {
+    MRPT_LOG_WARN(
+      "Initial leveling check: the fit is not consistent with the accelerometer; the map frame "
+      "is left as it is.");
+    return;
+  }
+
+  if (tiltDeg < il.imu_initial_calibration_check_min_tilt_deg) {
+    return;
+  }
+
+  // Same conditions as any other change of the map frame:
+  auto & mg = state_.map_gravity;
+  if (
+    mg.relevel_decided || state_.map_has_been_loaded || state_.external_georef.has_value() ||
+    (state_.local_map && state_.local_map->georeferencing.has_value())) {
+    MRPT_LOG_WARN(
+      "Initial leveling check: the map frame is already re-leveled, loaded or geo-referenced; it "
+      "is left as it is.");
+    return;
+  }
+
+  mg.relevel_decided = true;
+  mg.pending_relevel = mrpt::poses::CPose3D::FromRotationAndTranslation(
+    mola::imu::MapGravityEstimator::correction_from_gravity(r->gravity_in_map),
+    mrpt::math::TVector3D(0, 0, 0));
 }
 
 void LidarOdometry::onExternalMapUpdate(const MapSourceBase::MapUpdate & mu)

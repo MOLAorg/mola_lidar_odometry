@@ -48,6 +48,7 @@
 #include <mola_imu_preintegration/MapGravityEstimator.h>
 #include <mola_lidar_odometry/AdaptiveDecimation.h>
 #include <mola_lidar_odometry/ImuScanSync.h>
+#include <mola_lidar_odometry/InitialLevelCheck.h>
 #include <mola_lidar_odometry/KeyframeAttachments.h>
 #include <mola_lidar_odometry/KeyframeDecider.h>
 #include <mola_lidar_odometry/MapFrameRelevel.h>
@@ -865,6 +866,17 @@ public:
       /// 0 waits indefinitely for a quiet window.
       double imu_initial_calibration_dispersion_timeout = 5.0;
 
+      /// After the initial pitch & roll were taken from the IMU, measure over this many seconds
+      /// of odometry how tilted the map frame came out (see mola::InitialLevelCheck): the
+      /// accelerometer average is also tilted by any acceleration of the platform during it,
+      /// which its dispersion does not reveal when the acceleration is steady. 0 disables it.
+      double imu_initial_calibration_check_seconds = 3.0;
+
+      /// Minimum tilt [deg] found by that check for the map frame to be re-leveled, once and
+      /// about its origin (a gauge change, as map_gravity.relevel_map_frame does). Below it the
+      /// map frame is left as it is.
+      double imu_initial_calibration_check_min_tilt_deg = 1.0;
+
       /// DEPRECATED, use imu_initial_calibration_window_seconds instead.
       /// Number of IMU (accelerometer) samples to accumulate to estimate Pitch & Roll. Couples
       /// the averaging time to the sensor rate, and cannot be satisfied at all by a low-rate IMU
@@ -1590,6 +1602,10 @@ private:
     /// Protected by imu_state_mtx_.
     std::optional<mola::imu::ImuInitialCalibrator> imu_initializer;
 
+    /// Check of the map frame's leveling, from the initialization from the IMU until it has
+    /// imu_initial_calibration_check_seconds of odometry. Protected by imu_state_mtx_.
+    std::optional<InitialLevelCheck> initial_level_check;
+
     /// Accumulates recent accelerometer readings and provides
     /// a smoothed pitch/roll estimate from the gravity direction.
     struct GravityEstimator
@@ -2230,6 +2246,12 @@ private:
   /// imu_state_mtx_.
   void evaluateMapFrameRelevel(const mola::imu::MapGravityEstimator::Result & r);
 
+  /// Feeds a just-committed scan pose to the initial leveling check, and once
+  /// it spans long enough, decides (once) whether to re-level the map frame,
+  /// leaving the rotation in `map_gravity.pending_relevel`. Caller must hold
+  /// state_mtx_ and no other state mutex.
+  void checkInitialLevel(double timestamp, const mrpt::poses::CPose3D & pose);
+
   /// Applies a pending map-frame re-level: rotates the local map, the
   /// simplemap, the trajectory, the keyframe deciders, the state estimator and
   /// the cached poses about the map origin, then resets the verticality
@@ -2454,7 +2476,7 @@ private:
   /// releaseReadyLidarScansToWorker() runs at the end of onIMU(), that wait fed
   /// straight back into scan submission latency.
   ///
-  /// Covers pending_imu_ and, in MethodState: imu_initializer,
+  /// Covers pending_imu_ and, in MethodState: imu_initializer, initial_level_check,
   /// gravity_estimator, map_gravity, recent_imu_stamps, attach_sources,
   /// recent_gnss_stamps, deskew_odometry_poses, global_search_odometry_poses,
   /// parameter_source (its variable map, the realize()

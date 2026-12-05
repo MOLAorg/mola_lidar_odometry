@@ -1938,6 +1938,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // early for the accelerometer buffer (no-op once captured).
     if (icpIsGood) {
       captureMapOriginVerticality(state_.last_lidar_pose.mean);
+      checkInitialLevel(mrpt::Clock::toDouble(scan_ref_time), state_.last_lidar_pose.mean);
     }
 
     // Close the preintegration interval at this newly-committed pose. Only on a

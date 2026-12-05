@@ -18,6 +18,9 @@ target_link_libraries(test_simplemap_leveling mola::mola_lidar_odometry mrpt::mr
 ament_add_gtest(test_keyframe_decider test_keyframe_decider.cpp)
 target_link_libraries(test_keyframe_decider mola::mola_lidar_odometry)
 
+ament_add_gtest(test_initial_level_check test_initial_level_check.cpp)
+target_link_libraries(test_initial_level_check mola::mola_lidar_odometry)
+
 ament_add_gtest(test_map_frame_relevel test_map_frame_relevel.cpp)
 target_link_libraries(test_map_frame_relevel mola::mola_lidar_odometry mrpt::mrpt_obs)
 
