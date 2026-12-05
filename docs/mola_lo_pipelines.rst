@@ -331,8 +331,8 @@ Its knobs (all optional): ``MOLA_CELLS_WEIGHT`` (scale of every pairing's inform
 (0.01 m), ``MOLA_CELLS_NEIGHBOR_FALLBACK`` (true), ``MOLA_CELLS_VOXEL_SIZE`` (0.5 m), ``MOLA_CELLS_MIN_SCANS``
 (5), ``MOLA_CELLS_PLANE_MAX_THICKNESS`` (0.03 m), ``MOLA_CELLS_PLANE_MIN_RATIO`` (20),
 ``MOLA_CELLS_MAP_INPUT_LAYER`` (``decimated_for_map``), ``MOLA_CELLS_MAP_EXTENT`` (half side of the cube of cells
-kept; if set, it replaces the default ``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)``, the
-same as the point map's), ``MOLA_CELLS_SCAN_COV_KNN``
+kept; if set, its value is used as given, otherwise the default is
+``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)``, the same as the point map's), ``MOLA_CELLS_SCAN_COV_KNN``
 (20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m); see the block files for the rest.
 
 ``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it, as a second cov2cov
@@ -1090,7 +1090,8 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
 - ``MOLA_INCREMENTAL_MAP_MAX_SIZE`` (Default: unset, i.e.
   ``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)`` [m]): **Half side**
   of the axis-aligned cube of points kept around the robot; everything outside it is evicted on each map update.
-  If set, it replaces the whole rule (``0`` disables eviction). Unlike the keyframe map's
+  If set, its value replaces the whole rule, as before this default existed (``0`` or a negative value disables
+  eviction). Unlike the keyframe map's
   ``MOLA_LOCAL_MAP_MAX_SIZE``, which is a radius over keyframe *centers*, here every
   point inside the cube is kept in a single tree and rendered, so memory and matching cost grow with this size.
 

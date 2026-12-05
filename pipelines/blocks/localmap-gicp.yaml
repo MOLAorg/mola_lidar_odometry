@@ -132,9 +132,10 @@ localmap_generator:
           # memory cost. On short-range or indoor captures the whole trajectory
           # may fit inside the cube, nothing is ever evicted, and the local map
           # becomes a global one: storage and insertion times then only grow.
-          # MOLA_INCREMENTAL_MAP_MAX_SIZE, if set (>= 0; 0 disables eviction),
-          # replaces the whole rule, e.g. a value near the observation radius.
-          remove_points_farther_than: "$f{if((${MOLA_INCREMENTAL_MAP_MAX_SIZE|-1}) >= 0, (${MOLA_INCREMENTAL_MAP_MAX_SIZE|-1}), max(${MOLA_INCREMENTAL_MAP_MIN_SIZE|200.0}, 1.0*ESTIMATED_OBSERVATION_RADIUS))}" # [m]
+          # MOLA_INCREMENTAL_MAP_MAX_SIZE, if set, replaces the whole rule as
+          # before (0 or less disables eviction), e.g. a value near the
+          # observation radius. -1e9 is only the "unset" marker.
+          remove_points_farther_than: "$f{if((${MOLA_INCREMENTAL_MAP_MAX_SIZE|-1e9}) > -1e9, (${MOLA_INCREMENTAL_MAP_MAX_SIZE|-1e9}), max(${MOLA_INCREMENTAL_MAP_MIN_SIZE|200.0}, 1.0*ESTIMATED_OBSERVATION_RADIUS))}" # [m]
           # Spatial index of the map (mola::PointIndexType): VoxelHash or
           # KDTree, e.g. MOLA_INCREMENTAL_MAP_INDEX_TYPE=PointIndexType::KDTree.
           # Left empty, the class default applies (VoxelHash). Both return the

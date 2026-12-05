@@ -29,7 +29,7 @@ localmap_generator:
           plane_min_ratio: ${MOLA_CELLS_PLANE_MIN_RATIO|20.0}
           # 0: every past scan keeps its weight.
           max_scans_per_cell: ${MOLA_CELLS_MAX_SCANS_PER_CELL|0}
-          remove_cells_farther_than: "$f{if((${MOLA_CELLS_MAP_EXTENT|-1}) >= 0, (${MOLA_CELLS_MAP_EXTENT|-1}), max(${MOLA_INCREMENTAL_MAP_MIN_SIZE|200.0}, 1.0*ESTIMATED_OBSERVATION_RADIUS))}" # [m] same default as the point map
+          remove_cells_farther_than: "$f{if((${MOLA_CELLS_MAP_EXTENT|-1e9}) > -1e9, (${MOLA_CELLS_MAP_EXTENT|-1e9}), max(${MOLA_INCREMENTAL_MAP_MIN_SIZE|200.0}, 1.0*ESTIMATED_OBSERVATION_RADIUS))}" # [m] same default as the point map
           max_cells: ${MOLA_CELLS_MAX_CELLS|5000000}
         likelihoodOpts: ~
         renderOpts:

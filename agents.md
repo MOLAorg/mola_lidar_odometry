@@ -1355,7 +1355,7 @@ a single YAML enough. When adding keys, keep KFM's *required* ones
   index (`INDEX_TYPE`: the default voxel hash, or a self-balancing k-d tree), no
   per-scan rebuild. **Odometry only** (a global
   SE(3) re-map would force a full rebuild). Tuned by `MOLA_INCREMENTAL_MAP_*`:
-  `MAX_SIZE` (eviction cube **half-side** [m], if set the whole rule, 0 = no
+  `MAX_SIZE` (eviction cube **half-side** [m], if set the whole rule, <= 0 = no
   eviction; default `max(MIN_SIZE, 1.0 x R)`, a cube around the robot that evicts
   points; KFM's `remove_frames_farther_than` (default `max(100, 1.5 x R)`) is instead a
   radius over keyframe centres that evicts whole keyframes),

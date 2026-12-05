@@ -178,12 +178,14 @@ TEST(Pipelines, IncrementalMapWindowRule)
   EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 250.0);
   unsetEnv("MOLA_INCREMENTAL_MAP_MIN_SIZE");
 
-  // The full override keeps its meaning, 0 included (no eviction):
+  // The full override keeps its meaning, 0 and negative values included (no eviction):
   setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "30");
   EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 30.0);
   EXPECT_DOUBLE_EQ(incrementalMapWindow(250.0), 30.0);
   setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "0");
   EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), 0.0);
+  setEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE", "-1");
+  EXPECT_DOUBLE_EQ(incrementalMapWindow(67.0), -1.0);
   unsetEnv("MOLA_INCREMENTAL_MAP_MAX_SIZE");
 }
 
