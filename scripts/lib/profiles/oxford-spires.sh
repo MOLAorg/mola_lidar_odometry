@@ -163,6 +163,39 @@ mola_lo_profile_resolve() {
   export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP MOLA_VOXEL_STRIDE_MAP
   export MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
 
+  # Map: besides the point map, a map of per-voxel surface statistics
+  # (lidar3d-gicp-dual-cells.yaml). GICP keeps registering its points against
+  # the point map, and a second matcher pairs one point per 1 m voxel (the one
+  # closest to the average of 0.25 m representatives) with the planar cells
+  # around it. The cells are fed from that same 0.25 m layer, also between
+  # keyframes, and a point whose own cell is not active stays unpaired
+  # instead of falling back to a neighbor cell. Feeding the cells from a
+  # sparser layer leaves keypoints in cells that never form, and the first
+  # scans are refused.
+  # Measured over all 13 sequences against the single point map: APE geomean
+  # 0.72x (12/13 better). MOLA_MAP_MODE=default restores the single point map
+  # pipeline.
+  : "${MOLA_MAP_MODE:=dual-cells}"
+  export MOLA_MAP_MODE
+  if [ "$MOLA_MAP_MODE" = "dual-cells" ]; then
+    # With MOLA_MAP_MODE=dual-cells: the dual pipeline and its cell options.
+    : "${MOLA_ODOMETRY_PIPELINE_YAML:=$MOLA_LO_PIPELINES_DIR/lidar3d-gicp-dual-cells.yaml}"
+    : "${MOLA_CELLS_FEED:=between}"
+    : "${MOLA_CELLS_NEIGHBOR_FALLBACK:=false}"
+    : "${MOLA_CELLS_SCAN_SIDE:=keypoints}"
+    export MOLA_ODOMETRY_PIPELINE_YAML MOLA_CELLS_FEED MOLA_CELLS_NEIGHBOR_FALLBACK
+    export MOLA_CELLS_SCAN_SIDE
+    if [ "$MOLA_CELLS_SCAN_SIDE" = "keypoints" ]; then
+      # Only the keypoints scan side builds this 0.25 m layer; the other scan
+      # sides keep the pipeline's own map input.
+      : "${MOLA_CELLS_MAP_INPUT_LAYER:=cells_keypoints_fine}"
+      export MOLA_CELLS_MAP_INPUT_LAYER
+    fi
+    # GICP keeps the previous layer here: the cell matcher draws its own
+    # keypoints, which is the measured setup.
+    MOLA_ICP_POINTS=${MOLA_ICP_POINTS:-default}
+  fi
+
   # Registered points: one per 1 m voxel, the one closest to the average of
   # the voxel's points, instead of the first point of each 0.45 m voxel in
   # the sensor's order, every second voxel. That first point is not a neutral
@@ -174,7 +207,8 @@ mola_lo_profile_resolve() {
   # rule at 0.45 m and 1 m voxels with the first point are both neutral or
   # worse. The point count is only a floor: every occupied voxel gives one.
   # MOLA_ICP_POINTS=default restores the previous layer (0.45 m voxels, the
-  # first point, every second voxel).
+  # first point, every second voxel), which is the profile default with
+  # MOLA_MAP_MODE=dual-cells.
   : "${MOLA_ICP_POINTS:=keypoints}"
   export MOLA_ICP_POINTS
   if [ "$MOLA_ICP_POINTS" = "keypoints" ]; then

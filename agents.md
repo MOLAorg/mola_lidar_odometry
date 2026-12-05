@@ -1296,9 +1296,12 @@ at about +21% per scan.
 setting only the latter still changes both stages (and
 `lidar3d-default-voxelavg.yaml` still does). The Oxford Spires and FoMo
 profiles set the ICP stage to one point per 1 m voxel, closest to the voxel
-average; the map stage is unchanged. `MOLA_ICP_POINTS=default` restores their
-previous ICP layer exactly (`keypoints` is the profile default; keep that
-selector working: benchmark rows that force the defaults use it). Not a pipeline
+average when `MOLA_ICP_POINTS=keypoints`; the map stage is unchanged.
+`MOLA_ICP_POINTS=default` restores their previous ICP layer exactly. Its profile
+default depends on the map mode: `keypoints` with `MOLA_MAP_MODE=default`, but
+`default` with `MOLA_MAP_MODE=dual-cells`, the profile default (the measured
+dual cells setup keeps the previous ICP layer). Keep both selectors working:
+benchmark rows that force the defaults use them. Not a pipeline
 default: the same ICP layer breaks the GrandTour stair and arc missions. KITTI
 keeps its layer: with the LiDAR-only smoother, keypoint layers coarser than 1 m
 slip at a sharp turn exit on one sequence, with no voxel size at a safe margin. A pipeline that
@@ -1809,6 +1812,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0), lyrical (3.3.0) |
 | `MOLA_RELOCALIZATION_HAS_CANDIDATES` | `LidarOdometry_InitialLocalization.cpp`, `test_initial_global_search.cpp` | mola_relocalization | 3.4.0 | 2026-10-13 | no: lyrical (3.3.0) |
 | `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0), lyrical (3.3.0) |
+| Release coupling, no code gate: the Oxford Spires, FoMo and GrandTour profiles default to `MOLA_MAP_MODE=dual-cells` (`lidar3d-gicp-dual-cells.yaml`), which needs `mola::VoxelStatsMap` (mola_metric_maps built against an mp2p_icp with `NearestCellCapable` and `Matcher_VoxelCell`) and mola_yaml's `$append`; without them the run fails, by design (no fallback) | `scripts/lib/profiles/{oxford-spires,fomo,grandtour}.sh` | mp2p_icp, mola | mp2p_icp: the release after 3.3.0; mola: the release after 3.7.0 | 2026-12-04 | no: unreleased. Release mp2p_icp, mola and mola_lidar_odometry together in one round, and raise the `version_gte` floors in that round, not before |
 | `__has_include(<mola_state_estimation_smoother/Parameters.h>)`, `MOLA_STATE_ESTIMATION_SMOOTHER_HAS_ORIENTATION_GAUGE` | `test_initial_global_search.cpp` | mola_state_estimation_smoother | 3.1.0 | 2026-10-13 | no: lyrical (3.0.2) |
 | `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
 | `MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS` | `IcpPrior.cpp`, `test_icp_prior.cpp` | mp2p_icp | 3.1.0 | 2026-10-25 | no: lyrical (3.0.0) |
@@ -1837,3 +1841,11 @@ every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_
 `decimated_for_icp` after the GICP `observation` layer is filled from it; `keypoints` adds its own scan layer
 `decimated_for_cells`, 1 m voxels, closest to the voxel average, from a 0.25 m layer `cells_keypoints_fine`, which
 `MOLA_CELLS_MAP_INPUT_LAYER` can also select as the cells' map input).
+The Oxford Spires, FoMo and GrandTour profiles run it by default (`MOLA_MAP_MODE=dual-cells`:
+feed `between`, no neighbor fallback, `keypoints`, map input `cells_keypoints_fine`; there
+`MOLA_ICP_POINTS` defaults to `default`). `MOLA_MAP_MODE=default` restores the single point map
+pipeline exactly; like `MOLA_ICP_POINTS`, keep it working (benchmark rows force the defaults).
+There is deliberately no fallback when the installed mola lacks `VoxelStatsMap`: the run fails
+instead of silently using another map mode (see the release coupling row in "Compatibility gates").
+On GrandTour the point map stays `MOLA_LOCALMAP_CLASS` (IncrementalPointCloud); the cells are a
+second layer.
