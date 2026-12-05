@@ -1296,9 +1296,12 @@ at about +21% per scan.
 setting only the latter still changes both stages (and
 `lidar3d-default-voxelavg.yaml` still does). The Oxford Spires and FoMo
 profiles set the ICP stage to one point per 1 m voxel, closest to the voxel
-average; the map stage is unchanged. `MOLA_ICP_POINTS=default` restores their
-previous ICP layer exactly (`keypoints` is the profile default; keep that
-selector working: benchmark rows that force the defaults use it). Not a pipeline
+average when `MOLA_ICP_POINTS=keypoints`; the map stage is unchanged.
+`MOLA_ICP_POINTS=default` restores their previous ICP layer exactly. Its profile
+default depends on the map mode: `keypoints` with `MOLA_MAP_MODE=default`, but
+`default` with `MOLA_MAP_MODE=dual-cells`, the profile default (the measured
+dual cells setup keeps the previous ICP layer). Keep both selectors working:
+benchmark rows that force the defaults use them. Not a pipeline
 default: the same ICP layer breaks the GrandTour stair and arc missions. KITTI
 keeps its layer: with the LiDAR-only smoother, keypoint layers coarser than 1 m
 slip at a sharp turn exit on one sequence, with no voxel size at a safe margin. A pipeline that

@@ -183,9 +183,14 @@ mola_lo_profile_resolve() {
     : "${MOLA_CELLS_FEED:=between}"
     : "${MOLA_CELLS_NEIGHBOR_FALLBACK:=false}"
     : "${MOLA_CELLS_SCAN_SIDE:=keypoints}"
-    : "${MOLA_CELLS_MAP_INPUT_LAYER:=cells_keypoints_fine}"
     export MOLA_ODOMETRY_PIPELINE_YAML MOLA_CELLS_FEED MOLA_CELLS_NEIGHBOR_FALLBACK
-    export MOLA_CELLS_SCAN_SIDE MOLA_CELLS_MAP_INPUT_LAYER
+    export MOLA_CELLS_SCAN_SIDE
+    if [ "$MOLA_CELLS_SCAN_SIDE" = "keypoints" ]; then
+      # Only the keypoints scan side builds this 0.25 m layer; the other scan
+      # sides keep the pipeline's own map input.
+      : "${MOLA_CELLS_MAP_INPUT_LAYER:=cells_keypoints_fine}"
+      export MOLA_CELLS_MAP_INPUT_LAYER
+    fi
     # GICP keeps the previous layer here: the cell matcher draws its own
     # keypoints, which is the measured setup.
     MOLA_ICP_POINTS=${MOLA_ICP_POINTS:-default}
