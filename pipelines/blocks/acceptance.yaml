@@ -35,6 +35,18 @@ params:
     sigma_deg: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG|0.05}
     sigma_deg_per_s: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG_PER_S|0.5}
 
+  # Covariance of the ICP prior from the statistics of the prior-free innovation
+  # (the registration without the prior's pull, minus the prediction), instead
+  # of the state estimator's prediction covariance, plus flat floors [m], [rad].
+  # Off by default.
+  prior_cov_from_innovation:
+    enabled: ${MOLA_LO_PRIOR_COV_FROM_INNOVATION|false}
+    keep_anchor: ${MOLA_LO_PRIOR_COV_INNOVATION_KEEP_ANCHOR|false}
+    time_constant: ${MOLA_LO_PRIOR_COV_INNOVATION_TAU|10.0}
+    min_samples: ${MOLA_LO_PRIOR_COV_INNOVATION_MIN_SAMPLES|10}
+    sigma_floor_lin: ${MOLA_LO_PRIOR_COV_INNOVATION_FLOOR_LIN|0.02}
+    sigma_floor_ang: ${MOLA_LO_PRIOR_COV_INNOVATION_FLOOR_ANG|0.005}
+
   # If defined, ".icplog" files will be saved if ICP quality drops below the given threshold.
   # Useful to debug mapping issues. If empty, only the env var MP2P_ICP_GENERATE_DEBUG_FILES and the icp.params setting will define when to save logs.
   write_debug_icp_log_if_quality_under: ${MOLA_WRITE_DEBUG_ICP_LOG_IF_QUALITY_UNDER|""}
