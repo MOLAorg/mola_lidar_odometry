@@ -175,3 +175,43 @@ TEST(InitialLevelCheck, NoEstimateWithoutEnoughData)
   }
   EXPECT_FALSE(noImu.estimate().has_value());
 }
+
+TEST(InitialLevelCheck, NoEstimateAcrossAGapInTheReadings)
+{
+  // The same run as above, with 0.3 s of readings missing in the middle: the
+  // acceleration during the gap was never observed, so no estimate.
+  const auto m = acceleratingTurn();
+  mola::InitialLevelCheck chk;
+  for (int i = 0; i <= static_cast<int>(3.0 * IMU_RATE); i++) {
+    const double t = i / IMU_RATE;
+    if (t > 1.2 && t < 1.5) {
+      continue;
+    }
+    const auto a = m.a(t);
+    chk.add_specific_force(t, m.R(t).inverseComposePoint(mrpt::math::TPoint3D(a.x, a.y, a.z + G)));
+  }
+  for (int k = 0; k <= 30; k++) {
+    const double t = k / SCAN_RATE;
+    const auto p = m.p(t);
+    chk.add_pose(
+      t, mrpt::poses::CPose3D::FromRotationAndTranslation(
+           m.R(t).getRotationMatrix(), mrpt::math::TVector3D(p.x, p.y, p.z)));
+  }
+  EXPECT_FALSE(chk.estimate().has_value());
+}
+
+TEST(InitialLevelCheck, WindowRestartsWhenPosesStop)
+{
+  // One pose, then readings with no poses for longer than a second: the
+  // readings do not pile up, and the window starts again at the next pose.
+  mola::InitialLevelCheck chk;
+  chk.add_pose(0.0, mrpt::poses::CPose3D());
+  for (int i = 0; i <= static_cast<int>(10.0 * IMU_RATE); i++) {
+    chk.add_specific_force(i / IMU_RATE, mrpt::math::TVector3D(0, 0, G));
+  }
+  EXPECT_DOUBLE_EQ(chk.span(), 0.0);
+  for (int k = 0; k <= 10; k++) {
+    chk.add_pose(10.0 + k / SCAN_RATE, mrpt::poses::CPose3D());
+  }
+  EXPECT_NEAR(chk.span(), 1.0, 1e-9);
+}

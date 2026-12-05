@@ -84,8 +84,10 @@ public:
   /// Time between the first and the last pose added [s]
   [[nodiscard]] double span() const;
 
-  /// The fit, or nothing with fewer than 3 poses covered by readings, or a
-  /// time span too short to separate velocity from gravity.
+  /// The fit, or nothing with fewer than 3 poses covered by readings, a gap in
+  /// the readings inside the window, or a time span too short to separate
+  /// velocity from gravity. Readings that go on without poses for over 1 s
+  /// restart the window at the next pose.
   [[nodiscard]] std::optional<Result> estimate() const;
 
 private:

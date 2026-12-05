@@ -273,13 +273,30 @@ void LidarOdometry::handleInitialLocalization()
         }
 
         state_.initial_localization_done = true;
-        state_.imu_initializer.reset();  // no longer needed
 
         // The average above assumed a still platform. Measure, over the first
-        // seconds of odometry, what it actually leveled (see checkInitialLevel()):
+        // seconds of odometry, what it actually leveled (see checkInitialLevel()),
+        // unless pitch and roll came from the IMU's own orientation: that one is
+        // not an accelerometer average, and the check would read the
+        // accelerometer bias as tilt.
         if (il.imu_initial_calibration_check_seconds > 0 && !state_.map_has_been_loaded) {
-          state_.initial_level_check.emplace();
+          bool fromOrientation = false;
+          if (il.use_imu_orientation) {
+            auto accelOnly = *state_.imu_initializer;
+            accelOnly.parameters.use_imu_orientation = false;
+            const auto c = accelOnly.getCalibration();
+            fromOrientation =
+              c && (c->pitch != imu_calib_opt->pitch || c->roll != imu_calib_opt->roll);
+          }
+          if (fromOrientation) {
+            MRPT_LOG_INFO(
+              "Initial leveling check skipped: pitch and roll came from the IMU's own "
+              "orientation.");
+          } else {
+            state_.initial_level_check.emplace();
+          }
         }
+        state_.imu_initializer.reset();  // no longer needed
 
       } else {
         MRPT_LOG_THROTTLE_INFO_FMT(
@@ -331,12 +348,16 @@ void LidarOdometry::checkInitialLevel(double timestamp, const mrpt::poses::CPose
   // The fit must explain the odometry with a gravity of the magnitude the
   // accelerometer reads: otherwise the readings, their units or the poses are
   // not what this check assumes, and its tilt means nothing.
+  // The magnitude must also be gravity's: readings in units of g fit a
+  // gravity of ~1 that the first test alone does not catch.
+  constexpr double NOMINAL_GRAVITY = 9.81;  // [m/s^2]
   constexpr double MAX_RELATIVE_GRAVITY_MISMATCH = 0.05;
   constexpr double MAX_RESIDUAL_RMS = 0.10;  // [m]
   constexpr double MAX_PLAUSIBLE_TILT_DEG = 45.0;
   if (
     !(std::abs(gNorm - r->mean_specific_force) <=
       MAX_RELATIVE_GRAVITY_MISMATCH * r->mean_specific_force) ||
+    !(std::abs(gNorm - NOMINAL_GRAVITY) <= 2 * MAX_RELATIVE_GRAVITY_MISMATCH * NOMINAL_GRAVITY) ||
     !(r->residual_rms <= MAX_RESIDUAL_RMS) || !(tiltDeg <= MAX_PLAUSIBLE_TILT_DEG)) {
     MRPT_LOG_WARN(
       "Initial leveling check: the fit is not consistent with the accelerometer; the map frame "

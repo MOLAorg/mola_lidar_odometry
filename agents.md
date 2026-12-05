@@ -1478,9 +1478,15 @@ never on a loaded or geo-referenced map.
 - A constant accelerometer bias tilts the average and the fit alike, so a
   still start reports ~0 and its run is unchanged byte for byte: only starts
   that leaked motion into the average are re-leveled.
+- Not run when pitch and roll came from the IMU's own orientation
+  (`use_imu_orientation`): that is not an accelerometer average, and the bias
+  would then read as tilt. Detected by recomputing the calibration from the
+  accelerometer alone and comparing.
 - The fit is refused (map left as is) if the fitted |g| differs from the mean
-  specific force by >5 %, or the position residual exceeds 0.1 m: readings in
-  other units, or poses the IMU does not explain.
+  specific force by >5 % or from 9.81 by >10 % (readings in units of g), or
+  the position residual exceeds 0.1 m (poses the IMU does not explain). No
+  estimate across a gap >0.1 s in the readings; without poses for >1 s the
+  window restarts at the next pose.
 - The estimator without frame support (the smoother) is reset by the re-level,
   as with `relevel_map_frame`.
 

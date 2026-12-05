@@ -34,6 +34,13 @@ constexpr double MAX_READINGS_AGE_WITHOUT_POSES = 1.0;
 // Readings may stop this short of a pose and still cover it [s]:
 constexpr double MAX_COVERAGE_GAP = 0.05;
 
+// Longest interval between consecutive readings inside the window [s]: the
+// specific force is not interpolated across an unobserved interval.
+constexpr double MAX_READING_GAP = 0.1;
+
+// Without a pose for this long, the window restarts at the next pose [s]:
+constexpr double MAX_POSE_GAP = 1.0;
+
 // Below this span, velocity and gravity cannot be told apart [s]:
 constexpr double MIN_SPAN = 0.5;
 
@@ -46,6 +53,12 @@ void InitialLevelCheck::add_specific_force(double t, const mrpt::math::TVector3D
     return;
   }
   imu_.push_back({t, f_vehicle});
+
+  // Poses stopped arriving (e.g. registrations failing): start over at the
+  // next one, so that readings do not pile up meanwhile.
+  if (!poses_.empty() && t - poses_.back().t > MAX_POSE_GAP) {
+    poses_.clear();
+  }
 
   // Before the first pose, only the readings just before it are ever needed:
   if (poses_.empty()) {
@@ -86,6 +99,15 @@ std::optional<InitialLevelCheck::Result> InitialLevelCheck::estimate() const
   }
   if (K < 3 || poses_[K - 1].t - t0 < MIN_SPAN) {
     return {};
+  }
+
+  // Continuous readings over the whole window:
+  for (std::size_t i = 1; i < imu_.size(); i++) {
+    if (
+      imu_[i].t > t0 && imu_[i - 1].t < poses_[K - 1].t &&
+      imu_[i].t - imu_[i - 1].t > MAX_READING_GAP) {
+      return {};
+    }
   }
 
   // Attitude (map <- vehicle) at any time, interpolated between poses:
@@ -207,7 +229,7 @@ std::optional<InitialLevelCheck::Result> InitialLevelCheck::estimate() const
   const Eigen::Vector3d up = -g / gn;
   r.tilt = std::atan2(up.cross(Eigen::Vector3d::UnitZ()).norm(), up.z());
   r.mean_specific_force = sumNorm / static_cast<double>(numReadings);
-  r.residual_rms = std::sqrt(sumSqRes / static_cast<double>(3 * (K - 1)));
+  r.residual_rms = std::sqrt(sumSqRes / static_cast<double>(K - 1));
   r.span = poses_[K - 1].t - t0;
   r.poses = K;
   r.imu_samples = numReadings;
