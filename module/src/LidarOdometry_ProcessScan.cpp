@@ -1964,6 +1964,46 @@ void LidarOdometry::processLidarScan(  // NOLINT
   }
 }
 
+void LidarOdometry::applyObservationFilters(
+  mp2p_icp::metric_map_t & observation, const bool useEarlyDeskew,
+  mrpt::maps::CPointsMap::Ptr & fullCloud)
+{
+  if (useEarlyDeskew) {
+    ProfilerEntry tle1(profiler_, "onLidar.1.deskew_early");
+    {
+      // FilterDeskew snapshots the localVelocityBuffer that the IMU thread
+      // appends to (one collect_samples_around_reference_time() call; the
+      // per-point work afterwards runs on that private copy). The lock spans
+      // the pipeline because the snapshot happens inside the filter:
+      auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+      mp2p_icp_filters::apply_filter_pipeline(state_.pc_deskew, observation, profiler_);
+    }
+    // Now observation has a "deskewed" layer with the full cloud deskewed.
+  } else if (const auto it = observation.layers.find("raw"); it != observation.layers.end()) {
+    // Fallback. Looked up, not indexed: an observation without a "raw" layer
+    // must not get an empty one, nor an empty "deskewed".
+    observation.layers["deskewed"] = it->second;
+  }
+
+  fullCloud.reset();
+  if (observation.layers.count("deskewed") != 0) {
+    auto pts = observation.point_layer("deskewed");
+    if (pts) {
+      fullCloud = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(pts);
+    }
+  }
+
+  {
+    ProfilerEntry tle1(profiler_, "onLidar.1.filter_1st");
+    mp2p_icp_filters::apply_filter_pipeline(state_.pc_filter1, observation, profiler_);
+  }
+
+  {
+    ProfilerEntry tle1(profiler_, "onLidar.1.filter_2nd");
+    mp2p_icp_filters::apply_filter_pipeline(state_.pc_filter2, observation, profiler_);
+  }
+}
+
 std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
   const CObservation & obs, const mrpt::obs::CSensoryFrame & sf)
 {
@@ -1995,42 +2035,46 @@ std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
   const bool use_early_deskew =
     !state_.pc_deskew.empty() && (!params_.optimize_twist || isPipelineUsingIMU_locked());
 
-  if (use_early_deskew) {
-    ProfilerEntry tle1(profiler_, "onLidar.1.deskew_early");
-    {
-      // FilterDeskew snapshots the localVelocityBuffer that the IMU thread
-      // appends to (one collect_samples_around_reference_time() call; the
-      // per-point work afterwards runs on that private copy). The lock spans
-      // the pipeline because the snapshot happens inside the filter:
-      auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-      mp2p_icp_filters::apply_filter_pipeline(state_.pc_deskew, *observation, profiler_);
-    }
-    // Now observation has a "deskewed" layer with the full cloud deskewed.
-  } else if (const auto it = observation->layers.find("raw"); it != observation->layers.end()) {
-    // Fallback. Looked up, not indexed: an observation without a "raw" layer
-    // must not get an empty one, nor an empty "deskewed".
-    observation->layers["deskewed"] = it->second;
+  // The input of the filters, in case they must run again (shallow copy: the
+  // filters write their results into new layers, or clear them first):
+  std::optional<mp2p_icp::metric_map_t> observationBeforeFilters;
+  if (params_.sparse_scan_refilter.enabled) {
+    observationBeforeFilters = *observation;
   }
 
   // Keep reference to the deskewed or raw cloud for viz/publish:
   // (shallow copy, just the shared_ptr). Never modified after this point:
   // LocalMapScanCallback consumers keep the pointer and read it later.
   mrpt::maps::CPointsMap::Ptr fullCloudForVizAndPublish;
-  if (observation->layers.count("deskewed") != 0) {
-    auto pts = observation->point_layer("deskewed");
-    if (pts) {
-      fullCloudForVizAndPublish = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(pts);
+
+  applyObservationFilters(*observation, use_early_deskew, fullCloudForVizAndPublish);
+
+  // A scan that left almost nothing to register, e.g. because the sensor
+  // suddenly sees only nearby surfaces and the range filter still follows the
+  // radius of earlier scans: filter it again with its own radius.
+  if (observationBeforeFilters) {
+    if (const auto radius = sparseScanRadius(*observation, *observationBeforeFilters); radius) {
+      const double radiusBefore = state_.estimated_observation_radius.value_or(0);
+      *observation = *observationBeforeFilters;
+      {
+        auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+        for (const char * name :
+             {"ESTIMATED_OBSERVATION_RADIUS", "ESTIMATED_SENSOR_MAX_RANGE",
+              "INSTANTANEOUS_OBSERVATION_RADIUS", "INSTANTANEOUS_SENSOR_MAX_RANGE"}) {
+          state_.parameter_source.updateVariable(name, *radius);
+        }
+        state_.parameter_source.realize();
+      }
+      applyObservationFilters(*observation, use_early_deskew, fullCloudForVizAndPublish);
+      state_.sparse_scan_refilters++;
+
+      MRPT_LOG_THROTTLE_WARN_FMT(
+        2.0,
+        "Too few points in layer '%s' (< %u): filtered the scan again with its own observation "
+        "radius, %.2f m instead of %.2f m.",
+        params_.sparse_scan_refilter.check_layer_name.c_str(),
+        params_.sparse_scan_refilter.minimum_point_count, *radius, radiusBefore);
     }
-  }
-
-  {
-    ProfilerEntry tle1(profiler_, "onLidar.1.filter_1st");
-    mp2p_icp_filters::apply_filter_pipeline(state_.pc_filter1, *observation, profiler_);
-  }
-
-  {
-    ProfilerEntry tle1(profiler_, "onLidar.1.filter_2nd");
-    mp2p_icp_filters::apply_filter_pipeline(state_.pc_filter2, *observation, profiler_);
   }
 
   // Update sensor max range from the obs map layers:

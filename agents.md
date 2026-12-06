@@ -952,6 +952,18 @@ the radius could never update again: permanent `NoPairings`. When no filtered
 layer yields a radius, `processLidarScan()` now updates it from the raw scan
 instead; behavior is unchanged whenever any filtered layer has points.
 
+The opposite case, the scene shrinking faster than the radius (a hand-held
+sensor brought within ~2 m of a wall while the radius is still ~150 m, so
+`range_min` = 4.5 m), is handled per scan by `sparse_scan_refilter`
+(`blocks/inputs.yaml`): if `decimated_for_icp` keeps fewer than
+`minimum_point_count` points, `preprocessScan()` restores the layers saved
+before de-skew, sets the four radius variables to the 0.98 quantile of the raw
+point norms (`sparseScanRadius()`, only if smaller than the estimate) and runs
+de-skew and both filter passes again. The override lasts until the next scan's
+`updatePipelineDynamicVariables()`; nothing changes for scans that do not fire
+it. A quantile, because the max-norm of a room can be set by stray returns
+hundreds of meters away. Fired scans are counted in the run totals.
+
 
 ## Local-map locking: `state_mtx_` vs `local_map_content_mtx_`
 
