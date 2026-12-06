@@ -1627,6 +1627,35 @@ int main_odometry(Cli & cli)
     }
     return sf;
   };
+
+  // Appends one sample of the state estimator's fused path at `tSample`, with the
+  // optional gravity/wall leveling. Used for the per-scan samples of the main
+  // loop and for the states produced after it by flushPendingLidarScans():
+  const auto appendFusedPathSample = [&](const mrpt::Clock::time_point & tSample) -> bool {
+    const auto st = stateEstimatorAsNavState->estimated_navstate(tSample, estimatorOutFrame);
+    if (!st.has_value()) {
+      return false;
+    }
+    auto p = st->pose.mean;
+    if (fusedLeveler) {
+      if (wallReader) {
+        // A wall reading from the scans up to this pose comes first:
+        std::optional<mola::WallUpReader::Reading> wr;
+        {
+          auto lck = mrpt::lockHelper(wallReaderMtx);
+          wr = wallReader->read(mrpt::Clock::toDouble(tSample));
+        }
+        if (wr) {
+          fusedLeveler->add_up_reading(wr->t, wr->up, wr->up_cov, wr->place);
+        }
+      }
+      fusedPathBeforeLeveling->insert(tSample, p.asTPose());
+      p = fusedLeveler->add_pose(mrpt::Clock::toDouble(tSample), p);
+    }
+    outFusedPath->insert(tSample, p.asTPose());
+    lastFusedSampleStamp = tSample;
+    return true;
+  };
   DatasetReadAhead readAhead(
     readDatasetEntry, firstDatasetEntry, std::max(firstDatasetEntry, lastDatasetEntry),
     READ_AHEAD_DEPTH);
@@ -1806,27 +1835,7 @@ int main_odometry(Cli & cli)
 
       const auto tSample = liodom->newestTrajectoryStamp().value_or(obs->timestamp);
       if (!lastFusedSampleStamp || tSample > *lastFusedSampleStamp) {
-        const auto st = stateEstimatorAsNavState->estimated_navstate(tSample, estimatorOutFrame);
-        if (st.has_value()) {
-          auto p = st->pose.mean;
-          if (fusedLeveler) {
-            if (wallReader) {
-              // A wall reading from the scans up to this pose comes first:
-              std::optional<mola::WallUpReader::Reading> wr;
-              {
-                auto lck = mrpt::lockHelper(wallReaderMtx);
-                wr = wallReader->read(mrpt::Clock::toDouble(tSample));
-              }
-              if (wr) {
-                fusedLeveler->add_up_reading(wr->t, wr->up, wr->up_cov, wr->place);
-              }
-            }
-            fusedPathBeforeLeveling->insert(tSample, p.asTPose());
-            p = fusedLeveler->add_pose(mrpt::Clock::toDouble(tSample), p);
-          }
-          outFusedPath->insert(tSample, p.asTPose());
-          lastFusedSampleStamp = tSample;
-        }
+        appendFusedPathSample(tSample);
       }
     }
 
@@ -1845,6 +1854,19 @@ int main_odometry(Cli & cli)
   // time span will never get it. Process them now, before reading the results
   // below, or the tail of the trajectory is lost:
   liodom->flushPendingLidarScans();
+
+  // The flush above may have registered scans after the loop appended its last
+  // fused-path sample. Sample the states it produced too, or the scans that only
+  // get completed by the flush are missing from --output-tum-path-fused:
+  if (outFusedPath) {
+    const auto trajectory = liodom->estimatedTrajectory();
+    for (const auto & entry : trajectory) {
+      if (lastFusedSampleStamp && entry.first <= *lastFusedSampleStamp) {
+        continue;
+      }
+      appendFusedPathSample(entry.first);
+    }
+  }
 
   for (auto & m : extraModules) {
     m->onQuit();
