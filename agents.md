@@ -1070,7 +1070,10 @@ dataset no longer contains, so they must be flushed explicitly or they are lost:
 `flushPendingLidarScans()` releases them regardless of coverage and blocks until
 the worker is idle. `shutdownCleanup()` calls it, which covers everything going
 through `onQuit()`; `mola-lidar-odometry-cli` calls it directly after the replay
-loop, because it reads `estimatedTrajectory()` before that point. Note that
+loop, because it reads `estimatedTrajectory()` before that point. Its optional
+callback runs after each flushed scan in lossless mode (scans released one at a
+time), which the CLI uses to sample `--output-tum-path-fused` while the estimator
+still holds each scan's state. Note that
 `isBusy()` deliberately does **not** count the wait list: callers poll it between
 observations, and a parked scan is only released by a later observation, so
 counting it there would deadlock. What it does count is every scan enqueued on

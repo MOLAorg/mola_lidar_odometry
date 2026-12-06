@@ -212,6 +212,32 @@ TEST(ScanImuWaitList, InfiniteCoverageReleasesEverything)
   EXPECT_EQ(list.size(), 0U);
 }
 
+// What flushPendingLidarScans() relies on to release the scans one at a time:
+// a count limit takes exactly the oldest ones, even when the coverage ends are
+// not in the order of the scans (several LiDARs) or are equal.
+TEST(ScanImuWaitList, CountLimitReleasesTheOldestScansOnly)
+{
+  mola::ScanImuWaitList list;
+  list.add(1.0, {makeScan(1.0), 1.3});
+  list.add(1.1, {makeScan(1.1), 1.2});
+  list.add(1.2, {makeScan(1.2), 1.3});
+
+  const double inf = std::numeric_limits<double>::infinity();
+  const double expectedEnds[] = {1.3, 1.2, 1.3};
+  for (const double expectedEnd : expectedEnds) {
+    const auto released = list.take_ready(inf, 1);
+    ASSERT_EQ(released.size(), 1U);
+    EXPECT_NEAR(released[0].imu_coverage_end_time, expectedEnd, 1e-9);
+  }
+  EXPECT_EQ(list.size(), 0U);
+  EXPECT_TRUE(list.take_ready(inf, 1).empty());
+
+  // The limit does not release a scan that is not covered yet:
+  list.add(2.0, {makeScan(2.0), 2.1});
+  EXPECT_TRUE(list.take_ready(2.0, 1).empty());
+  EXPECT_EQ(list.size(), 1U);
+}
+
 // Once a scan has consumed up to some instant, a reading for an earlier one is
 // of no use: applying it would feed IMU data out of chronological order. This
 // is what a scan released without its IMU (a stalled IMU that later resumes)

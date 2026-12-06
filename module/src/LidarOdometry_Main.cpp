@@ -310,30 +310,56 @@ void LidarOdometry::reset()
   initialize(lastInitConfig_);
 }
 
-void LidarOdometry::flushPendingLidarScans()
+void LidarOdometry::flushPendingLidarScans(const std::function<void()> & onEachScanDone)
 {
   using namespace std::chrono_literals;
 
-  // Infinity: release regardless of IMU coverage. The scans are waiting for
-  // data that will never arrive, so the alternative is to discard them.
-  {
-    auto fut = releaseLidarScansToWorker(std::numeric_limits<double>::infinity());
+  // Releases up to `maxScans` waiting scans, regardless of IMU coverage, and
+  // blocks until the worker is idle. Infinity as the coverage time: the scans are
+  // waiting for data that will never arrive, so the alternative is to discard
+  // them.
+  const auto releaseAndWait = [this](std::size_t maxScans) {
+    {
+      auto fut = releaseLidarScansToWorker(std::numeric_limits<double>::infinity(), maxScans);
 
-    if (fut.valid()) {
-      try {
-        fut.get();
-      } catch (const std::future_error &) {
-        // The pool discarded the task under its "keep freshest" policy, which
-        // breaks the promise. Nothing to wait for then.
+      if (fut.valid()) {
+        try {
+          fut.get();
+        } catch (const std::future_error &) {
+          // The pool discarded the task under its "keep freshest" policy, which
+          // breaks the promise. Nothing to wait for then.
+        }
       }
+      // The future goes out of scope here: a held future keeps the callable of
+      // a discarded task, hence its busy token, alive.
     }
-    // The future goes out of scope here: a held future keeps the callable of
-    // a discarded task, hence its busy token, alive.
+
+    // Anything else still in flight:
+    while (isBusy()) {
+      std::this_thread::sleep_for(1ms);
+    }
+  };
+
+  // Lossless mode processes every waiting scan: one at a time, so the caller
+  // can see the state each one leaves.
+  if (onEachScanDone && !params_.drop_stale_scans) {
+    for (;;) {
+      {
+        auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
+        if (worker_lidar_wait_for_imu_list_.size() == 0) {
+          break;
+        }
+      }
+      releaseAndWait(1);
+      onEachScanDone();
+    }
+    return;
   }
 
-  // Anything else still in flight:
-  while (isBusy()) {
-    std::this_thread::sleep_for(1ms);
+  releaseAndWait(std::numeric_limits<std::size_t>::max());
+
+  if (onEachScanDone) {
+    onEachScanDone();
   }
 }
 

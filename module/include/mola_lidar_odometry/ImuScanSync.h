@@ -129,11 +129,12 @@ public:
 
   /** Removes and returns, in timestamp order, every scan whose IMU window is
    *  already covered by data received up to `latestImuTime`, within
-   *  COVERAGE_STAMP_TOLERANCE. */
-  std::vector<Entry> take_ready(double latestImuTime)
+   *  COVERAGE_STAMP_TOLERANCE, but no more than `maxCount` of them. */
+  std::vector<Entry> take_ready(
+    double latestImuTime, std::size_t maxCount = std::numeric_limits<std::size_t>::max())
   {
     std::vector<Entry> ret;
-    for (auto it = list_.begin(); it != list_.end();) {
+    for (auto it = list_.begin(); it != list_.end() && ret.size() < maxCount;) {
       if (latestImuTime + COVERAGE_STAMP_TOLERANCE < it->second.imu_coverage_end_time) {
         // Scans must reach the worker in timestamp order, so a later scan
         // waits for this one even if its own span is already covered (with

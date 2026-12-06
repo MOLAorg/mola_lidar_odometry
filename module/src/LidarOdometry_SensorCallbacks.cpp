@@ -416,7 +416,8 @@ void LidarOdometry::releaseReadyLidarScansToWorker()
   releaseLidarScansToWorker(releaseUpTo);
 }
 
-std::future<void> LidarOdometry::releaseLidarScansToWorker(const double upToImuTime)
+std::future<void> LidarOdometry::releaseLidarScansToWorker(
+  const double upToImuTime, const std::size_t maxScans)
 {
   // In lossless mode the lock is taken BEFORE the scans leave the wait list and
   // held until the last of them is enqueued: taking it any later would let a
@@ -432,7 +433,7 @@ std::future<void> LidarOdometry::releaseLidarScansToWorker(const double upToImuT
   // IMU data, in chronological order, then submit outside the wait-list lock:
   const std::vector<ScanImuWaitList::Entry> readyScans = [&]() {
     auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
-    return worker_lidar_wait_for_imu_list_.take_ready(upToImuTime);
+    return worker_lidar_wait_for_imu_list_.take_ready(upToImuTime, maxScans);
   }();
 
   if (readyScans.empty()) {
