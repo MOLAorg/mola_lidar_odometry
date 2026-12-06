@@ -257,12 +257,20 @@ mola_lo_load_profile() {
   # MOLA_ODOMETRY_PIPELINE_YAML, so publish it under that name before the
   # profile runs: a profile that picks its own pipeline then leaves it alone.
   # Only an exported value counts, since a script that sources this library
-  # may use the name for a variable of its own.
+  # may use the name for a variable of its own. A value copied by an earlier
+  # load is not a choice of the caller: drop it, so a changed or removed
+  # PIPELINE_YAML takes effect.
+  if [ -n "${MOLA_LO_COPIED_PIPELINE_YAML:-}" ] &&
+    [ "${MOLA_ODOMETRY_PIPELINE_YAML:-}" = "$MOLA_LO_COPIED_PIPELINE_YAML" ]; then
+    unset MOLA_ODOMETRY_PIPELINE_YAML
+  fi
+  MOLA_LO_COPIED_PIPELINE_YAML=""
   if [ -z "${MOLA_ODOMETRY_PIPELINE_YAML:-}" ]; then
     local legacy_pipeline
     legacy_pipeline=$(printenv PIPELINE_YAML || true)
     if [ -n "$legacy_pipeline" ]; then
       MOLA_ODOMETRY_PIPELINE_YAML=$legacy_pipeline
+      MOLA_LO_COPIED_PIPELINE_YAML=$legacy_pipeline
       export MOLA_ODOMETRY_PIPELINE_YAML
     fi
   fi
