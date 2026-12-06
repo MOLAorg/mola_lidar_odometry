@@ -349,7 +349,8 @@ block in the same solve. A metric cell pairing carries 10-20x the information of
   their voxels, rather than the first point of each voxel in scan order. ``MOLA_CELLS_MAP_INPUT_LAYER`` set to
   ``cells_keypoints_fine`` also feeds the cells from that 0.25 m layer.
 
-The Oxford Spires, FoMo and GrandTour dataset profiles run this pipeline by default, with ``MOLA_CELLS_FEED=between``,
+The Oxford Spires, FoMo, GrandTour, BotanicGarden, Newer College and VBR dataset profiles run this
+pipeline by default, with ``MOLA_CELLS_FEED=between``,
 ``MOLA_CELLS_NEIGHBOR_FALLBACK=false``, ``MOLA_CELLS_SCAN_SIDE=keypoints`` and
 ``MOLA_CELLS_MAP_INPUT_LAYER=cells_keypoints_fine``; on those profiles, ``MOLA_MAP_MODE=default`` restores the single
 point map pipeline (``dual-cells``, the profile default, selects this one). The dual cells pipeline needs a mola
