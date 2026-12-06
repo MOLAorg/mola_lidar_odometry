@@ -472,7 +472,7 @@ The estimator pose is in the `[x y z yaw pitch roll]` layout of
 SE(3) tangent of the prior mean (see `IcpPrior.h`). Build the ICP prior with
 `icp_prior_from_motion_model()` and move its mean only with
 `set_icp_prior_mean()`, which re-expresses the information at the new mean;
-entries written straight into `in.prior->cov_inv` (SE(2), gravity) are tangent
+entries written straight into `in.prior->cov_inv` (SE(2)) are tangent
 indices: [3]=w_x (~roll), [4]=w_y (~pitch), [5]=w_z (~yaw).
 
 With `FromStateEstimator` and an empty local map, the first keyframe is placed at
@@ -1027,7 +1027,7 @@ period, frozen when the scan is parked), within
 doubles). `processLidarScan()` then calls
 `consumePendingImu()`, which feeds every buffered sample up to that same time,
 in timestamp order, into the de-skew velocity buffer, the pitch/roll
-calibrator and the gravity estimators.
+calibrator, the initial leveling check and the gravity estimators.
 
 The IMU samples a scan sees are therefore a function of the timestamps alone,
 never of how the sensor callbacks interleaved, which is what makes two identical
@@ -1384,52 +1384,25 @@ a single YAML enough. When adding keys, keep KFM's *required* ones
 The default `VoxelHash` index needs nothing extra; the `KDTree` index needs
 `mola_metric_maps` built against nanoflann >= 1.10.0 and throws an explanatory
 error otherwise, rather than silently falling back.
-## IMU gravity correction
+## Map-frame gravity estimation (`imu_gravity_correction.map_gravity`)
 
-`params.imu_gravity_correction` constrains the ICP solution's tilt from the
-accelerometer. Two knobs decide *how*, both defaulting to `true`:
+The registration has no IMU verticality term: the rank-2 gravity prior was
+removed (measured inert, at most 1e-4 of the rotational information), with the
+legacy pose-prior path and the odometry attitude source. The other keys of
+`imu_gravity_correction` are ignored with a warning, so old pipeline files load.
 
-- `use_rank2_prior`: deliver it as mp2p_icp's yaw-free, rank-2 `gravityPrior`,
-  which touches only the two tilt DOFs. The legacy path (`false`) folds
-  pitch/roll into the SE(3) pose prior, whose diagonal only isolates roll/pitch
-  near yaw=0 and which injects translation. Compiled only when the mp2p_icp in
-  use provides `mp2p_icp::GravityPrior` (`__has_include` guard in
-  `LidarOdometry.h`); older versions still build and fall back with a warning.
-- `adaptive_sigma`: widen `sigma_deg` by the measured dispersion of the buffered
-  accelerometer directions. Required in practice: the quasi-static gate accepts
-  `|norm(a)-g| <= 2 m/s^2`, i.e. up to ~11.8 deg of aliased tilt, so without it
-  the constraint asserts tilt the reading does not contain and net-degrades
-  odometry on a moving vehicle.
-
-Note that the two are not independent in effect: the rank-2 form alone is a
-correctness fix but does not improve odometry, because the tilt-to-Z coupling
-lives in the geometry Hessian and is parameterization-invariant. The gain comes
-from `adaptive_sigma`.
-
-The accelerometer supplies `up_body` (a per-scan measurement); the map's own
-vertical `up_map` is a separate question. By default it is FROZEN from one
-accelerometer average at the first keyframe, so whatever error that capture had
-biases verticality for the whole run.
-`imu_gravity_correction.map_gravity.enabled` replaces it with
-`mola::imu::MapGravityEstimator`, which solves for gravity in the map frame from
-preintegrated IMU plus this odometry's own relative attitudes and velocities;
-its earned pitch/roll sigma is added in quadrature to the prior's. There is no
-quality threshold anywhere in that path, by design: the library reports every
-usable estimate with its sigma and the weighting decides (see
-`mola_imu_preintegration/agents.md`). Do NOT read those sigmas as a confidence
-gate, though: measured on a handheld dataset the error/sigma ratio is 8.4
-median and 19.0 worst, so "a weak estimate silences itself" is not established.
-
-`map_gravity.log_only` computes and logs the estimate without letting it reach
-the verticality reference, so the trajectory is identical to a disabled run.
-That is the mode to validate the estimator on a new dataset: with the feedback
-loop closed, the map frame being estimated is partly the estimator's own doing,
-and scoring it against ground truth would be self-referential.
+`map_gravity.enabled` runs `mola::imu::MapGravityEstimator`, which solves for
+gravity in the map frame from preintegrated IMU plus this odometry's own
+relative attitudes and velocities. Its estimate is logged and only used by the
+one-shot re-level below; `log_only` never re-levels. Do NOT read its sigmas as a
+confidence gate: measured on a handheld dataset the error/sigma ratio is 8.4
+median and 19.0 worst. The accelerometer average of `gravity_estimator` only
+feeds the GUI arrow (`show_gravity_align_vector`).
 
 ## Re-leveling the map frame (`map_gravity.relevel_map_frame`)
 
-All of the above corrects the per-scan *prior*; the map frame itself stays
-where it started, which is the initial body frame, tilt included. On a handheld
+The map frame itself stays where it started, which is the initial body frame,
+tilt included. On a handheld
 dataset that is a median 8.7 deg lean (max 20.7) baked into every map product
 for the whole run. `relevel_map_frame` (default **false**) rotates the map
 frame once, about the map origin, by the estimator's `Result::correction`.
@@ -1497,9 +1470,7 @@ never on a loaded or geo-referenced map.
   estimate across a gap >0.1 s in the readings; without poses for >2 s the
   window restarts at the next pose.
 - The estimator without frame support (the smoother) is reset by the re-level,
-  as with `relevel_map_frame`. The verticality reference is reset to level,
-  except one captured from an odometry attitude source, which carries that
-  source's own vertical: it moves with the map frame instead.
+  as with `relevel_map_frame`.
 
 ## Gravity-leveled fused output (`--output-fused-gravity-leveled`)
 

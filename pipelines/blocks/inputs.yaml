@@ -36,7 +36,7 @@ params:
   # Optional IMU whose readings are only stored into simplemap keyframes
   # (instead of those of imu_sensor_label), e.g. an external AHRS giving
   # absolute attitude (azimuth) for offline geo-referencing. Not used for
-  # de-skew nor gravity alignment. Empty = disabled.
+  # de-skew nor the initial leveling. Empty = disabled.
   attitude_imu_sensor_label: "${MOLA_ATTITUDE_IMU_NAME|}"
 
   # If not empty, de-skew with this odometry source's velocity over each
@@ -47,7 +47,7 @@ params:
   # If another module offers IMU bias estimates (e.g. the smoother state
   # estimator with IMU preintegration, by default in versions with
   # imu_bias_from_preintegration), remove the gyroscope bias of each IMU reading
-  # before using it for de-skew and gravity alignment:
+  # before using it for de-skew:
   use_imu_bias_source: ${MOLA_LO_USE_IMU_BIAS_SOURCE|true}
 
   # Skip scans closer in time than this to the last processed one of the same

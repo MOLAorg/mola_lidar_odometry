@@ -56,7 +56,6 @@
 #include <mola_lidar_odometry/PriorInnovation.h>
 
 // MP2P_ICP
-#include <mp2p_icp/GravityPrior.h>
 #include <mp2p_icp/ICP.h>
 #include <mp2p_icp/Parameterizable.h>
 #include <mp2p_icp_filters/FilterBase.h>
@@ -213,7 +212,7 @@ public:
     /** Sensor labels or regex of an IMU whose readings are ONLY stored into
      *  simplemap keyframes (see `simplemap.save_imu_max_age`), typically an
      *  external AHRS providing absolute attitude (azimuth) for offline
-     *  geo-referencing. They are never used for de-skew nor gravity alignment,
+     *  geo-referencing. They are never used for de-skew nor the initial leveling,
      *  which keep using `imu_sensor_label`. If set, the keyframes store
      *  readings from this IMU instead of from `imu_sensor_label`.
      *  Empty (default) = disabled.
@@ -238,8 +237,8 @@ public:
 
     /** If true and another module offers IMU bias estimates (mola::ImuBiasSource,
      *  e.g. the state estimator with `imu_bias_tracking`), the gyroscope bias of
-     *  each IMU reading is subtracted before using it for IMU-based de-skew and
-     *  gravity alignment. Readings of IMUs without an estimate yet are used as is.
+     *  each IMU reading is subtracted before using it for IMU-based de-skew.
+     *  Readings of IMUs without an estimate yet are used as is.
      */
     bool use_imu_bias_source = true;
 
@@ -1015,126 +1014,17 @@ public:
 
     ObservationValidityChecks observation_validity_checks;
 
+    /// Online estimation of gravity in the map frame. Older versions also had
+    /// an IMU verticality constraint in the registration here (`enabled`,
+    /// `sigma_deg`, ...): those keys are ignored with a warning.
     struct IMUGravityCorrection
     {
-      /// Enable accelerometer-based pitch/roll correction of the ICP solution.
-      bool enabled = true;
-
-      /// Apply the verticality constraint as mp2p_icp's yaw-free, rank-2
-      /// `gravityPrior` (recommended) instead of folding the gravity-derived
-      /// pitch/roll into the SE(3) pose prior.
-      ///
-      /// The legacy path (false) encodes tilt in a 6x6 prior information
-      /// matrix, whose diagonal only isolates roll/pitch near yaw=0 and which
-      /// injects translation directly. Kept selectable for reproducibility of
-      /// older results.
-      ///
-      /// Requires an mp2p_icp version providing mp2p_icp::GravityPrior; when
-      /// built against an older one this silently falls back to the legacy
-      /// path (with a warning), it does not fail.
-      bool use_rank2_prior = true;
-
-      /// Widen `sigma_deg` in quadrature by the MEASURED angular dispersion of
-      /// the buffered accelerometer directions, so the constraint stands down
-      /// automatically when the accelerometer is not actually measuring
-      /// gravity.
-      ///
-      /// Needed because the quasi-static acceptance gate alone is far too
-      /// permissive: accepting |norm(a) - g| <= 2 m/s^2 admits up to
-      /// asin(2/9.81) ~= 11.8 deg of aliased tilt. Without this, on a real
-      /// vehicle the gravity constraint asserts tilt information the reading
-      /// does not contain, and odometry gets worse rather than better.
-      bool adaptive_sigma = true;
-
-      /// Sigma [degrees] for the gravity-derived verticality constraint.
-      /// Lower values = more trust in IMU. Typical: 1 to 5 deg.
-      double sigma_deg = 2.0;
-
-      /// Number of recent accelerometer samples to average for gravity estimation.
-      uint32_t averaging_samples = 20;
-
-      /// Maximum age [seconds] for accelerometer samples used in averaging.
-      /// Samples older than this are discarded. 0 = no age limit.
-      double max_age_seconds = 2.0;
-
-      /// Maximum RMS angular dispersion [deg] of the buffered accelerometer directions for the
-      /// one-shot map-origin verticality capture to be accepted. The capture decides the map's
-      /// vertical reference for the whole run, so while this is exceeded it is deferred and
-      /// retried at the next scan rather than freezing a reading taken during a footfall.
-      /// 0 disables the gate.
-      double map_origin_max_dispersion_deg = 1.0;
-
-      /// How long [s] the capture may be deferred by the gate above before it is taken anyway.
-      /// Measured from the first scan at which accelerometer data was available.
-      /// 0 defers indefinitely until a quiet reading shows up.
-      double map_origin_capture_timeout = 3.0;
-
-      /// Take the verticality reading from an odometry source's ABSOLUTE
-      /// attitude instead of from the accelerometer.
-      ///
-      /// Only the "up" axis is taken, never the position or the heading. The
-      /// source's reference frame differs from the map frame by an unknown yaw
-      /// and translation, and neither of those touches the direction of
-      /// gravity, so the vertical transfers between the two frames exactly
-      /// while nothing else does.
-      ///
-      /// The motivation is that an accelerometer only measures gravity while
-      /// the platform is quasi-static, so on a legged or otherwise
-      /// continuously-accelerating platform `adaptive_sigma` correctly stands
-      /// the constraint down almost all of the time, leaving the vertical
-      /// unconstrained for the whole run. A kinematic-inertial state estimator
-      /// on the platform itself does not have that limitation and publishes an
-      /// attitude that stays gravity-referenced while walking.
-      ///
-      /// The map-origin reference is then captured from the same source (see
-      /// captureMapOriginVerticality), because mixing a reading from one
-      /// source with a reference from another injects the constant offset
-      /// between them as a permanent map tilt.
-      ///
-      /// Only honored by the rank-2 prior path; `use_rank2_prior: false`
-      /// ignores it, with a warning at initialization.
-      struct OdometryAttitude
-      {
-        bool enabled = false;
-
-        /// Sensor label of the odometry observation to read. It must carry a
-        /// full 3D attitude, i.e. arrive as mrpt::obs::CObservationRobotPose;
-        /// planar CObservationOdometry has no pitch or roll to offer and is
-        /// ignored.
-        std::string sensor_label = "odom_wheels";
-
-        /// Sigma [degrees] of the verticality constraint when the reading
-        /// comes from this source. `adaptive_sigma` does not apply here: it
-        /// widens by accelerometer dispersion, which says nothing about an
-        /// external attitude estimate.
-        double sigma_deg = 1.0;
-
-        /// Maximum age [s] of the reading, measured against the newest
-        /// observation timestamp seen by the system. Older readings are
-        /// ignored and the accelerometer is used instead, so a source that
-        /// stops publishing degrades to the previous behavior rather than
-        /// freezing the vertical. 0 = no age limit.
-        double max_age_seconds = 0.5;
-
-        void initialize(const Yaml & c);
-      };
-
-      OdometryAttitude odometry_attitude;
-
-      /// Estimate the map-frame gravity direction online, instead of freezing
-      /// it from one accelerometer average at the first keyframe.
-      ///
-      /// The frozen capture is only as good as `averaging_samples` worth of
-      /// accelerometer while the platform is not actually static: measured on
-      /// a handheld sequence, independent 50 ms averages disagree by ~4 deg
-      /// RMS, and whatever value happens to be captured then biases the
-      /// verticality reference for the whole run.
-      ///
-      /// mola::imu::MapGravityEstimator instead solves for gravity in the map
-      /// frame (plus IMU biases) from preintegrated IMU and this odometry's
-      /// own relative attitudes and velocities, so platform acceleration
-      /// cancels and no quasi-static window is needed. Its `up_map` and its
-      /// earned sigma then replace the frozen ones.
+      /// Estimate the map-frame gravity direction online with
+      /// mola::imu::MapGravityEstimator, which solves for gravity in the map
+      /// frame (plus IMU biases) from preintegrated IMU and this odometry's own
+      /// relative attitudes and velocities, so platform acceleration cancels and
+      /// no quasi-static window is needed. Its estimate is logged and, with
+      /// `relevel_map_frame`, used once to level the map frame.
       struct MapGravity
       {
         bool enabled = false;
@@ -1149,21 +1039,15 @@ public:
         /// turns a 0.1 m/s velocity error into ~6 deg of apparent tilt.
         double min_interval_seconds = 1.0;
 
-        /// Run the estimator and log its result, but do NOT let it influence
-        /// the verticality constraint. The trajectory then comes out identical
-        /// to a run with `enabled: false`, which is what makes the estimate
-        /// scoreable against ground truth: with the feedback loop closed, the
-        /// map frame it is estimating is partly its own doing.
-        ///
-        /// Use this to validate the estimator on a new dataset before trusting
-        /// it, and keep it OFF in production.
+        /// Run the estimator and log its result, but never re-level the map
+        /// frame with it, so the trajectory comes out identical to a run with
+        /// `enabled: false` and the estimate can be scored against ground truth.
         bool log_only = false;
 
         /// Rotate the MAP FRAME itself, once, so that it becomes
-        /// gravity-aligned, instead of only feeding the per-scan verticality
-        /// prior. The map frame is the initial body frame, so on a platform
-        /// that starts tilted the whole map leans by that tilt for the rest of
-        /// the run, and no later mechanism removes it.
+        /// gravity-aligned. The map frame is the initial body frame, so on a
+        /// platform that starts tilted the whole map leans by that tilt for the
+        /// rest of the run.
         ///
         /// This is a GAUGE change, not a state update: the local map, the
         /// simplemap, the trajectory, the state estimator and the published
@@ -1177,10 +1061,9 @@ public:
         bool relevel_map_frame = false;
 
         /// Number of intervals the estimator must hold before its estimate is
-        /// used to re-level the map frame. Deliberately NOT
-        /// `min_intervals_for_convergence` (which gates the per-scan prior, a
-        /// different consumer with different needs): for leveling the map once,
-        /// the estimate is at its best at the FIRST solve and slowly degrades
+        /// used to re-level the map frame. Deliberately NOT the estimator's own
+        /// `min_intervals_for_convergence`: for leveling the map once, the
+        /// estimate is at its best at the FIRST solve and slowly degrades
         /// afterwards, so waiting is harmful. The default corresponds to that
         /// first solve under the shipped `solve_every_n`.
         uint32_t relevel_min_intervals = 5;
@@ -1549,9 +1432,6 @@ private:
 
     mrpt::poses::CPose3D last_keyframe_pose;
     std::optional<mrpt::poses::CPose3DPDFGaussianInf> prior;
-    /// Yaw-free, rank-2 gravity observation (alternative to folding tilt into
-    /// `prior`; see buildGravityPrior()). Only set when the rank-2 path is on.
-    std::optional<mp2p_icp::GravityPrior> gravityPrior;
     id_t global_id = mola::INVALID_ID;
     id_t local_id = mola::INVALID_ID;
     double time_since_last_keyframe = 0;
@@ -1611,10 +1491,17 @@ private:
     /// imu_initial_calibration_check_seconds of odometry. Protected by imu_state_mtx_.
     std::optional<InitialLevelCheck> initial_level_check;
 
-    /// Accumulates recent accelerometer readings and provides
-    /// a smoothed pitch/roll estimate from the gravity direction.
+    /// Accumulates recent accelerometer readings and provides a smoothed
+    /// pitch/roll estimate from the gravity direction, for the GUI.
     struct GravityEstimator
     {
+      /// Number of samples kept and averaged, the minimum to show a direction
+      /// (low enough for a low-rate IMU within the age limit), and the maximum
+      /// age [s] of the samples used.
+      static constexpr uint32_t AVERAGING_SAMPLES = 20;
+      static constexpr uint32_t MIN_SAMPLES = 5;
+      static constexpr double MAX_AGE_SECONDS = 2.0;
+
       struct TimestampedAcc
       {
         double timestamp = 0;
@@ -1632,28 +1519,14 @@ private:
       /// max_age_seconds <= 0 means no age filtering.
       std::optional<std::pair<double, double>> estimatedPitchRoll(
         uint32_t required_samples, double max_age_seconds) const;
-
-      /// Empirical 1-sigma [rad] of the gravity DIRECTION over the samples
-      /// currently in the buffer: the RMS angle between each buffered sample's
-      /// direction and their mean direction.
-      ///
-      /// This is the honest uncertainty of the reading, measured rather than
-      /// assumed. While quasi-static it is small; under real vehicle dynamics
-      /// (braking, cornering, vibration) the accepted samples disagree and it
-      /// grows, so a caller that adds it in quadrature to its configured sigma
-      /// gets a verticality constraint that self-silences exactly when the
-      /// quasi-static assumption behind it stops holding.
-      ///
-      /// nullopt if fewer than 2 usable samples.
-      std::optional<double> directionDispersionSigma(double max_age_seconds) const;
     };
 
     /// Protected by imu_state_mtx_.
     GravityEstimator gravity_estimator;
 
-    /// Online estimate of gravity in the MAP frame (plus IMU biases), used to
-    /// replace the one-shot `gravity_calib_pitch_roll` capture when
-    /// `imu_gravity_correction.map_gravity.enabled`.
+    /// Online estimate of gravity in the MAP frame (plus IMU biases), when
+    /// `imu_gravity_correction.map_gravity.enabled`, and the map-frame re-level
+    /// bookkeeping shared with the initial leveling check.
     struct MapGravityState
     {
       mola::imu::MapGravityEstimator estimator;
@@ -1690,37 +1563,6 @@ private:
     /// Protected by imu_state_mtx_.
     MapGravityState map_gravity;
 
-    /// Gravity-derived (pitch, roll), in radians, captured at the time the first
-    /// keyframe (map origin) was created. The IMU gravity estimator reports
-    /// *absolute* tilt with respect to true vertical, while the map/global frame
-    /// may itself not be exactly level (e.g. `fixed_initial_pose` has nonzero
-    /// pitch/roll, or the vehicle was on a slope at start-up). This calibration
-    /// offset is required to correctly re-express later absolute IMU tilt
-    /// readings relative to the (possibly non-level) map frame.
-    std::optional<std::pair<double, double>> gravity_calib_pitch_roll;
-
-    /// Sensor timestamp of the first scan at which an accelerometer average was available for
-    /// the map-origin verticality capture, so the dispersion gate's timeout can be measured.
-    std::optional<double> gravity_calib_first_available_time;
-
-    /// Newest verticality reading taken from an odometry source's absolute
-    /// attitude, when `imu_gravity_correction.odometry_attitude` is enabled.
-    /// Protected by imu_state_mtx_.
-    struct OdometryAttitudeState
-    {
-      /// "Up" direction in the vehicle frame.
-      mrpt::math::TVector3D up_body{0, 0, 1};
-
-      /// Observation timestamp, on the same sensor-time scale as
-      /// `latest_obs_time_`, so the two can be compared directly.
-      double timestamp = 0;
-
-      bool valid = false;
-    };
-
-    /// Protected by imu_state_mtx_.
-    OdometryAttitudeState odom_attitude;
-
     /// Recent poses of the `deskew_odometry_sensor_label` source, keyed by
     /// timestamp [s]. Protected by imu_state_mtx_.
     std::map<double, mrpt::poses::CPose3D> deskew_odometry_poses;
@@ -1742,31 +1584,6 @@ private:
     /// stores it in the velocity buffer with this stamp, and clears it.
     /// Protected by state_mtx_.
     std::optional<mrpt::Clock::time_point> last_fused_scan_ref_time;
-
-    /// True when the map-origin verticality reference was captured from the
-    /// odometry attitude source. The per-scan reading is then taken from that
-    /// same source and from nowhere else: a reading referenced against a
-    /// vertical defined by a different sensor carries the constant offset
-    /// between the two as a permanent map tilt, which is the error this
-    /// reference exists to prevent.
-    /// Protected by imu_state_mtx_.
-    bool gravity_calib_from_odometry = false;
-
-    /// When the map-origin capture first had to wait for the odometry attitude
-    /// source, on the sensor-time scale. Bounds that wait.
-    /// Protected by imu_state_mtx_.
-    std::optional<double> odom_attitude_wait_since;
-
-    /// Vehicle pose at the instant `gravity_calib_pitch_roll` was captured.
-    /// The capture is attempted at the first keyframe, but the accelerometer
-    /// average is often not available yet there: at the very first scan the
-    /// IMU buffer holds only the few milliseconds that arrived before it, and
-    /// the quasi-static gate rejects most of those on a moving platform. It is
-    /// therefore retried on later scans, and the reading has to be transported
-    /// through the pose it was taken at to still refer to the map frame.
-    /// Equals `initial_pose` when the first attempt succeeds, which is what
-    /// makes the retry a strict extension of the original behavior.
-    std::optional<mrpt::poses::CPose3D> gravity_calib_pose;
 
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map
 
@@ -2175,23 +1992,6 @@ private:
   /// Guarded by the wait-list mutex.
   std::map<std::string, ScanPeriodEstimate> lidar_scan_periods_;
 
-  /// Builds the yaw-free rank-2 gravity observation for the current scan from
-  /// the accelerometer gravity estimate, expressed against the map-frame
-  /// gravity direction captured at the map origin. nullopt if no reading yet.
-  /// Caller must hold state_mtx_.
-  [[nodiscard]] std::optional<mp2p_icp::GravityPrior> buildGravityPrior() const;
-
-  /// The gravity sigma [rad] actually applied this scan: the configured
-  /// `imu_gravity_correction.sigma_deg`, optionally widened by the measured
-  /// direction dispersion (see `adaptive_sigma`). Caller must hold state_mtx_.
-  [[nodiscard]] double effectiveGravitySigmaRad() const;
-
-  /// The newest verticality reading from the odometry attitude source, as an
-  /// "up" direction in the vehicle frame, or nullopt when that source is
-  /// disabled, has produced nothing yet, or its newest reading is older than
-  /// `odometry_attitude.max_age_seconds`. Caller must hold imu_state_mtx_.
-  [[nodiscard]] std::optional<mrpt::math::TVector3D> odometryUpBody() const;
-
   /// Stores a pose of the `deskew_odometry_sensor_label` source. Called inline
   /// from onNewObservation(), like onIMU(), so what a scan sees depends only on
   /// the input sequence.
@@ -2228,13 +2028,6 @@ private:
   [[nodiscard]] std::optional<DeskewOdometryTwist> deskewTwistFromOdometry(
     double t0, double span) const;
 
-  /// Captures the map-origin verticality reference from the accelerometer, if
-  /// it has not been captured yet and an average is available. Safe (and
-  /// intended) to call on every scan: it is a no-op once captured.
-  /// `poseAtCapture` is the vehicle pose the reading belongs to, needed to
-  /// express it in the map frame. Caller must hold state_mtx_.
-  void captureMapOriginVerticality(const mrpt::poses::CPose3D & poseAtCapture);
-
   /// Feeds one IMU observation into the map-gravity preintegrator, in the
   /// vehicle frame. Caller must hold state_mtx_.
   void accumulateImuForMapGravity(const mrpt::obs::CObservationIMU & imu);
@@ -2259,8 +2052,8 @@ private:
 
   /// Applies a pending map-frame re-level: rotates the local map, the
   /// simplemap, the trajectory, the keyframe deciders, the state estimator and
-  /// the cached poses about the map origin, then resets the verticality
-  /// reference and the map-gravity estimator. No-op if nothing is pending.
+  /// the cached poses about the map origin, then resets the map-gravity
+  /// estimator. No-op if nothing is pending.
   /// Caller must hold state_mtx_ and NO other state mutex.
   void applyMapFrameRelevel();
 
@@ -2493,8 +2286,8 @@ private:
   /// local map), so it cannot invert the order.
   ///
   /// Recursive because the accessors that take it compose (e.g.
-  /// updatePipelineDynamicVariables() -> updatePipelineTwistVariables(),
-  /// buildGravityPrior() -> effectiveGravitySigmaRad()); locking at accessor
+  /// updatePipelineDynamicVariables() -> updatePipelineTwistVariables());
+  /// locking at accessor
   /// granularity is what keeps the ownership rule above reviewable, rather than
   /// threading a lock object through a dozen signatures.
   mutable std::recursive_mutex imu_state_mtx_;
@@ -2595,7 +2388,7 @@ private:
     const CObservation & obs, const mrpt::obs::CSensoryFrame & sf);
 
   /// Puts the first keyframe at the initial pose: trajectory, state estimator,
-  /// map-origin verticality, and the simplemap keyframe decider. The caller
+  /// and the simplemap keyframe decider. The caller
   /// marks the scan for the map updates. Caller must hold state_mtx_.
   void startMapAtFirstScan(const CObservation & obs, const mrpt::Clock::time_point & scan_ref_time);
 
@@ -2687,12 +2480,6 @@ private:
   /** Keeps `o` for simplemap keyframes in the attach_observations buffers
    *  whose sensor label matches. Caller must hold imu_state_mtx_. */
   void storeForSimplemapByLabel(const CObservation::ConstPtr & o);
-
-  /** Stores the "up" direction implied by an odometry observation's absolute
-   *  attitude, for use as the verticality reading. Like onIMU(), it only
-   *  buffers, so it runs inline on the caller's thread and the stored value
-   *  stays a function of the input sequence alone. */
-  void onOdometryAttitude(const CObservation::ConstPtr & o);
 
   /** Feeds every pending IMU observation with a timestamp not newer than
    *  `upToTime` into the IMU-derived state (de-skew velocity buffer, initial
