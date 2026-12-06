@@ -1495,8 +1495,11 @@ private:
     /// pitch/roll estimate from the gravity direction, for the GUI.
     struct GravityEstimator
     {
-      /// Number of samples averaged, and their maximum age [s].
+      /// Number of samples kept and averaged, the minimum to show a direction
+      /// (low enough for a low-rate IMU within the age limit), and the maximum
+      /// age [s] of the samples used.
       static constexpr uint32_t AVERAGING_SAMPLES = 20;
+      static constexpr uint32_t MIN_SAMPLES = 5;
       static constexpr double MAX_AGE_SECONDS = 2.0;
 
       struct TimestampedAcc
