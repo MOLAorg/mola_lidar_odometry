@@ -116,9 +116,9 @@ mola_lo_profile_resolve() {
   # around it. The cells are fed from that same 0.25 m layer, also between
   # keyframes, and a point whose own cell is not active stays unpaired
   # instead of falling back to a neighbor cell.
-  # Measured on the two 2020 sequences against the single point map: APE
-  # 0.84x and 0.86x geomean (both better, with either state estimator), in
-  # every repeat under perturbed estimator settings.
+  # Lower APE than the single point map on the 2020 sequences, with either
+  # state estimator, and the change repeats under perturbed estimator
+  # settings.
   # MOLA_MAP_MODE=default restores the single point map pipeline.
   : "${MOLA_MAP_MODE:=dual-cells}"
   export MOLA_MAP_MODE

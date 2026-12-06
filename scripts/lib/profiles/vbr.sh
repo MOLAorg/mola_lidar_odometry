@@ -151,10 +151,10 @@ mola_lo_profile_resolve() {
   # around it. The cells are fed from that same 0.25 m layer, also between
   # keyframes, and a point whose own cell is not active stays unpaired
   # instead of falling back to a neighbor cell.
-  # Measured over the 8 train sequences against the single point map:
-  # horizontal APE geomean 0.81-0.90x (6-7/8 better, depending on the state
-  # estimator); campus_train1 is worse in every repeat (about +25%). The
-  # smoother's fused path gains less (0.96x).
+  # Lower horizontal APE than the single point map over this dataset's
+  # sequences, with either state estimator, though one sequence is worse in
+  # every repeat under perturbed estimator settings. The smoother's fused
+  # path gains less.
   # MOLA_MAP_MODE=default restores the single point map pipeline.
   : "${MOLA_MAP_MODE:=dual-cells}"
   export MOLA_MAP_MODE

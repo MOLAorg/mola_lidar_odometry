@@ -98,10 +98,9 @@ mola_lo_profile_resolve() {
   # keyframes, and a point whose own cell is not active stays unpaired
   # instead of falling back to a neighbor cell.
   # The point map is still the one chosen by MOLA_LOCALMAP_CLASS above.
-  # Measured over all 14 sequences (Velodyne and Livox) against the single
-  # point map: APE geomean 0.57x (12-13/14 better, with either state
-  # estimator), and the largest change repeats under perturbed estimator
-  # settings.
+  # Lower APE than the single point map over this dataset's sequences, with
+  # either state estimator, and the largest change repeats under perturbed
+  # estimator settings.
   # MOLA_MAP_MODE=default restores the single point map pipeline.
   : "${MOLA_MAP_MODE:=dual-cells}"
   export MOLA_MAP_MODE
