@@ -109,6 +109,35 @@ mola_lo_profile_resolve() {
   : "${MOLA_MINIMUM_RANGE_FILTER_L_INFINITY:=false}"
   export MOLA_MINIMUM_RANGE_FILTER_L_INFINITY
 
+  # Map: besides the point map, a map of per-voxel surface statistics
+  # (lidar3d-gicp-dual-cells.yaml). GICP keeps registering its points against
+  # the point map, and a second matcher pairs one point per 1 m voxel (the one
+  # closest to the average of 0.25 m representatives) with the planar cells
+  # around it. The cells are fed from that same 0.25 m layer, also between
+  # keyframes, and a point whose own cell is not active stays unpaired
+  # instead of falling back to a neighbor cell.
+  # Lower APE than the single point map on the 2020 sequences, with either
+  # state estimator, and the change repeats under perturbed estimator
+  # settings.
+  # MOLA_MAP_MODE=default restores the single point map pipeline.
+  : "${MOLA_MAP_MODE:=dual-cells}"
+  export MOLA_MAP_MODE
+  if [ "$MOLA_MAP_MODE" = "dual-cells" ]; then
+    # With MOLA_MAP_MODE=dual-cells: the dual pipeline and its cell options.
+    : "${MOLA_ODOMETRY_PIPELINE_YAML:=$MOLA_LO_PIPELINES_DIR/lidar3d-gicp-dual-cells.yaml}"
+    : "${MOLA_CELLS_FEED:=between}"
+    : "${MOLA_CELLS_NEIGHBOR_FALLBACK:=false}"
+    : "${MOLA_CELLS_SCAN_SIDE:=keypoints}"
+    export MOLA_ODOMETRY_PIPELINE_YAML MOLA_CELLS_FEED MOLA_CELLS_NEIGHBOR_FALLBACK
+    export MOLA_CELLS_SCAN_SIDE
+    if [ "$MOLA_CELLS_SCAN_SIDE" = "keypoints" ]; then
+      # Only the keypoints scan side builds this 0.25 m layer; the other scan
+      # sides keep the pipeline's own map input.
+      : "${MOLA_CELLS_MAP_INPUT_LAYER:=cells_keypoints_fine}"
+      export MOLA_CELLS_MAP_INPUT_LAYER
+    fi
+  fi
+
   # No GNSS: pin the first pose or the smoother's graph is rank-deficient
   # and it gives up after two scans with "underconstrained variables".
   : "${MOLA_LINK_FIRST_POSE_SIGMA:=1e-6}"
