@@ -50,10 +50,6 @@ icp_settings_with_vel:
       params:
         maxIterations: ${MOLA_LO_SOLVER_MAX_ITERS|1}
         cov2cov_alpha: ${MOLA_LO_COV2COV_ALPHA|1.0}
-        # Cell pairings are metric, so a pair's chi2 is about 1/3 per degree of
-        # freedom on a plane (one constrained direction counted as three) and
-        # this balance against the prior rarely acts. Kept switchable for that.
-        cov2cov_auto_balance_with_prior: ${MOLA_LO_COV2COV_AUTO_BALANCE|true}
         robustKernel: "${MOLA_LO_ROBUST_KERNEL|RobustKernel::GemanMcClure}"
         # [sigmas] Metric sigmas here: about 2.5-3.5 cm along a plane normal.
         robustKernelScale: "${MOLA_LO_ROBUST_KERNEL_SCALE|2.449489742783178}"
