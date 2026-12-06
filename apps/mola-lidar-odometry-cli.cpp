@@ -1630,15 +1630,18 @@ int main_odometry(Cli & cli)
 
   // Appends one sample of the state estimator's fused path at `tSample`, with the
   // optional gravity/wall leveling. Used for the per-scan samples of the main
-  // loop and for the states produced after it by flushPendingLidarScans():
-  const auto appendFusedPathSample = [&](const mrpt::Clock::time_point & tSample) -> bool {
+  // loop and for the states produced after it by flushPendingLidarScans().
+  // `readWalls` must be false unless `tSample` is the newest registered scan: the
+  // wall reader's window always ends at the newest scan, so a reading for an
+  // older pose would include geometry from after it.
+  const auto appendFusedPathSample = [&](const mrpt::Clock::time_point & tSample, bool readWalls) {
     const auto st = stateEstimatorAsNavState->estimated_navstate(tSample, estimatorOutFrame);
     if (!st.has_value()) {
-      return false;
+      return;
     }
     auto p = st->pose.mean;
     if (fusedLeveler) {
-      if (wallReader) {
+      if (wallReader && readWalls) {
         // A wall reading from the scans up to this pose comes first:
         std::optional<mola::WallUpReader::Reading> wr;
         {
@@ -1654,7 +1657,6 @@ int main_odometry(Cli & cli)
     }
     outFusedPath->insert(tSample, p.asTPose());
     lastFusedSampleStamp = tSample;
-    return true;
   };
   DatasetReadAhead readAhead(
     readDatasetEntry, firstDatasetEntry, std::max(firstDatasetEntry, lastDatasetEntry),
@@ -1835,7 +1837,7 @@ int main_odometry(Cli & cli)
 
       const auto tSample = liodom->newestTrajectoryStamp().value_or(obs->timestamp);
       if (!lastFusedSampleStamp || tSample > *lastFusedSampleStamp) {
-        appendFusedPathSample(tSample);
+        appendFusedPathSample(tSample, true);
       }
     }
 
@@ -1860,11 +1862,11 @@ int main_odometry(Cli & cli)
   // get completed by the flush are missing from --output-tum-path-fused:
   if (outFusedPath) {
     const auto trajectory = liodom->estimatedTrajectory();
-    for (const auto & entry : trajectory) {
-      if (lastFusedSampleStamp && entry.first <= *lastFusedSampleStamp) {
+    for (auto it = trajectory.begin(); it != trajectory.end(); ++it) {
+      if (lastFusedSampleStamp && it->first <= *lastFusedSampleStamp) {
         continue;
       }
-      appendFusedPathSample(entry.first);
+      appendFusedPathSample(it->first, std::next(it) == trajectory.end());
     }
   }
 
