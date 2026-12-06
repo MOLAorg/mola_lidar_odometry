@@ -242,6 +242,13 @@ public:
      */
     bool use_imu_bias_source = true;
 
+    /** If true (and `use_imu_bias_source`), the accelerometer bias of that
+     *  source is subtracted too, since the IMU de-skew integrates the
+     *  accelerometer over each sweep. A state estimator without bias estimates
+     *  (e.g. the constant-velocity one) offers none, so nothing changes there.
+     */
+    bool remove_imu_acc_bias = true;
+
     /** Minimum time (seconds) between processed scans of the same sensor
      *  label, in sensor time. Scans closer than this to the last processed
      *  one are skipped before any costly stage. Also usable to process only
@@ -2296,6 +2303,19 @@ private:
   /// IMU bias providers (use_imu_bias_source), guarded by imu_state_mtx_.
   std::vector<std::shared_ptr<mola::ImuBiasSource>> imu_bias_sources_;
   bool imu_bias_first_use_logged_ = false;
+
+  /// Bias estimates applied to the IMU readings, reported at shutdown
+  /// (imu_state_mtx_).
+  struct ImuBiasTotals
+  {
+    size_t readings = 0;
+    double sum_gyro_norm = 0;  //!< [rad/s]
+    double max_gyro_norm = 0;  //!< [rad/s]
+    double sum_acc_norm = 0;   //!< in the units of the readings
+    double max_acc_norm = 0;   //!< in the units of the readings
+    mrpt::math::TVector3D last_acc = {0, 0, 0};
+  };
+  ImuBiasTotals imu_bias_totals_;
   /// Label and stamp of the newest IMU reading received, for the GUI (imu_state_mtx_).
   std::string imu_bias_gui_label_;
   std::optional<mrpt::Clock::time_point> imu_bias_gui_stamp_;
@@ -2488,10 +2508,10 @@ private:
    *  Caller must hold state_mtx_. */
   void consumePendingImu(double upToTime);
 
-  /** The reading with its gyroscope bias removed, if a mola::ImuBiasSource has
-   *  an estimate for it; else the same one. If given, `accBias` gets that
-   *  estimate's accelerometer bias [m/s^2] (zero if none). Caller holds
-   *  imu_state_mtx_. */
+  /** The reading with its gyroscope bias (and its accelerometer bias, if
+   *  `remove_imu_acc_bias`) removed, if a mola::ImuBiasSource has an estimate
+   *  for it; else the same one. If given, `accBias` gets that estimate's
+   *  accelerometer bias (zero if none). Caller holds imu_state_mtx_. */
   [[nodiscard]] mrpt::obs::CObservationIMU::ConstPtr imuBiasCorrected(
     const mrpt::obs::CObservationIMU::ConstPtr & imu, mrpt::math::TVector3D * accBias = nullptr);
 

@@ -27,6 +27,7 @@
 #include <mrpt/config/CConfigFile.h>
 #include <mrpt/config/CConfigFileMemory.h>
 #include <mrpt/containers/yaml.h>
+#include <mrpt/core/bits_math.h>
 #include <mrpt/core/get_env.h>
 #include <mrpt/core/initializer.h>
 #include <mrpt/io/lazy_load_path.h>
@@ -144,6 +145,21 @@ void LidarOdometry::shutdownCleanup()
         state_.registrations_attempted, state_.registration_no_motion_model, pctNoModel,
         state_.registration_icp_rejected, pctRejected);
     }
+
+#if defined(MOLA_LO_HAS_IMU_BIAS_SOURCE)
+    {
+      auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+      if (const auto & tot = imu_bias_totals_; tot.readings > 0) {
+        const double n = static_cast<double>(tot.readings);
+        MRPT_LOG_INFO_FMT(
+          "Run totals: imu_bias_readings=%zu gyro_bias_mean=%.4f gyro_bias_max=%.4f deg/s "
+          "acc_bias_mean=%.4f acc_bias_max=%.4f acc_bias_last=[%.4f %.4f %.4f] acc_bias_removed=%s",
+          tot.readings, mrpt::RAD2DEG(tot.sum_gyro_norm / n), mrpt::RAD2DEG(tot.max_gyro_norm),
+          tot.sum_acc_norm / n, tot.max_acc_norm, tot.last_acc.x, tot.last_acc.y, tot.last_acc.z,
+          params_.remove_imu_acc_bias ? "true" : "false");
+      }
+    }
+#endif
 
     if (state_.point_time_outlier_scans > 0) {
       MRPT_LOG_WARN_FMT(

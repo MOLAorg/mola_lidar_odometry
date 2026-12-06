@@ -14,7 +14,7 @@
 
 /**
  * @file   test_imu_bias_correction.cpp
- * @brief  Unit tests for remove_imu_gyro_bias() and imu_bias_status_lines() (IMU biases
+ * @brief  Unit tests for remove_imu_bias() and imu_bias_status_lines() (IMU biases
  *         from mola::ImuBiasSource)
  * @author Jose Luis Blanco Claraco
  */
@@ -118,7 +118,7 @@ TEST(ImuBiasCorrection, CorrectedHeadingDoesNotDrift)
     const double wz = t < 3.14 ? 0.5 : 0.0;
     yawTrue += wz / RATE;
     const auto raw = reading("lidar_imu", t, wz);
-    const auto [corr, bias] = mola::remove_imu_gyro_bias(raw, sources);
+    const auto [corr, bias] = mola::remove_imu_bias(raw, sources, false);
     ASSERT_TRUE(bias.has_value());
     ASSERT_NE(corr.get(), raw.get());
     // Only the angular velocity changes:
@@ -143,13 +143,13 @@ TEST(ImuBiasCorrection, PassThroughAndSourceOrder)
   const std::vector<std::shared_ptr<mola::ImuBiasSource>> sources = {priorOnly, nullptr, good};
 
   const auto raw = reading("lidar_imu", 0, 0);
-  const auto [corr, bias] = mola::remove_imu_gyro_bias(raw, sources);
+  const auto [corr, bias] = mola::remove_imu_bias(raw, sources, false);
   ASSERT_TRUE(bias.has_value());
   EXPECT_NEAR(corr->get(mrpt::obs::IMU_WY), raw->get(mrpt::obs::IMU_WY) - LIDAR_IMU_BIAS.y, 1e-15);
 
   // Unknown label:
   const auto other = reading("attitude_imu", 0, 0);
-  const auto [o2, b2] = mola::remove_imu_gyro_bias(other, sources);
+  const auto [o2, b2] = mola::remove_imu_bias(other, sources, false);
   EXPECT_FALSE(b2.has_value());
   EXPECT_EQ(o2.get(), other.get());
 
@@ -157,12 +157,58 @@ TEST(ImuBiasCorrection, PassThroughAndSourceOrder)
   auto accOnly = mrpt::obs::CObservationIMU::Create();
   accOnly->sensorLabel = "lidar_imu";
   accOnly->set(mrpt::obs::IMU_Z_ACC, 9.81);
-  const auto [o3, b3] = mola::remove_imu_gyro_bias(accOnly, sources);
+  const auto [o3, b3] = mola::remove_imu_bias(accOnly, sources, false);
   EXPECT_FALSE(b3.has_value());
   EXPECT_EQ(o3.get(), accOnly.get());
 
   // No sources:
-  const auto [o4, b4] = mola::remove_imu_gyro_bias(raw, {});
+  const auto [o4, b4] = mola::remove_imu_bias(raw, {}, false);
+  EXPECT_FALSE(b4.has_value());
+  EXPECT_EQ(o4.get(), raw.get());
+}
+
+// With removeAccBias, the accelerometer bias is subtracted too, from readings
+// with or without angular velocity; the timestamp and the sensor pose are kept.
+TEST(ImuBiasCorrection, AccelerometerBias)
+{
+  auto src = std::make_shared<FixedBiasSource>();
+  src->set("lidar_imu", LIDAR_IMU_BIAS, true);
+  const std::vector<std::shared_ptr<mola::ImuBiasSource>> sources = {src};
+
+  auto raw = reading("lidar_imu", 0, 0);
+  raw->set(mrpt::obs::IMU_X_ACC, 0.3);
+  raw->set(mrpt::obs::IMU_Y_ACC, -0.2);
+  raw->sensorPose = mrpt::poses::CPose3D(0.1, 0, 0.2, 0, 0, mrpt::DEG2RAD(180.0));
+
+  const auto [corr, bias] = mola::remove_imu_bias(raw, sources, true);
+  ASSERT_TRUE(bias.has_value());
+  EXPECT_NEAR(corr->get(mrpt::obs::IMU_X_ACC), 0.3 - LIDAR_IMU_ACC_BIAS.x, 1e-15);
+  EXPECT_NEAR(corr->get(mrpt::obs::IMU_Y_ACC), -0.2 - LIDAR_IMU_ACC_BIAS.y, 1e-15);
+  EXPECT_NEAR(corr->get(mrpt::obs::IMU_Z_ACC), 9.81 - LIDAR_IMU_ACC_BIAS.z, 1e-15);
+  EXPECT_NEAR(corr->get(mrpt::obs::IMU_WZ), raw->get(mrpt::obs::IMU_WZ) - LIDAR_IMU_BIAS.z, 1e-15);
+  EXPECT_EQ(corr->timestamp, raw->timestamp);
+  EXPECT_EQ(corr->sensorPose, raw->sensorPose);
+
+  // Without it, only the angular velocity changes:
+  const auto [gyroOnly, b2] = mola::remove_imu_bias(raw, sources, false);
+  ASSERT_TRUE(b2.has_value());
+  EXPECT_EQ(gyroOnly->get(mrpt::obs::IMU_Z_ACC), raw->get(mrpt::obs::IMU_Z_ACC));
+
+  // Accelerometer only:
+  auto accOnly = mrpt::obs::CObservationIMU::Create();
+  accOnly->sensorLabel = "lidar_imu";
+  accOnly->set(mrpt::obs::IMU_X_ACC, 0.0);
+  accOnly->set(mrpt::obs::IMU_Y_ACC, 0.0);
+  accOnly->set(mrpt::obs::IMU_Z_ACC, 9.81);
+  const auto [o3, b3] = mola::remove_imu_bias(accOnly, sources, true);
+  ASSERT_TRUE(b3.has_value());
+  EXPECT_NEAR(o3->get(mrpt::obs::IMU_Z_ACC), 9.81 - LIDAR_IMU_ACC_BIAS.z, 1e-15);
+  EXPECT_FALSE(o3->has(mrpt::obs::IMU_WZ));
+
+  // A source still at its prior is not applied:
+  auto priorOnly = std::make_shared<FixedBiasSource>();
+  priorOnly->set("lidar_imu", LIDAR_IMU_BIAS, false);
+  const auto [o4, b4] = mola::remove_imu_bias(raw, {priorOnly}, true);
   EXPECT_FALSE(b4.has_value());
   EXPECT_EQ(o4.get(), raw.get());
 }

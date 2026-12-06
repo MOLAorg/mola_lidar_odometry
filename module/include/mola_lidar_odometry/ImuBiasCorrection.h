@@ -14,8 +14,8 @@
 
 /**
  * @file   ImuBiasCorrection.h
- * @brief  Removal of the gyroscope bias of IMU readings, from mola::ImuBiasSource,
- *         and its description for the GUI
+ * @brief  Removal of the biases of IMU readings, from mola::ImuBiasSource, and
+ *         their description for the GUI
  * @author Jose Luis Blanco Claraco
  */
 #pragma once
@@ -39,16 +39,25 @@
 
 namespace mola
 {
-/** Returns the reading with its gyroscope bias removed, using the first source
- *  with an estimate (past its prior) for its sensor label, and that estimate; or
- *  the same reading and nothing if none has one, or it has no angular velocity.
+/** Returns the reading with its biases removed, using the first source with an
+ *  estimate (past its prior) for its sensor label, and that estimate; or the
+ *  same reading and nothing if none has one, or it has nothing to correct. The
+ *  gyroscope bias is removed from the angular velocity; the accelerometer bias
+ *  from the specific force only if `removeAccBias`. Both are subtracted as
+ *  given: in the IMU frame and in the units of the raw readings.
  */
-inline std::pair<mrpt::obs::CObservationIMU::ConstPtr, std::optional<ImuBias>> remove_imu_gyro_bias(
+inline std::pair<mrpt::obs::CObservationIMU::ConstPtr, std::optional<ImuBias>> remove_imu_bias(
   const mrpt::obs::CObservationIMU::ConstPtr & imu,
-  const std::vector<std::shared_ptr<ImuBiasSource>> & sources)
+  const std::vector<std::shared_ptr<ImuBiasSource>> & sources, bool removeAccBias)
 {
   using namespace mrpt::obs;
-  if (!imu || !imu->has(IMU_WX) || !imu->has(IMU_WY) || !imu->has(IMU_WZ)) {
+  if (!imu) {
+    return {imu, std::nullopt};
+  }
+  const bool hasGyro = imu->has(IMU_WX) && imu->has(IMU_WY) && imu->has(IMU_WZ);
+  const bool hasAcc =
+    removeAccBias && imu->has(IMU_X_ACC) && imu->has(IMU_Y_ACC) && imu->has(IMU_Z_ACC);
+  if (!hasGyro && !hasAcc) {
     return {imu, std::nullopt};
   }
   for (const auto & src : sources) {
@@ -60,9 +69,16 @@ inline std::pair<mrpt::obs::CObservationIMU::ConstPtr, std::optional<ImuBias>> r
       continue;  // unknown IMU, or still the prior
     }
     auto out = CObservationIMU::Create(*imu);
-    out->set(IMU_WX, imu->get(IMU_WX) - b->gyro.x);
-    out->set(IMU_WY, imu->get(IMU_WY) - b->gyro.y);
-    out->set(IMU_WZ, imu->get(IMU_WZ) - b->gyro.z);
+    if (hasGyro) {
+      out->set(IMU_WX, imu->get(IMU_WX) - b->gyro.x);
+      out->set(IMU_WY, imu->get(IMU_WY) - b->gyro.y);
+      out->set(IMU_WZ, imu->get(IMU_WZ) - b->gyro.z);
+    }
+    if (hasAcc) {
+      out->set(IMU_X_ACC, imu->get(IMU_X_ACC) - b->acc.x);
+      out->set(IMU_Y_ACC, imu->get(IMU_Y_ACC) - b->acc.y);
+      out->set(IMU_Z_ACC, imu->get(IMU_Z_ACC) - b->acc.z);
+    }
     return {out, std::move(b)};
   }
   return {imu, std::nullopt};
@@ -73,7 +89,7 @@ inline std::pair<mrpt::obs::CObservationIMU::ConstPtr, std::optional<ImuBias>> r
  *  bias [deg/s] and the accelerometer bias [m/s^2], each with the largest
  *  standard deviation of its axes. Also tells apart no source, no IMU yet, an IMU
  *  unknown to the sources, and a prior not yet updated by any measurement (whose
- *  bias is not removed from the readings, see remove_imu_gyro_bias()). */
+ *  bias is not removed from the readings, see remove_imu_bias()). */
 inline std::array<std::string, 3> imu_bias_status_lines(
   const std::vector<std::shared_ptr<ImuBiasSource>> & sources, const std::string & label,
   const std::optional<mrpt::Clock::time_point> & now)
@@ -85,7 +101,7 @@ inline std::array<std::string, 3> imu_bias_status_lines(
   if (label.empty() && !now) {
     return {"IMU bias: no IMU readings yet", " ", " "};
   }
-  // As remove_imu_gyro_bias(): the first source with a measured estimate, else a prior:
+  // As remove_imu_bias(): the first source with a measured estimate, else a prior:
   std::optional<ImuBias> best;
   for (const auto & src : sources) {
     if (!src) {

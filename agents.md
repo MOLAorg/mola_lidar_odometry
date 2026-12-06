@@ -300,15 +300,20 @@ twist there. Hand-held and legged platforms must use the IMU methods: with
 `Linear`, propagation was measured to diverge after poor registrations on
 hand-held motion (4-8x ATE on one sequence), while IMU de-skew was fine there.
 
-## IMU gyroscope biases from other modules (`use_imu_bias_source`)
+## IMU biases from other modules (`use_imu_bias_source`, `remove_imu_acc_bias`)
 
 If a module offers `mola::ImuBiasSource` (e.g. the smoother: its preintegration
-biases by default, or `imu_bias_tracking`), `consumePendingImu()` removes each reading's gyro bias
-(`remove_imu_gyro_bias()`, `ImuBiasCorrection.h`) before the de-skew generators
-and the gravity estimator; the IMU initializer and the map gravity estimator keep
-the raw readings (they estimate biases themselves). Sources are found at
+biases by default, or `imu_bias_tracking`), `consumePendingImu()` removes each reading's gyro bias,
+and its accelerometer bias with `remove_imu_acc_bias` (`remove_imu_bias()`, `ImuBiasCorrection.h`),
+before the de-skew generators and the gravity estimator. Both are subtracted from the raw readings
+(IMU frame, units of the readings, as the smoother offers them), before the generators move them to
+the vehicle frame. The IMU initializer and the map gravity estimator keep the raw readings (they
+estimate biases themselves), and so does the specific-force buffer of the plausibility check and
+the initial leveling check (it carries the bias apart). Sources are found at
 `initialize()` (`imu_bias_sources_`, under `imu_state_mtx_`); readings of IMUs
-without an estimate pass through. `MOLA_LO_USE_IMU_BIAS_SOURCE` (default true).
+without an estimate pass through, so the constant-velocity estimator (no bias source) is
+unaffected. `MOLA_LO_USE_IMU_BIAS_SOURCE`, `MOLA_LO_REMOVE_IMU_ACC_BIAS` (both default true).
+Shutdown logs a `Run totals: imu_bias_readings=...` line with the bias magnitudes applied.
 The GUI Status tab shows the current estimate of the IMU in use
 (`imu_bias_status_lines()`, queried at GUI rate), if there is a bias source.
 
