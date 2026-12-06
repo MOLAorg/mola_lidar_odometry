@@ -61,6 +61,13 @@ ament_add_test(test_dataset_profile_estimator
   GENERATE_RESULT_FOR_RETURN_CODE_ZERO
 )
 
+# ... and of the odometry pipeline, against a caller's own choice:
+ament_add_test(test_dataset_profile_pipeline
+  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_dataset_profile_pipeline.sh
+    ${mola_lidar_odometry_SOURCE_DIR}/scripts/lib/dataset-profile.sh
+  GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+)
+
 # -----------------------------------------------------------------------
 # Data-dependent integration tests (require optional packages):
 # -----------------------------------------------------------------------

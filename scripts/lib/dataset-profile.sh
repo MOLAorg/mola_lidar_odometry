@@ -47,7 +47,8 @@
 # A profile may also pick the odometry pipeline itself, by publishing
 # MOLA_ODOMETRY_PIPELINE_YAML the same way. Do that only where a dataset has a
 # measured reason to differ from the default, and state the evidence in the
-# profile: see profiles/kitti.sh.
+# profile: see profiles/oxford-spires.sh. A caller's exported PIPELINE_YAML
+# (the legacy name) counts as setting MOLA_ODOMETRY_PIPELINE_YAML first.
 
 # Absolute path of this library's directory, resolved through symlinks.
 MOLA_LO_LIB_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
@@ -251,6 +252,28 @@ mola_lo_load_profile() {
   # Profiles for datasets that publish a single sequence set this: there is
   # nothing to name on the command line, so an empty invocation is valid.
   MOLA_LO_PROFILE_NO_ARGS=0
+
+  # A caller's legacy PIPELINE_YAML is the same choice as
+  # MOLA_ODOMETRY_PIPELINE_YAML, so publish it under that name before the
+  # profile runs: a profile that picks its own pipeline then leaves it alone.
+  # Only an exported value counts, since a script that sources this library
+  # may use the name for a variable of its own. A value copied by an earlier
+  # load is not a choice of the caller: drop it, so a changed or removed
+  # PIPELINE_YAML takes effect.
+  if [ -n "${MOLA_LO_COPIED_PIPELINE_YAML:-}" ] &&
+    [ "${MOLA_ODOMETRY_PIPELINE_YAML:-}" = "$MOLA_LO_COPIED_PIPELINE_YAML" ]; then
+    unset MOLA_ODOMETRY_PIPELINE_YAML
+  fi
+  MOLA_LO_COPIED_PIPELINE_YAML=""
+  if [ -z "${MOLA_ODOMETRY_PIPELINE_YAML:-}" ]; then
+    local legacy_pipeline
+    legacy_pipeline=$(printenv PIPELINE_YAML || true)
+    if [ -n "$legacy_pipeline" ]; then
+      MOLA_ODOMETRY_PIPELINE_YAML=$legacy_pipeline
+      MOLA_LO_COPIED_PIPELINE_YAML=$legacy_pipeline
+      export MOLA_ODOMETRY_PIPELINE_YAML
+    fi
+  fi
 
   # shellcheck source=/dev/null
   source "$profile"
