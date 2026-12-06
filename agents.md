@@ -81,7 +81,8 @@ vehicle footprints, and it is better on legged and vehicle data.
 
 A profile may also pick the pipeline, by publishing
 `MOLA_ODOMETRY_PIPELINE_YAML` the same way. Only where a dataset has a measured
-reason to differ, and the evidence goes in the profile.
+reason to differ, and the evidence goes in the profile. A caller's exported legacy
+`PIPELINE_YAML` counts as that variable, set first.
 
 Adding a dataset means adding one profile plus two one-line wrappers, and
 listing it in `MOLA_LO_DATASET_WRAPPERS` in `CMakeLists.txt` (gui-only
