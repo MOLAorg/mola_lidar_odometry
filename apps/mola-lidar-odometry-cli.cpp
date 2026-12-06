@@ -1629,19 +1629,17 @@ int main_odometry(Cli & cli)
   };
 
   // Appends one sample of the state estimator's fused path at `tSample`, with the
-  // optional gravity/wall leveling. Used for the per-scan samples of the main
-  // loop and for the states produced after it by flushPendingLidarScans().
-  // `readWalls` must be false unless `tSample` is the newest registered scan: the
-  // wall reader's window always ends at the newest scan, so a reading for an
-  // older pose would include geometry from after it.
-  const auto appendFusedPathSample = [&](const mrpt::Clock::time_point & tSample, bool readWalls) {
+  // optional gravity/wall leveling. `tSample` must be the newest registered scan:
+  // the wall reader's window ends there, and some estimators keep only their
+  // latest state, so an older stamp would get an extrapolation from it.
+  const auto appendFusedPathSample = [&](const mrpt::Clock::time_point & tSample) {
     const auto st = stateEstimatorAsNavState->estimated_navstate(tSample, estimatorOutFrame);
     if (!st.has_value()) {
       return;
     }
     auto p = st->pose.mean;
     if (fusedLeveler) {
-      if (wallReader && readWalls) {
+      if (wallReader) {
         // A wall reading from the scans up to this pose comes first:
         std::optional<mola::WallUpReader::Reading> wr;
         {
@@ -1837,7 +1835,7 @@ int main_odometry(Cli & cli)
 
       const auto tSample = liodom->newestTrajectoryStamp().value_or(obs->timestamp);
       if (!lastFusedSampleStamp || tSample > *lastFusedSampleStamp) {
-        appendFusedPathSample(tSample, true);
+        appendFusedPathSample(tSample);
       }
     }
 
@@ -1857,16 +1855,13 @@ int main_odometry(Cli & cli)
   // below, or the tail of the trajectory is lost:
   liodom->flushPendingLidarScans();
 
-  // The flush above may have registered scans after the loop appended its last
-  // fused-path sample. Sample the states it produced too, or the scans that only
-  // get completed by the flush are missing from --output-tum-path-fused:
+  // The flush above may have registered scans after the loop's last fused-path
+  // sample. As for every step of the loop, sample the newest registered state,
+  // or the end of the run is missing from --output-tum-path-fused:
   if (outFusedPath) {
-    const auto trajectory = liodom->estimatedTrajectory();
-    for (auto it = trajectory.begin(); it != trajectory.end(); ++it) {
-      if (lastFusedSampleStamp && it->first <= *lastFusedSampleStamp) {
-        continue;
-      }
-      appendFusedPathSample(it->first, std::next(it) == trajectory.end());
+    const auto tNewest = liodom->newestTrajectoryStamp();
+    if (tNewest && (!lastFusedSampleStamp || *tNewest > *lastFusedSampleStamp)) {
+      appendFusedPathSample(*tNewest);
     }
   }
 
