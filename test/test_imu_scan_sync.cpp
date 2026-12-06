@@ -212,6 +212,30 @@ TEST(ScanImuWaitList, InfiniteCoverageReleasesEverything)
   EXPECT_EQ(list.size(), 0U);
 }
 
+// What flushPendingLidarScans() relies on to release the scans one at a time:
+// releasing up to the oldest scan's coverage end takes exactly that scan.
+TEST(ScanImuWaitList, FrontCoverageEndReleasesOneScanAtATime)
+{
+  mola::ScanImuWaitList list;
+  EXPECT_FALSE(list.front_coverage_end_time().has_value());
+
+  for (int i = 0; i < 3; i++) {
+    const double t = 1.0 + 0.1 * i;
+    list.add(t, {makeScan(t), t + 0.1});
+  }
+
+  for (int i = 0; i < 3; i++) {
+    const auto tEnd = list.front_coverage_end_time();
+    ASSERT_TRUE(tEnd.has_value());
+    EXPECT_NEAR(*tEnd, 1.1 + 0.1 * i, 1e-9);
+
+    const auto released = list.take_ready(*tEnd);
+    ASSERT_EQ(released.size(), 1U);
+    EXPECT_NEAR(released[0].imu_coverage_end_time, *tEnd, 1e-9);
+  }
+  EXPECT_FALSE(list.front_coverage_end_time().has_value());
+}
+
 // Once a scan has consumed up to some instant, a reading for an earlier one is
 // of no use: applying it would feed IMU data out of chronological order. This
 // is what a scan released without its IMU (a stalled IMU that later resumes)

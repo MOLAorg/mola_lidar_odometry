@@ -1852,17 +1852,18 @@ int main_odometry(Cli & cli)
 
   // The dataset is over, so scans still waiting for IMU data covering their
   // time span will never get it. Process them now, before reading the results
-  // below, or the tail of the trajectory is lost:
-  liodom->flushPendingLidarScans();
-
-  // The flush above may have registered scans after the loop's last fused-path
-  // sample. As for every step of the loop, sample the newest registered state,
-  // or the end of the run is missing from --output-tum-path-fused:
+  // below, or the tail of the trajectory is lost. Each scan the flush completes
+  // gets its fused-path sample right after it, as in the loop above, while the
+  // estimator still holds its state:
   if (outFusedPath) {
-    const auto tNewest = liodom->newestTrajectoryStamp();
-    if (tNewest && (!lastFusedSampleStamp || *tNewest > *lastFusedSampleStamp)) {
-      appendFusedPathSample(*tNewest);
-    }
+    liodom->flushPendingLidarScans([&]() {
+      const auto tNewest = liodom->newestTrajectoryStamp();
+      if (tNewest && (!lastFusedSampleStamp || *tNewest > *lastFusedSampleStamp)) {
+        appendFusedPathSample(*tNewest);
+      }
+    });
+  } else {
+    liodom->flushPendingLidarScans();
   }
 
   for (auto & m : extraModules) {

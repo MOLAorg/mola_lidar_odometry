@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace mola
@@ -159,6 +160,16 @@ public:
   }
 
   std::size_t size() const { return list_.size(); }
+
+  /** Coverage end time of the oldest waiting scan, the next one take_ready()
+   *  releases, or nothing if the list is empty. */
+  std::optional<double> front_coverage_end_time() const
+  {
+    if (list_.empty()) {
+      return {};
+    }
+    return list_.begin()->second.imu_coverage_end_time;
+  }
 
 private:
   std::multimap<double /*scan timestamp*/, Entry> list_;

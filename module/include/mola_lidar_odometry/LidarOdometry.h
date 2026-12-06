@@ -165,8 +165,13 @@ public:
      *  going through onQuit() need no explicit call.
      *  As during normal operation, only the freshest pending scan is actually
      *  processed; the older ones are accounted as dropped.
+     *
+     *  \param onEachScanDone Optional. With drop_stale_scans disabled, every
+     *  pending scan is processed, and they are then released one at a time, with
+     *  this called after each, once the worker is idle: the caller can read the
+     *  state each scan left. Otherwise it is called once, at the end.
      */
-  void flushPendingLidarScans();
+  void flushPendingLidarScans(const std::function<void()> & onEachScanDone = {});
 
   enum class AlignKind : uint8_t
   {

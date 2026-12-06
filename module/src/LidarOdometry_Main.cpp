@@ -310,30 +310,59 @@ void LidarOdometry::reset()
   initialize(lastInitConfig_);
 }
 
-void LidarOdometry::flushPendingLidarScans()
+void LidarOdometry::flushPendingLidarScans(const std::function<void()> & onEachScanDone)
 {
   using namespace std::chrono_literals;
 
-  // Infinity: release regardless of IMU coverage. The scans are waiting for
-  // data that will never arrive, so the alternative is to discard them.
-  {
-    auto fut = releaseLidarScansToWorker(std::numeric_limits<double>::infinity());
+  // Releases the waiting scans whose IMU coverage ends by `upToImuTime`, and
+  // blocks until the worker is idle:
+  const auto releaseAndWait = [this](double upToImuTime) {
+    {
+      auto fut = releaseLidarScansToWorker(upToImuTime);
 
-    if (fut.valid()) {
-      try {
-        fut.get();
-      } catch (const std::future_error &) {
-        // The pool discarded the task under its "keep freshest" policy, which
-        // breaks the promise. Nothing to wait for then.
+      if (fut.valid()) {
+        try {
+          fut.get();
+        } catch (const std::future_error &) {
+          // The pool discarded the task under its "keep freshest" policy, which
+          // breaks the promise. Nothing to wait for then.
+        }
       }
+      // The future goes out of scope here: a held future keeps the callable of
+      // a discarded task, hence its busy token, alive.
     }
-    // The future goes out of scope here: a held future keeps the callable of
-    // a discarded task, hence its busy token, alive.
+
+    // Anything else still in flight:
+    while (isBusy()) {
+      std::this_thread::sleep_for(1ms);
+    }
+  };
+
+  // Lossless mode processes every waiting scan: one at a time, so the caller
+  // can see the state each one leaves.
+  if (onEachScanDone && !params_.drop_stale_scans) {
+    for (;;) {
+      std::optional<double> nextCoverageEnd;
+      {
+        auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
+        nextCoverageEnd = worker_lidar_wait_for_imu_list_.front_coverage_end_time();
+      }
+      if (!nextCoverageEnd) {
+        break;
+      }
+      // Releases the oldest waiting scan, whatever IMU data did arrive:
+      releaseAndWait(*nextCoverageEnd);
+      onEachScanDone();
+    }
+    return;
   }
 
-  // Anything else still in flight:
-  while (isBusy()) {
-    std::this_thread::sleep_for(1ms);
+  // Infinity: release regardless of IMU coverage. The scans are waiting for
+  // data that will never arrive, so the alternative is to discard them.
+  releaseAndWait(std::numeric_limits<double>::infinity());
+
+  if (onEachScanDone) {
+    onEachScanDone();
   }
 }
 
