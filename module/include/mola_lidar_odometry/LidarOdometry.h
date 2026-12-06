@@ -2932,10 +2932,12 @@ private:
 
   /** Common implementation of releaseReadyLidarScansToWorker() and
    *  flushPendingLidarScans(): releases every waiting scan whose IMU coverage
-   *  end time is not beyond \a upToImuTime. Passing infinity releases them all,
-   *  which is what "no more input is coming" means.
+   *  end time is not beyond \a upToImuTime, the oldest \a maxScans of them at
+   *  most. Passing infinity releases them all, which is what "no more input is
+   *  coming" means.
    *  \return The submitted scan's future, or an invalid future if none was. */
-  std::future<void> releaseLidarScansToWorker(double upToImuTime);
+  std::future<void> releaseLidarScansToWorker(
+    double upToImuTime, std::size_t maxScans = std::numeric_limits<std::size_t>::max());
   mp2p_icp::metric_map_t::Ptr observationFromRawSensor(const mrpt::obs::CSensoryFrame & sf);
 
   /** Adds \a dt [s] to the per-point times ("t") of every point layer that

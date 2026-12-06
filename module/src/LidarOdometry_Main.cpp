@@ -314,11 +314,13 @@ void LidarOdometry::flushPendingLidarScans(const std::function<void()> & onEachS
 {
   using namespace std::chrono_literals;
 
-  // Releases the waiting scans whose IMU coverage ends by `upToImuTime`, and
-  // blocks until the worker is idle:
-  const auto releaseAndWait = [this](double upToImuTime) {
+  // Releases up to `maxScans` waiting scans, regardless of IMU coverage, and
+  // blocks until the worker is idle. Infinity as the coverage time: the scans are
+  // waiting for data that will never arrive, so the alternative is to discard
+  // them.
+  const auto releaseAndWait = [this](std::size_t maxScans) {
     {
-      auto fut = releaseLidarScansToWorker(upToImuTime);
+      auto fut = releaseLidarScansToWorker(std::numeric_limits<double>::infinity(), maxScans);
 
       if (fut.valid()) {
         try {
@@ -342,24 +344,19 @@ void LidarOdometry::flushPendingLidarScans(const std::function<void()> & onEachS
   // can see the state each one leaves.
   if (onEachScanDone && !params_.drop_stale_scans) {
     for (;;) {
-      std::optional<double> nextCoverageEnd;
       {
         auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
-        nextCoverageEnd = worker_lidar_wait_for_imu_list_.front_coverage_end_time();
+        if (worker_lidar_wait_for_imu_list_.size() == 0) {
+          break;
+        }
       }
-      if (!nextCoverageEnd) {
-        break;
-      }
-      // Releases the oldest waiting scan, whatever IMU data did arrive:
-      releaseAndWait(*nextCoverageEnd);
+      releaseAndWait(1);
       onEachScanDone();
     }
     return;
   }
 
-  // Infinity: release regardless of IMU coverage. The scans are waiting for
-  // data that will never arrive, so the alternative is to discard them.
-  releaseAndWait(std::numeric_limits<double>::infinity());
+  releaseAndWait(std::numeric_limits<std::size_t>::max());
 
   if (onEachScanDone) {
     onEachScanDone();

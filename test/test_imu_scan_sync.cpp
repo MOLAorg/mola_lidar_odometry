@@ -213,27 +213,29 @@ TEST(ScanImuWaitList, InfiniteCoverageReleasesEverything)
 }
 
 // What flushPendingLidarScans() relies on to release the scans one at a time:
-// releasing up to the oldest scan's coverage end takes exactly that scan.
-TEST(ScanImuWaitList, FrontCoverageEndReleasesOneScanAtATime)
+// a count limit takes exactly the oldest ones, even when the coverage ends are
+// not in the order of the scans (several LiDARs) or are equal.
+TEST(ScanImuWaitList, CountLimitReleasesTheOldestScansOnly)
 {
   mola::ScanImuWaitList list;
-  EXPECT_FALSE(list.front_coverage_end_time().has_value());
+  list.add(1.0, {makeScan(1.0), 1.3});
+  list.add(1.1, {makeScan(1.1), 1.2});
+  list.add(1.2, {makeScan(1.2), 1.3});
 
-  for (int i = 0; i < 3; i++) {
-    const double t = 1.0 + 0.1 * i;
-    list.add(t, {makeScan(t), t + 0.1});
-  }
-
-  for (int i = 0; i < 3; i++) {
-    const auto tEnd = list.front_coverage_end_time();
-    ASSERT_TRUE(tEnd.has_value());
-    EXPECT_NEAR(*tEnd, 1.1 + 0.1 * i, 1e-9);
-
-    const auto released = list.take_ready(*tEnd);
+  const double inf = std::numeric_limits<double>::infinity();
+  const double expectedEnds[] = {1.3, 1.2, 1.3};
+  for (const double expectedEnd : expectedEnds) {
+    const auto released = list.take_ready(inf, 1);
     ASSERT_EQ(released.size(), 1U);
-    EXPECT_NEAR(released[0].imu_coverage_end_time, *tEnd, 1e-9);
+    EXPECT_NEAR(released[0].imu_coverage_end_time, expectedEnd, 1e-9);
   }
-  EXPECT_FALSE(list.front_coverage_end_time().has_value());
+  EXPECT_EQ(list.size(), 0U);
+  EXPECT_TRUE(list.take_ready(inf, 1).empty());
+
+  // The limit does not release a scan that is not covered yet:
+  list.add(2.0, {makeScan(2.0), 2.1});
+  EXPECT_TRUE(list.take_ready(2.0, 1).empty());
+  EXPECT_EQ(list.size(), 1U);
 }
 
 // Once a scan has consumed up to some instant, a reading for an earlier one is
