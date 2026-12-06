@@ -262,9 +262,6 @@ void LidarOdometry::handleInitialLocalization()
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
           invalidateLocalMapRebuild();
 #endif
-          state_.gravity_calib_pitch_roll.reset();  // new map origin: recapture at next first KF
-          state_.gravity_calib_pose.reset();
-          state_.gravity_calib_first_available_time.reset();
           ASSERT_(state_.local_map->empty());
           {
             auto lckSM = mrpt::lockHelper(state_simplemap_mtx_);

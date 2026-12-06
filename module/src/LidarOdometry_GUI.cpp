@@ -1431,8 +1431,8 @@ void LidarOdometry::updateVisualizationGravityVector(
   const auto gravityPR = [this]() {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
     return state_.gravity_estimator.estimatedPitchRoll(
-      params_.imu_gravity_correction.averaging_samples,
-      params_.imu_gravity_correction.max_age_seconds);
+      MethodState::GravityEstimator::AVERAGING_SAMPLES,
+      MethodState::GravityEstimator::MAX_AGE_SECONDS);
   }();
 
   if (!gravityPR.has_value()) {

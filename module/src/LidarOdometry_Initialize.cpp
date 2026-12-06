@@ -363,36 +363,36 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     }
 
     if (cfg.has("imu_gravity_correction")) {
-      params_.imu_gravity_correction.initialize(cfg["imu_gravity_correction"]);
+      const auto & igc = cfg["imu_gravity_correction"];
+
+      // The IMU verticality constraint of the registration was removed. Its
+      // keys are accepted, so that older pipeline files still load, but ignored:
+      if (igc.isMap()) {
+        std::string ignored;
+        for (const auto & [k, v] : igc.asMapRange()) {
+          if (const auto key = k.as<std::string>(); key != "map_gravity") {
+            ignored += (ignored.empty() ? "" : ", ") + key;
+          }
+        }
+        if (!ignored.empty()) {
+          MRPT_LOG_WARN_STREAM(
+            "imu_gravity_correction: ignoring the removed parameter(s) "
+            << ignored
+            << ": the registration has no IMU verticality constraint any more. "
+               "Remove them from the pipeline file.");
+        }
+      }
+
+      params_.imu_gravity_correction.initialize(igc);
 
       if (params_.imu_gravity_correction.map_gravity.enabled) {
         state_.map_gravity.estimator.parameters.load_from(
           params_.imu_gravity_correction.map_gravity.estimator_params);
-        if (params_.imu_gravity_correction.map_gravity.log_only) {
-          MRPT_LOG_INFO(
-            "imu_gravity_correction.map_gravity enabled in LOG-ONLY mode: the "
-            "estimate is computed and logged but does not reach the verticality "
-            "reference, so the trajectory matches that of a disabled run.");
-        } else {
-          MRPT_LOG_INFO(
-            "imu_gravity_correction.map_gravity enabled: the verticality "
-            "reference will be estimated online instead of frozen at the first "
-            "keyframe.");
-        }
+        const auto & mg = params_.imu_gravity_correction.map_gravity;
+        MRPT_LOG_INFO_FMT(
+          "imu_gravity_correction.map_gravity enabled (log_only=%s, relevel_map_frame=%s).",
+          mg.log_only ? "true" : "false", mg.relevel_map_frame ? "true" : "false");
       }
-    }
-
-    // The odometry attitude source feeds the rank-2 prior's reading only. The
-    // legacy pose-prior path derives its tilt straight from the accelerometer,
-    // so leaving this silently ignored there would look like the setting had
-    // no effect.
-    if (
-      params_.imu_gravity_correction.odometry_attitude.enabled &&
-      !params_.imu_gravity_correction.use_rank2_prior) {
-      MRPT_LOG_WARN(
-        "imu_gravity_correction.odometry_attitude is enabled but "
-        "use_rank2_prior is false: the legacy pose-prior path reads the "
-        "accelerometer directly, so the odometry attitude will be ignored.");
     }
 
     if (c.has("initial_localization")) {

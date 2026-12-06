@@ -341,9 +341,9 @@ struct Cli
         .add_option(
           "--module-pose-as-observation", arg_moduleAttitudeLabel.value,
           "Republish each --module's own localization updates as a CObservationRobotPose under "
-          "this sensor label, so the LiDAR odometry can consume them directly (e.g. as the "
-          "verticality reference of imu_gravity_correction.odometry_attitude). Without this the "
-          "module reaches the odometry only through the state estimator's motion prior.")
+          "this sensor label, so the LiDAR odometry can consume them directly (e.g. as "
+          "deskew_odometry_sensor_label). Without this the module reaches the odometry only "
+          "through the state estimator's motion prior.")
         ->option_text("visual_odom_pose");
     arg_moduleParams.opt = cmd
                              .add_option(

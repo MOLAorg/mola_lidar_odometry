@@ -195,8 +195,7 @@ std::ostream * priorDiagStream()
       return {};
     }
     *f << "timestamp,align_kind,gate_pass,model_present,model_xyz_info_min,post_reloc,"
-          "prior_present,prior_weight,override_2d,override_legacy_gravity,gyro_prior,"
-          "gravity_prior,gravity_sigma_deg,gravity_info_share,quality,iters,icp_good,"
+          "prior_present,prior_weight,override_2d,gyro_prior,quality,iters,icp_good,"
           "gn_calls,gn_inner,chi2_cc,n_cc";
     for (const char * c : {"init", "prior", "final"}) {
       for (const char * a : {"x", "y", "z", "yaw", "pitch", "roll"}) {
@@ -568,23 +567,9 @@ void LidarOdometry::applyMapFrameRelevel()
     }
   }
 
-  // 6/6: an accelerometer verticality reference is now level by construction,
-  // and the map-gravity estimator's window was expressed in the frame just rotated.
+  // 6/6: the map-gravity estimator's window was expressed in the frame just rotated.
   {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-    if (state_.gravity_calib_from_odometry) {
-      // Captured from an odometry attitude source, whose vertical differs from
-      // the map's by a constant: it moves with the map frame instead.
-      if (state_.gravity_calib_pose) {
-        state_.gravity_calib_pose = b + *state_.gravity_calib_pose;
-      }
-    } else if (!(params_.imu_gravity_correction.odometry_attitude.enabled &&
-                 !state_.gravity_calib_pitch_roll.has_value())) {
-      state_.gravity_calib_pitch_roll = std::make_pair(0.0, 0.0);
-      state_.gravity_calib_pose = mrpt::poses::CPose3D::Identity();
-    }
-    // Otherwise still waiting for that source: it is captured later, in the new frame.
-
     auto & mg = state_.map_gravity;
     mg.estimator.reset();
     mg.preintegrator.reset_integration();
@@ -598,277 +583,6 @@ void LidarOdometry::applyMapFrameRelevel()
     "All map products from here on are gravity-aligned.",
     b.asString().c_str(),
     mrpt::RAD2DEG(mrpt::poses::Lie::SO<3>::log(b.getRotationMatrix()).norm()));
-}
-
-std::optional<mp2p_icp::GravityPrior> LidarOdometry::buildGravityPrior() const
-{
-  // Caller holds state_mtx_; gravity_estimator and map_gravity are fed by the
-  // IMU thread. Held across the whole body so the reading and the map-frame
-  // reference it is combined with come from one consistent snapshot:
-  auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-
-  // "Up" unit vector from (pitch, roll), matching the convention of
-  // GravityEstimator::estimatedPitchRoll(): pitch = asin(-u.x),
-  // roll = atan2(u.y, u.z). At rest the accelerometer's specific force points
-  // up, so this IS the measured gravity-up direction in the vehicle frame.
-  const auto upFrom = [](double p, double r) {
-    return mrpt::math::TVector3D(
-      -std::sin(p), std::cos(p) * std::sin(r), std::cos(p) * std::cos(r));
-  };
-
-  mp2p_icp::GravityPrior g;
-
-  // Where this scan's reading comes from: the odometry attitude source when
-  // one is configured and current, otherwise the accelerometer average. The
-  // odometry reading carries its own fixed sigma, since the adaptive widening
-  // below measures accelerometer dispersion and has nothing to say about an
-  // externally estimated attitude.
-  std::optional<double> readingSigmaRad;
-
-  const auto upOdom = state_.gravity_calib_from_odometry ? odometryUpBody() : std::nullopt;
-
-  if (upOdom.has_value()) {
-    g.up_body = *upOdom;
-    readingSigmaRad = mrpt::DEG2RAD(params_.imu_gravity_correction.odometry_attitude.sigma_deg);
-  } else if (state_.gravity_calib_from_odometry) {
-    // The map-origin reference was captured from the odometry source, so an
-    // accelerometer reading here would be measured against a different
-    // vertical: the constant offset between the two would stop being a gauge
-    // and become a tilt of the map frame, which is what capturing both from
-    // one source exists to prevent. Emitting no prior for this scan is the
-    // only consistent option while the source is silent.
-    return std::nullopt;
-  } else {
-    const auto pr = state_.gravity_estimator.estimatedPitchRoll(
-      params_.imu_gravity_correction.averaging_samples,
-      params_.imu_gravity_correction.max_age_seconds);
-    if (!pr.has_value()) {
-      return std::nullopt;
-    }
-    g.up_body = upFrom(pr->first, pr->second);
-  }
-
-  // Gravity direction expressed in the MAP frame. The map origin is not
-  // necessarily level (a tilted initial pose, or starting on a slope), so
-  // rotate the tilt captured there into map coordinates. No Euler algebra is
-  // involved: this is a plain vector rotation, valid at any yaw.
-  double extraSigmaRad = 0;
-  bool upMapFromEstimator = false;
-
-  // Preferred source: the online map-frame gravity estimate. It replaces the
-  // one-shot capture below, whose error is whatever the accelerometer average
-  // happened to be at the first keyframe and which never improves afterwards.
-  if (
-    params_.imu_gravity_correction.map_gravity.enabled &&
-    !params_.imu_gravity_correction.map_gravity.log_only && !state_.gravity_calib_from_odometry) {
-    if (const auto & r = state_.map_gravity.estimator.latest_result();
-        r.has_value() && r->converged) {
-      const auto & gm = r->gravity_in_map;
-      const double n = std::sqrt(gm.x * gm.x + gm.y * gm.y + gm.z * gm.z);
-      if (n > 1e-3) {
-        // gravity_in_map points DOWN, "up" is its negation.
-        g.up_map = {-gm.x / n, -gm.y / n, -gm.z / n};
-        upMapFromEstimator = true;
-        // The reference direction is itself uncertain; add its earned sigma to
-        // the per-scan reading's, instead of pretending the reference is exact.
-        extraSigmaRad = std::max(r->pitch_sigma, r->roll_sigma);
-      }
-    }
-  }
-
-  if (!upMapFromEstimator) {
-    if (state_.gravity_calib_pitch_roll.has_value()) {
-      const auto [pitch0, roll0] = *state_.gravity_calib_pitch_roll;
-      // Transport the reading through the pose it was taken at. That pose is
-      // the map origin whenever the capture succeeded on the first scan.
-      g.up_map = state_.gravity_calib_pose->rotateVector(upFrom(pitch0, roll0));
-    } else {
-      // No reference yet: assuming the map is level is a guess, not a fact,
-      // and it is wrong by the map's own tilt for as long as it lasts.
-      g.up_map = {0, 0, 1};
-    }
-  }
-
-  const double s = readingSigmaRad.value_or(effectiveGravitySigmaRad());
-  g.sigma_rad = std::sqrt(s * s + extraSigmaRad * extraSigmaRad);
-  return g;
-}
-
-std::optional<mrpt::math::TVector3D> LidarOdometry::odometryUpBody() const
-{
-  // Caller holds imu_state_mtx_, under which odom_attitude is written.
-  const auto & oa = params_.imu_gravity_correction.odometry_attitude;
-
-  if (!oa.enabled || !state_.odom_attitude.valid) {
-    return std::nullopt;
-  }
-
-  // Report nothing rather than a stale attitude: a source that stops
-  // publishing must not freeze the vertical at its last value for the rest of
-  // the run. What that degrades to is the caller's decision, since it depends
-  // on which source the map-origin reference was captured from.
-  if (oa.max_age_seconds > 0) {
-    const double age = latest_obs_time_.load() - state_.odom_attitude.timestamp;
-    if (age > oa.max_age_seconds) {
-      return std::nullopt;
-    }
-  }
-
-  return state_.odom_attitude.up_body;
-}
-
-void LidarOdometry::captureMapOriginVerticality(const mrpt::poses::CPose3D & poseAtCapture)
-{
-  // Caller holds state_mtx_; gravity_estimator is fed by the IMU thread:
-  auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-
-  if (!params_.imu_gravity_correction.enabled || state_.gravity_calib_pitch_roll.has_value()) {
-    return;
-  }
-
-  // A reading from the odometry attitude source has to be referenced against a
-  // map origin captured from that same source. Mixing the two turns the
-  // constant offset between them into a permanent tilt of the map frame, which
-  // is exactly what this reference exists to avoid. No dispersion gate applies
-  // here: the source publishes an already-filtered attitude rather than a raw
-  // specific force, so there is nothing to wait for.
-  //
-  // It does have to be waited FOR, though: the capture runs on the first scan,
-  // which routinely precedes the first odometry message. Without this the
-  // reference would come from the accelerometer and the readings from the
-  // odometry, i.e. the very mix described above.
-  const auto oaUp = odometryUpBody();
-
-  if (params_.imu_gravity_correction.odometry_attitude.enabled && !oaUp.has_value()) {
-    const double now = state_.last_obs_timestamp.has_value()
-                         ? mrpt::Clock::toDouble(*state_.last_obs_timestamp)
-                         : 0.0;
-
-    if (!state_.odom_attitude_wait_since.has_value()) {
-      state_.odom_attitude_wait_since = now;
-    }
-    const double waited = now - *state_.odom_attitude_wait_since;
-    const double timeout = params_.imu_gravity_correction.map_origin_capture_timeout;
-
-    if (timeout <= 0 || waited < timeout) {
-      MRPT_LOG_THROTTLE_INFO_FMT(
-        2.0,
-        "Deferring the map-origin verticality capture: waiting for odometry source '%s' (%.1f s)",
-        params_.imu_gravity_correction.odometry_attitude.sensor_label.c_str(), waited);
-      return;
-    }
-
-    MRPT_LOG_WARN_FMT(
-      "Odometry attitude source '%s' produced nothing in %.1f s: falling back to the "
-      "accelerometer for BOTH the map-origin reference and the per-scan reading, so the two "
-      "stay consistent.",
-      params_.imu_gravity_correction.odometry_attitude.sensor_label.c_str(), waited);
-  }
-
-  if (oaUp.has_value()) {
-    const auto & u = *oaUp;
-    state_.gravity_calib_pitch_roll =
-      std::make_pair(std::asin(std::clamp(-u.x, -1.0, 1.0)), std::atan2(u.y, u.z));
-    state_.gravity_calib_pose = poseAtCapture;
-    state_.gravity_calib_from_odometry = true;
-
-    const auto [pOdom, rOdom] = *state_.gravity_calib_pitch_roll;
-    MRPT_LOG_INFO_FMT(
-      "Map-origin verticality reference captured from the odometry attitude source '%s': "
-      "pitch=%.3f roll=%.3f deg (tilt %.3f deg), at pose [%s]",
-      params_.imu_gravity_correction.odometry_attitude.sensor_label.c_str(), mrpt::RAD2DEG(pOdom),
-      mrpt::RAD2DEG(rOdom),
-      mrpt::RAD2DEG(std::acos(std::clamp(std::cos(pOdom) * std::cos(rOdom), -1.0, 1.0))),
-      poseAtCapture.asString().c_str());
-    return;
-  }
-
-  const auto pr = state_.gravity_estimator.estimatedPitchRoll(
-    params_.imu_gravity_correction.averaging_samples,
-    params_.imu_gravity_correction.max_age_seconds);
-  if (!pr.has_value()) {
-    // Expected at the very first scan, where the IMU buffer holds only what
-    // arrived in the last few milliseconds. Retried on the next scan.
-    return;
-  }
-
-  // The data is there, but is it gravity? This one reading defines the map's vertical for the
-  // whole run, so defer it while the buffered directions disagree too much, the same way the
-  // capture is already retried when there is no data at all. Deferring forever is not an
-  // option either: a platform that is never still still needs a reference, so after a timeout
-  // the reading is taken as-is.
-  const double maxDisp =
-    mrpt::DEG2RAD(params_.imu_gravity_correction.map_origin_max_dispersion_deg);
-  bool takenOnTimeout = false;
-
-  if (maxDisp > 0) {
-    const auto disp = state_.gravity_estimator.directionDispersionSigma(
-      params_.imu_gravity_correction.max_age_seconds);
-
-    if (disp.has_value() && *disp > maxDisp) {
-      const double now = state_.last_obs_timestamp.has_value()
-                           ? mrpt::Clock::toDouble(*state_.last_obs_timestamp)
-                           : 0.0;
-
-      if (!state_.gravity_calib_first_available_time.has_value()) {
-        state_.gravity_calib_first_available_time = now;
-      }
-      const double waited = now - *state_.gravity_calib_first_available_time;
-      const double timeout = params_.imu_gravity_correction.map_origin_capture_timeout;
-
-      if (timeout <= 0 || waited < timeout) {
-        MRPT_LOG_THROTTLE_INFO_FMT(
-          2.0,
-          "Deferring the map-origin verticality capture: accelerometer dispersion %.2f deg > "
-          "%.2f deg (waited %.1f s)",
-          mrpt::RAD2DEG(*disp), mrpt::RAD2DEG(maxDisp), waited);
-        return;
-      }
-      takenOnTimeout = true;
-      MRPT_LOG_WARN_FMT(
-        "Taking the map-origin verticality reference after %.1f s with an accelerometer "
-        "dispersion of %.2f deg (> %.2f deg): the platform never became still, so the map's "
-        "vertical carries that motion.",
-        waited, mrpt::RAD2DEG(*disp), mrpt::RAD2DEG(maxDisp));
-    }
-  }
-
-  state_.gravity_calib_pitch_roll = pr;
-  state_.gravity_calib_pose = poseAtCapture;
-
-  // This reference decides the map's vertical for the whole run unless
-  // map_gravity takes over, so log what was captured and when: a run whose
-  // tilt behavior is questioned later starts here.
-  const auto [p0, r0] = *pr;
-  MRPT_LOG_INFO_FMT(
-    "Map-origin verticality reference captured from the accelerometer%s: "
-    "pitch=%.3f roll=%.3f deg (tilt %.3f deg), at pose [%s]",
-    takenOnTimeout ? " (on dispersion-gate timeout)" : "", mrpt::RAD2DEG(p0), mrpt::RAD2DEG(r0),
-    mrpt::RAD2DEG(std::acos(std::clamp(std::cos(p0) * std::cos(r0), -1.0, 1.0))),
-    poseAtCapture.asString().c_str());
-}
-
-double LidarOdometry::effectiveGravitySigmaRad() const
-{
-  // Caller holds state_mtx_; gravity_estimator is fed by the IMU thread:
-  auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-
-  const double sigma0 = mrpt::DEG2RAD(params_.imu_gravity_correction.sigma_deg);
-  if (!params_.imu_gravity_correction.adaptive_sigma) {
-    return sigma0;
-  }
-
-  // Add the MEASURED dispersion of the buffered gravity directions in
-  // quadrature. Quasi-static -> dispersion ~0 -> sigma ~= sigma0 (unchanged).
-  // Under real vehicle dynamics the accepted samples disagree, sigma grows, and
-  // the constraint self-silences instead of asserting an aliased tilt that the
-  // reading does not actually contain.
-  const auto disp = state_.gravity_estimator.directionDispersionSigma(
-    params_.imu_gravity_correction.max_age_seconds);
-  if (!disp.has_value()) {
-    return sigma0;
-  }
-  return std::sqrt(sigma0 * sigma0 + (*disp) * (*disp));
 }
 
 bool LidarOdometry::adaptiveDecimationSkips(
@@ -1260,7 +974,6 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
     // For the optional prior diagnostic log only:
     bool diagOverride2d = false;
-    bool diagOverrideLegacyGravity = false;
     bool diagGyroPrior = false;
 
     // Right after a re-localization the state estimator is not fed our poses
@@ -1346,93 +1059,6 @@ void LidarOdometry::processLidarScan(  // NOLINT
       params_.gyro_rotation_prior.enabled && state_.last_lidar_pose_stamp.has_value() &&
       state_.step_counter_post_relocalization == 0) {
       diagGyroPrior = applyGyroRotationPrior(in, mrpt::Clock::toDouble(scan_ref_time));
-    }
-
-    // Apply the IMU verticality constraint as a yaw-free, rank-2 observation
-    // handled by the solver itself: it constrains only the two tilt DOFs and
-    // never touches yaw or translation.
-    if (params_.imu_gravity_correction.enabled && params_.imu_gravity_correction.use_rank2_prior) {
-      in.gravityPrior = buildGravityPrior();
-      if (in.gravityPrior.has_value()) {
-        MRPT_LOG_DEBUG_FMT(
-          "IMU gravity (rank-2): up_body=[%.4f %.4f %.4f] up_map=[%.4f %.4f %.4f] sigma=%.2f deg",
-          in.gravityPrior->up_body.x, in.gravityPrior->up_body.y, in.gravityPrior->up_body.z,
-          in.gravityPrior->up_map.x, in.gravityPrior->up_map.y, in.gravityPrior->up_map.z,
-          mrpt::RAD2DEG(in.gravityPrior->sigma_rad));
-      }
-    }
-
-    // Legacy path: fold the gravity-derived pitch/roll into the SE(3) prior.
-    if (params_.imu_gravity_correction.enabled && !params_.imu_gravity_correction.use_rank2_prior) {
-      // gravity_estimator is fed by the IMU thread; one consistent snapshot for
-      // the reading, its dispersion and the buffer size logged below:
-      auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-
-      const auto gravityPR = state_.gravity_estimator.estimatedPitchRoll(
-        params_.imu_gravity_correction.averaging_samples,
-        params_.imu_gravity_correction.max_age_seconds);
-
-      if (gravityPR.has_value()) {
-        const auto [imu_pitch, imu_roll] = *gravityPR;
-
-        // The gravity estimator reports *absolute* tilt w.r.t. true vertical,
-        // but the map/global frame may not itself be exactly level (e.g. a
-        // tilted initial pose, or the vehicle starting
-        // on a slope). Re-express the absolute IMU tilt relative to the map
-        // frame using the tilt recorded at the map origin as a calibration
-        // offset. Both readings share the same (gauge) yaw=0 convention, which
-        // is valid since pitch/roll extracted from gravity alone are
-        // independent of the (unobservable) yaw used to express them.
-        double map_pitch = imu_pitch;
-        double map_roll = imu_roll;
-        if (state_.gravity_calib_pitch_roll.has_value()) {
-          const auto [pitch0, roll0] = *state_.gravity_calib_pitch_roll;
-
-          const mrpt::poses::CPose3D & R_map_veh0 = *state_.gravity_calib_pose;
-          const mrpt::poses::CPose3D R_grav_veh0(0, 0, 0, 0, pitch0, roll0);
-          const mrpt::poses::CPose3D R_grav_veh_t(0, 0, 0, 0, imu_pitch, imu_roll);
-
-          const mrpt::poses::CPose3D R_map_veh_t = R_map_veh0 + (-R_grav_veh0) + R_grav_veh_t;
-
-          map_pitch = R_map_veh_t.pitch();
-          map_roll = R_map_veh_t.roll();
-        }
-
-        if (!in.prior.has_value()) {
-          // Create a prior from current initial guess:
-          in.prior.emplace();
-          in.prior->mean = mrpt::poses::CPose3D(in.init_guess_local_wrt_global);
-          in.prior->cov_inv = mrpt::math::CMatrixDouble66::Zero();
-        }
-
-        // Override pitch & roll in the prior mean:
-        auto newMean = in.prior->mean;
-        newMean.setYawPitchRoll(newMean.yaw(), map_pitch, map_roll);
-        set_icp_prior_mean(*in.prior, newMean);
-
-        const double sigma_rad = effectiveGravitySigmaRad();
-        const double inv_var = 1.0 / (sigma_rad * sigma_rad);
-
-        // Gravity observes the two TILT axes only, and must leave yaw free.
-        //
-        // The ICP solver applies this information matrix to the residual
-        // log(P_prior^-1 * P_cur), i.e. in the SE(3) *Lie* tangent, whose
-        // rotation entries are the rotation-vector components
-        // [3]=w_x (~roll), [4]=w_y (~pitch), [5]=w_z (~yaw). That is NOT
-        // MRPT's (x,y,z,yaw,pitch,roll) Euler ordering used by
-        // CPose3DPDFGaussian elsewhere: the two swap indices 3 and 5. Writing
-        // "roll" at index 5 therefore pinned YAW to the motion model's own
-        // yaw and left roll completely unconstrained.
-        mrpt::keep_max(in.prior->cov_inv(3, 3), inv_var);  // roll  (w_x)
-        mrpt::keep_max(in.prior->cov_inv(4, 4), inv_var);  // pitch (w_y)
-        diagOverrideLegacyGravity = true;
-
-        MRPT_LOG_DEBUG_FMT(
-          "IMU gravity correction: pitch=%.2f deg, roll=%.2f deg "
-          "(sigma=%.1f deg, %zu samples)",
-          mrpt::RAD2DEG(imu_pitch), mrpt::RAD2DEG(imu_roll),
-          params_.imu_gravity_correction.sigma_deg, state_.gravity_estimator.acc_buffer.size());
-      }
     }
 
     // If we don't have a valid twist estimation, use a larger ICP
@@ -1559,8 +1185,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
       // Run ICP:
       icpCase.icp->align(
-        *observation, *state_.local_map, current_solution, icp_params, icp_result, in.prior,
-        std::nullopt /*outputDebugInfo*/, in.gravityPrior);
+        *observation, *state_.local_map, current_solution, icp_params, icp_result, in.prior);
 
       // A hook stop leaves the loop before its counter increments, so the
       // stopped iteration is not included in nIterations: count it here, or a
@@ -1795,10 +1420,6 @@ void LidarOdometry::processLidarScan(  // NOLINT
         xyzInfoMin =
           std::min({mm->pose.cov_inv(0, 0), mm->pose.cov_inv(1, 1), mm->pose.cov_inv(2, 2)});
       }
-      double gravitySigmaDeg = 0;
-      if (in.gravityPrior.has_value()) {
-        gravitySigmaDeg = mrpt::RAD2DEG(in.gravityPrior->sigma_rad);
-      }
       const auto & finalPose = icp_result.optimal_tf.mean;
       mrpt::poses::CPose3D priorMean = mrpt::poses::CPose3D(in.init_guess_local_wrt_global);
       mrpt::math::CMatrixDouble66 priorInf;
@@ -1815,10 +1436,8 @@ void LidarOdometry::processLidarScan(  // NOLINT
         << static_cast<int>(in.align_kind) << "," << (hasMotionModel ? 1 : 0) << "," << (mm ? 1 : 0)
         << "," << mrpt::format("%.9g", xyzInfoMin) << "," << state_.step_counter_post_relocalization
         << "," << (in.prior.has_value() ? 1 : 0) << "," << params_.icp_prior_weight << ","
-        << (diagOverride2d ? 1 : 0) << "," << (diagOverrideLegacyGravity ? 1 : 0) << ","
-        << (diagGyroPrior ? 1 : 0) << "," << (in.gravityPrior.has_value() ? 1 : 0) << ","
-        << gravitySigmaDeg << "," << icp_result.gravity_information_share << "," << out.goodness
-        << "," << out.icp_iterations << "," << (icpIsGood ? 1 : 0);
+        << (diagOverride2d ? 1 : 0) << "," << (diagGyroPrior ? 1 : 0) << "," << out.goodness << ","
+        << out.icp_iterations << "," << (icpIsGood ? 1 : 0);
       writeSolverDiagnostics(o);
       writePose(o, mrpt::poses::CPose3D(in.init_guess_local_wrt_global));
       writePose(o, priorMean);
@@ -1961,19 +1580,14 @@ void LidarOdometry::processLidarScan(  // NOLINT
       state_.estimated_trajectory.insert(scan_ref_time, state_.last_lidar_pose.mean);
     }
 
-    // Retry the map-origin verticality capture if the first keyframe was too
-    // early for the accelerometer buffer (no-op once captured).
     if (icpIsGood) {
-      captureMapOriginVerticality(state_.last_lidar_pose.mean);
       checkInitialLevel(mrpt::Clock::toDouble(scan_ref_time), state_.last_lidar_pose.mean);
     }
 
     // Close the preintegration interval at this newly-committed pose. Only on a
     // good ICP: the estimator trusts the odometry's RELATIVE attitude, so a
     // failed registration must not enter the window.
-    if (
-      icpIsGood && params_.imu_gravity_correction.enabled &&
-      params_.imu_gravity_correction.map_gravity.enabled && hasMotionModel) {
+    if (icpIsGood && params_.imu_gravity_correction.map_gravity.enabled && hasMotionModel) {
       closeMapGravityInterval(
         mrpt::Clock::toDouble(scan_ref_time), state_.last_lidar_pose.mean,
         state_.last_motion_model_output->twist);
@@ -2468,12 +2082,6 @@ void LidarOdometry::startMapAtFirstScan(
     state_.estimated_trajectory.insert(scan_ref_time, firstKfPose);
   }
 
-  // Record, once, the absolute IMU-derived tilt at the map origin (if
-  // available yet). This is the calibration offset needed to later
-  // re-express absolute IMU tilt readings relative to this (possibly
-  // non-level) map frame instead of true vertical:
-  captureMapOriginVerticality(firstKfPose);
-
   // Define the current robot pose at the first KF with minimal uncertainty
   // (cannot be zero).
   mrpt::poses::CPose3DPDFGaussian initPose;
@@ -2522,9 +2130,6 @@ void LidarOdometry::restartLocalMapFromScratch()
     state_.estimated_trajectory.clear();
   }
   state_.resetGuiPath();
-  state_.gravity_calib_pitch_roll.reset();  // new map origin: recapture at next first KF
-  state_.gravity_calib_pose.reset();
-  state_.gravity_calib_first_available_time.reset();
   state_.last_icp_was_good = true;
 
   // The vehicle may have moved since the estimator gave the initial pose:

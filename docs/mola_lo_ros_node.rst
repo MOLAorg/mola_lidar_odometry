@@ -206,21 +206,6 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
       If ``true``, the LiDAR pose is assumed to be at the origin (``base_link``).
       Leave ``false`` if you want to read the actual sensor pose from ``/tf``.
 
-    * ``imu_gravity_avg_samples`` (default ``20``):
-      Number of IMU samples to average when estimating the gravity direction for
-      pitch/roll correction.
-
-    * ``imu_gravity_correction`` (default ``true``):
-      Whether to use IMU accelerometer readings to constrain ICP pitch/roll (prevents
-      vertical drift; safe to leave enabled even without an IMU).
-
-    * ``imu_gravity_max_age`` (default ``2.0``):
-      Maximum age [seconds] of IMU samples used for gravity alignment. Older samples
-      are discarded.
-
-    * ``imu_gravity_sigma_deg`` (default ``2.0``):
-      Sigma [degrees] for the gravity-derived pitch/roll prior. Lower = more trust in IMU.
-
     * ``imu_topic_name`` (default ``imu``):
       Topic name to listen for ``Imu`` input (e.g. ``/imu``).
 

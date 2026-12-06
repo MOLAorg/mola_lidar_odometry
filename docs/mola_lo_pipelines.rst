@@ -409,7 +409,7 @@ reaches every pipeline at once.
      - all 3D
    * - ``imu-gravity.yaml``
      - ``MOLA_LO_BLOCK_IMU_GRAVITY``
-     - Verticality prior from the IMU (or from an odometry source), and online map-frame gravity estimation
+     - Online map-frame gravity estimation from the IMU (optional map-frame re-level)
      - GICP
    * - ``runtime.yaml``
      - ``MOLA_LO_BLOCK_RUNTIME``
@@ -767,57 +767,15 @@ Sensor inputs: IMU (optional)
   but you still want to use gyroscope for precise deskewing in LIO.
 
 
-IMU gravity correction (pitch/roll)
-"""""""""""""""""""""""""""""""""""""
-
-When an IMU is available, MOLA-LO can use the accelerometer readings to
-continuously estimate the gravity direction and inject it as a **pitch/roll
-constraint** into the ICP prior. This prevents vertical drift in the LiDAR
-odometry output without requiring a full factor-graph smoother.
-
-The feature averages recent accelerometer samples in a circular buffer,
-rotates the result to the vehicle frame using the IMU ``sensorPose``
-extrinsics, and derives pitch and roll from the gravity direction.
-
-.. note::
-
-   This feature acts on the ICP prior independently of the
-   ``StateEstimationSmoother`` gravity factor. Both can be active simultaneously.
-
-- ``MOLA_IMU_GRAVITY_CORRECTION`` (Default: ``true``): Set to ``false`` to disable
-  accelerometer-based pitch/roll correction of the ICP prior. Safe to leave
-  enabled even without an IMU: when no IMU data is present the correction is
-  silently skipped.
-
-- ``MOLA_IMU_GRAVITY_SIGMA_DEG`` (Default: ``2.0`` [deg]): Standard deviation of the
-  gravity-derived pitch/roll prior. Lower values give more trust to the IMU.
-  Typical range: 1-5 deg.
-
-- ``MOLA_IMU_GRAVITY_AVG_SAMPLES`` (Default: ``20``): Number of recent accelerometer
-  samples to average for the gravity estimate. The correction activates as soon as
-  3 samples are available, even if the full window has not filled yet.
-
-- ``MOLA_IMU_GRAVITY_MAX_AGE`` (Default: ``2.0`` [s]): Maximum age in seconds for
-  accelerometer samples used in the gravity average. Samples older than this are
-  discarded, ensuring the estimate reflects current orientation rather than stale
-  data. Set to ``0`` to disable age filtering.
-
-
 Sensor inputs: Wheels odometry (optional)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Wheel (or other) odometry readings are fused by the state estimator, not by the pipeline. The shipped
 launch files forward them under the **sensor label** ``MOLA_ODOM_SENSOR_LABEL`` (default ``odom_wheels``).
-The pipeline itself only uses an odometry label in these optional features:
+The pipeline itself uses an odometry label in optional features such as:
 
 - ``MOLA_DESKEW_ODOMETRY_NAME`` (Default: empty, disabled): **Sensor label** of an odometry source (e.g. leg
   or wheel odometry) whose velocity is used to de-skew each sweep, instead of the state estimator's.
-
-- ``MOLA_ODOM_VERTICALITY`` (Default: ``false``): use the attitude of an odometry source as a pitch/roll
-  constraint of the ICP prior, with ``MOLA_ODOM_VERTICALITY_LABEL`` (Default: ``odom_wheels``),
-  ``MOLA_ODOM_VERTICALITY_SIGMA_DEG`` (Default: ``1.0``) and ``MOLA_ODOM_VERTICALITY_MAX_AGE``
-  (Default: ``0.5`` [s]). That source must provide a full 3D pose (``nav_msgs/Odometry`` forwarded as a
-  robot pose), since planar odometry has no pitch or roll.
 
 Sensor inputs: GPS (GNSS) (optional)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -841,7 +799,7 @@ Sensor inputs: GPS (GNSS) (optional)
 - ``MOLA_ATTITUDE_IMU_NAME`` (Default: empty, disabled): **Sensor label** (or regex) of a second IMU whose
   readings are only stored into simple-map keyframes, instead of those of ``MOLA_IMU_NAME``. Use it for an external
   AHRS providing absolute attitude (azimuth), which ``mola-sm-georeferencing`` uses to observe the map yaw, while
-  the LiDAR's own IMU keeps doing de-skew and gravity alignment.
+  the LiDAR's own IMU keeps doing de-skew and the initial leveling.
   With ``mola-lidar-odometry-cli`` and rosbag2 input, setting the topic in ``MOLA_ATTITUDE_IMU_TOPIC`` is enough
   (the label ``imu_attitude`` is assigned automatically).
 
