@@ -197,8 +197,7 @@ std::ostream * priorDiagStream()
     *f << "timestamp,align_kind,gate_pass,model_present,model_xyz_info_min,post_reloc,"
           "prior_present,prior_weight,override_2d,override_legacy_gravity,gyro_prior,"
           "gravity_prior,gravity_sigma_deg,gravity_info_share,quality,iters,icp_good,"
-          "gn_calls,gn_inner,birge_active,birge_above_one,kappa_first,kappa_last,kappa_max,"
-          "chi2_cc,dof_cc,n_cc";
+          "gn_calls,gn_inner,chi2_cc,n_cc";
     for (const char * c : {"init", "prior", "final"}) {
       for (const char * a : {"x", "y", "z", "yaw", "pitch", "roll"}) {
         *f << "," << c << "_" << a;
@@ -242,7 +241,7 @@ void writePose(std::ostream & o, const mrpt::poses::CPose3D & p)
     << mrpt::format("%.9g", p.pitch()) << "," << mrpt::format("%.9g", p.roll());
 }
 
-/** The Gauss-Newton solver statistics of the last registration (Birge ratio),
+/** The Gauss-Newton solver statistics of the last registration (cov2cov chi2),
  *  or empty fields with an mp2p_icp that does not report them. */
 void resetSolverDiagnostics()
 {
@@ -255,12 +254,10 @@ void writeSolverDiagnostics(std::ostream & o)
 {
 #if defined(MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS)
   const auto gn = mp2p_icp::gauss_newton_diagnostics();
-  o << "," << gn.calls << "," << gn.inner_iterations << "," << gn.birge_active_iterations << ","
-    << gn.birge_above_one_iterations << "," << gn.first_kappa << "," << gn.last_kappa << ","
-    << gn.max_kappa << "," << gn.last_chi2_cov2cov << "," << gn.last_dof_cov2cov << ","
+  o << "," << gn.calls << "," << gn.inner_iterations << "," << gn.last_chi2_cov2cov << ","
     << gn.last_n_cov2cov;
 #else
-  o << ",,,,,,,,,,";
+  o << ",,,,";
 #endif
 }
 

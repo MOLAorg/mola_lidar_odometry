@@ -8,11 +8,11 @@
 #                 its cells (Matcher_VoxelCell)
 #
 # Both matchers write cov2cov pairings into the same set, so Solver_GaussNewton
-# sums them into one normal equation, under one robust kernel and one Birge
-# balance. A metric cell pairing carries 10-20x the information of a GICP one,
-# whose covariances are a shape (unit in-plane variance), not meters: the cell
-# block's share is set with MOLA_CELLS_WEIGHT (1/16, 1/4 and 1 make a cell pair
-# worth about 1, 4 and 16 GICP pairs).
+# sums them into one normal equation, under one robust kernel. A metric cell
+# pairing carries 10-20x the information of a GICP one, whose covariances are a
+# shape (unit in-plane variance), not meters: the cell block's share is set with
+# MOLA_CELLS_WEIGHT (1/16, 1/4 and 1 make a cell pair worth about 1, 4 and 16
+# GICP pairs).
 #
 # Two choices are blocks, selected with environment variables:
 #
