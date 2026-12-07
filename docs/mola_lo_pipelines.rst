@@ -746,6 +746,14 @@ Sensor inputs: LiDAR
   Euclidean sphere, which keeps the closest structure along the cube's diagonals (narrow stairwells and
   corridors). The hand-held dataset profiles set it to ``false``.
 
+- ``MOLA_SPARSE_SCAN_REFILTER`` (Default: ``true``): The range filter follows the observation radius of
+  recent scans, so when the sensor suddenly sees only nearby surfaces (e.g. a hand-held sensor brought
+  close to a wall), its minimum range can remove every point. If enabled, a scan whose ``decimated_for_icp``
+  layer keeps fewer than ``MOLA_SPARSE_SCAN_REFILTER_MIN_POINTS`` (Default: ``200``) points is filtered again
+  with the radius of that scan alone (the 0.98 quantile of its point norms, at least
+  ``MOLA_ABS_MIN_SENSOR_RANGE``), if smaller. Every parameter derived from ``ESTIMATED_OBSERVATION_RADIUS``
+  takes that radius for that scan only. Scans with enough points are not affected.
+
 Sensor inputs: IMU (optional)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
