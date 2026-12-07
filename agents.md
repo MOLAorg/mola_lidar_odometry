@@ -834,12 +834,13 @@ the pose freezes for the rest of the run. Two guards, both in
   included (a smoother started while moving predicted 3600 m/s within that
   second; ICP failed and the pose followed the prediction for 700 m).
 - `recoverFromStall()`: after `stall_recovery.after_n_scans` scans with neither
-  a good ICP nor a prediction, the local map restarts at the last registered
-  pose (`last_registered_lidar_pose`: a good ICP or the map start, not a pose
-  from predictions; the next scan seeds it, through the first-scan path) and
-  the estimator is reset. With `stall_recovery.restart_at_last_pose` (default
-  false) it restarts at `last_lidar_pose` instead, the last output pose, which
-  keeps the motion of plausible predictions made while ICP failed.
+  a good ICP nor a prediction, the local map restarts and the estimator is
+  reset. With `stall_recovery.restart_at_last_pose` (default true) it restarts
+  at `last_lidar_pose`, the last output pose, which keeps the motion of
+  plausible predictions made while ICP failed; with false, at the last
+  registered pose (`last_registered_lidar_pose`: a good ICP or the map start;
+  the next scan seeds it, through the first-scan path), which jumps back by the
+  motion made meanwhile.
 
 Both reset the estimator: a diverged smoother does not recover on its own.
 They call `resetNavStateMotion()`, i.e. `reset_motion()` where `mola_kernel` has
