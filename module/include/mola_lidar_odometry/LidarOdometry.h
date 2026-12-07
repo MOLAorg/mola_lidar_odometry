@@ -896,8 +896,9 @@ public:
 
       /// How long [s] the dispersion gate above may defer initialization before accepting the
       /// most recent window anyway, so a permanently dynamic start still initializes.
-      /// Measured in sensor time from the first IMU sample. Every LiDAR scan until then is
-      /// dropped, so this is also the trajectory lost on a start that is never still.
+      /// Measured in sensor time from the first IMU sample fed to the initial calibrator. LiDAR
+      /// scans are dropped while initialization is deferred, so this also bounds the trajectory
+      /// lost on a start where no window passes the gate.
       /// 0 waits indefinitely for a quiet window.
       double imu_initial_calibration_dispersion_timeout = 3.0;
 

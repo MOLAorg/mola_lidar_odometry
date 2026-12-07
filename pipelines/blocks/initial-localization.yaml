@@ -23,7 +23,7 @@ initial_localization:
   # not gravity. After the timeout it is accepted anyway, so a start that is
   # never still still initializes.
   imu_initial_calibration_max_dispersion_deg: "${MOLA_LO_INITIAL_IMU_MAX_DISPERSION|1.5}"
-  # No still window within this many seconds of the first IMU sample: accept the latest one.
+  # If no window passes the gate within this many seconds of IMU data, accept the latest one.
   imu_initial_calibration_dispersion_timeout: "${MOLA_LO_INITIAL_IMU_DISPERSION_TIMEOUT|3.0}"
   # The average is also tilted by any acceleration of the platform during it,
   # which its dispersion does not reveal if the acceleration is steady. So,
