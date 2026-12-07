@@ -17,7 +17,8 @@
  * @brief  The local map rebuilt from the keyframes of a central map, after one
  *         of its corrections: on a synthetic hall, with a central map that also
  *         has keyframes of an earlier visit to a place this run has not seen,
- *         at poses other than where their scans were taken (as corrected).
+ *         at poses other than where their scans were taken (as corrected) for
+ *         a point cloud local map.
  */
 
 #include <gtest/gtest.h>
@@ -32,6 +33,7 @@
 #include <mrpt/system/filesystem.h>
 
 #include <chrono>
+#include <condition_variable>
 #include <future>
 #include <mutex>
 #include <thread>
@@ -88,6 +90,29 @@ public:
     advertise_local_map_correction(c);
   }
 
+  /// From now on, a request for the keyframes waits for release_keyframe_requests().
+  void hold_keyframe_requests()
+  {
+    auto lck = mrpt::lockHelper(hold_mtx_);
+    hold_ = true;
+  }
+
+  /// Waits for a request for the keyframes to be on hold. False on timeout.
+  [[nodiscard]] bool wait_for_held_request(const std::chrono::seconds & timeout)
+  {
+    std::unique_lock<std::mutex> lck(hold_mtx_);
+    return hold_cv_.wait_for(lck, timeout, [this]() { return request_on_hold_; });
+  }
+
+  void release_keyframe_requests()
+  {
+    {
+      auto lck = mrpt::lockHelper(hold_mtx_);
+      hold_ = false;
+    }
+    hold_cv_.notify_all();
+  }
+
 private:
   struct Kf
   {
@@ -104,6 +129,15 @@ private:
   [[nodiscard]] std::optional<std::vector<LocalMapKeyframe>> local_map_keyframes_impl(
     KeyFrameID reference, double radius) const override
   {
+    {
+      std::unique_lock<std::mutex> lckHold(hold_mtx_);
+      if (hold_) {
+        request_on_hold_ = true;
+        hold_cv_.notify_all();
+        hold_cv_.wait(lckHold, [this]() { return !hold_; });
+        request_on_hold_ = false;
+      }
+    }
     auto lck = mrpt::lockHelper(mtx_);
     if (reference >= kfs_.size()) {
       return std::nullopt;
@@ -134,6 +168,11 @@ private:
   mutable std::mutex mtx_;
   std::vector<Kf> kfs_;
   std::vector<Kf> earlier_;
+
+  mutable std::mutex hold_mtx_;
+  mutable std::condition_variable hold_cv_;
+  bool hold_ = false;
+  mutable bool request_on_hold_ = false;
 };
 
 IMPLEMENTS_MRPT_OBJECT(MockCentralMap, ExecutableBase, mola)
@@ -192,6 +231,9 @@ std::size_t points_in_box(
 
 void reuses_earlier_visit_without_pose_jump(const std::string & pipelineFile, bool pointCloudMap)
 {
+  // The same sensor noise in every run:
+  mrpt::random::Randomize(1234);
+
   const auto world = unique_hall();
   // A diagonal run, so the reference keyframe is rotated:
   constexpr double YAW_DEG = 20.0;
@@ -210,22 +252,25 @@ void reuses_earlier_visit_without_pose_jump(const std::string & pipelineFile, bo
   auto central = std::make_shared<mola::MockCentralMap>();
   mola::MinimalModuleContainer moduleContainer = {{liodom, stateEstimator, central}};
 
-  // A pillar side only visible from the north (the run goes south of it). The
-  // central map has the earlier keyframes 0.3 m north of where their scans were
-  // taken, so that side must appear in the rebuilt map 0.3 m north too:
+  // A pillar side only visible from the north (the run goes south of it). For
+  // a point cloud map, the central map has the earlier keyframes 0.3 m north of
+  // where their scans were taken, so that side must appear in the rebuilt map
+  // 0.3 m north too. Other map classes merge both visits where they overlap,
+  // and two copies of the hall 0.3 m apart would pull the odometry between
+  // them: for those, the earlier keyframes are where their scans were taken.
   constexpr double PILLAR_X = 35.0;
   constexpr double PILLAR_NORTH_Y = 21.3;
-  constexpr double SHIFT_Y = 0.3;
+  const double shiftY = pointCloudMap ? 0.3 : 0.0;
   const mrpt::math::TPoint3D trueFaceLo(PILLAR_X - 0.2, PILLAR_NORTH_Y - 0.1, 0.3);
   const mrpt::math::TPoint3D trueFaceHi(PILLAR_X + 0.2, PILLAR_NORTH_Y + 0.1, 2.5);
-  const mrpt::math::TPoint3D shiftedFaceLo(PILLAR_X - 0.2, PILLAR_NORTH_Y + SHIFT_Y - 0.1, 0.3);
-  const mrpt::math::TPoint3D shiftedFaceHi(PILLAR_X + 0.2, PILLAR_NORTH_Y + SHIFT_Y + 0.1, 2.5);
+  const mrpt::math::TPoint3D shiftedFaceLo(PILLAR_X - 0.2, PILLAR_NORTH_Y + shiftY - 0.1, 0.3);
+  const mrpt::math::TPoint3D shiftedFaceHi(PILLAR_X + 0.2, PILLAR_NORTH_Y + shiftY + 0.1, 2.5);
   for (const auto & pose :
        {CPose3D::FromXYZYawPitchRoll(37.0, 23.0, 0, M_PI, 0, 0),
         CPose3D::FromXYZYawPitchRoll(33.0, 23.0, 0, M_PI, 0, 0)}) {
     mrpt::obs::CSensoryFrame sf;
     sf.insert(scan(world, pose, 1.0));
-    central->add_earlier_keyframe(CPose3D::FromTranslation(0, SHIFT_Y, 0) + pose, sf);
+    central->add_earlier_keyframe(CPose3D::FromTranslation(0, shiftY, 0) + pose, sf);
   }
 
   stateEstimator->setMinLoggingLevel(mrpt::system::LVL_WARN);
@@ -267,20 +312,25 @@ void reuses_earlier_visit_without_pose_jump(const std::string & pipelineFile, bo
   const auto nTrueBefore = points_in_box(before, trueFaceLo, trueFaceHi);
   const auto nShiftedBefore = points_in_box(before, shiftedFaceLo, shiftedFaceHi);
 
-  // The vehicle goes on while the map is rebuilt in the background:
-  central->correct();
+  // The vehicle goes on while the map is rebuilt in the background. The
+  // rebuild waits for its keyframes during a fixed number of scans, so the run
+  // does not depend on how fast each thread is:
+  constexpr int SCANS_DURING_REBUILD = 3;
   int steps = 40;
+  central->hold_keyframe_requests();
+  central->correct();
+  const bool rebuildStarted = central->wait_for_held_request(std::chrono::seconds(60));
+  if (rebuildStarted) {
+    drive(SCANS_DURING_REBUILD);
+    steps += SCANS_DURING_REBUILD;
+  }
+  central->release_keyframe_requests();
+  ASSERT_TRUE(rebuildStarted);
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
   while (liodom->localMapRebuildCount() == 0 && std::chrono::steady_clock::now() < deadline) {
-    if (steps < 100) {
-      drive(1);
-      steps++;
-    } else {
-      std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   ASSERT_EQ(liodom->localMapRebuildCount(), 1U);
-  std::cout << "Rebuilt after " << (steps - 40) << " more scans\n";
 
   const auto after = save_local_map(*liodom);
   const auto nTrueAfter = points_in_box(after, trueFaceLo, trueFaceHi);
