@@ -16,7 +16,8 @@
  * @file   test_robustness.cpp
  * @brief  Error and concurrency paths of LidarOdometry on synthetic data:
  *         empty scans, invalid input, reset(), optimize_twist, GNSS input,
- *         map saving and settings changes while scans are being processed.
+ *         map saving, stall recovery and settings changes while scans are
+ *         being processed.
  *         Best run under ASan/TSan too.
  */
 
@@ -37,14 +38,17 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <future>
 #include <limits>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -124,6 +128,42 @@ struct Fixture
     ASSERT_TRUE(last.has_value());
   }
 };
+
+// Points well above every wall: nothing in the map to pair them with, so the
+// registration fails while the motion model may still predict.
+mrpt::obs::CObservationPointCloud::Ptr unmatchableScan(double t)
+{
+  auto obs = mrpt::obs::CObservationPointCloud::Create();
+  obs->sensorLabel = "lidar";
+  obs->timestamp = mrpt::Clock::fromDouble(t);
+  auto pts = mrpt::maps::CSimplePointsMap::Create();
+  constexpr int kNumPoints = 3000;
+  for (int i = 0; i < kNumPoints; i++) {
+    const double a = 2 * M_PI * i / kNumPoints;
+    pts->insertPoint(
+      static_cast<float>(10 * std::cos(a)), static_cast<float>(10 * std::sin(a)),
+      static_cast<float>(8.0 + (i % 10)));
+  }
+  obs->pointcloud = pts;
+  return obs;
+}
+
+// Trajectory pose nearest to a scan time:
+mrpt::poses::CPose3D poseAt(const mrpt::poses::CPose3DInterpolator & traj, double t)
+{
+  std::optional<mrpt::poses::CPose3D> best;
+  double bestDt = 0;
+  for (const auto & [stamp, pose] : traj) {
+    const double dt = std::abs(mrpt::Clock::toDouble(stamp) - t);
+    if (!best || dt < bestDt) {
+      best = mrpt::poses::CPose3D(pose);
+      bestDt = dt;
+    }
+  }
+  EXPECT_TRUE(best.has_value());
+  EXPECT_LT(bestDt, 1e-3);
+  return best.value_or(mrpt::poses::CPose3D());
+}
 
 mrpt::obs::CObservationPointCloud::Ptr emptyScan(double t)
 {
@@ -721,4 +761,56 @@ TEST(Robustness, LocalMapDiagnosticsPointsDefault)
   EXPECT_EQ(values.at("num_layers"), "1");
   EXPECT_NE(values.at("points.localmap"), "n/a");
   EXPECT_NE(values.at("total_points"), "n/a");
+}
+
+// Registration is lost while the motion model still predicts; once the
+// predictions expire, the stall recovery restarts the local map. By default at
+// the last registered pose; with restart_at_last_pose, at the last output pose,
+// which keeps the motion predicted meanwhile.
+TEST(Robustness, StallRecoveryRestartPose)
+{
+  for (const bool atLastPose : {false, true}) {
+    SCOPED_TRACE(atLastPose ? "restart_at_last_pose" : "default");
+    // Declared before the fixture: the module still logs while destroyed.
+    std::atomic_int recoveries = 0;
+    Fixture f;
+    f.liodom->params_.stall_recovery.restart_at_last_pose = atLastPose;
+
+    f.liodom->setVerbosityLevelForCallbacks(mrpt::system::LVL_WARN);
+    f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+      if (msg.find("Registration stalled") != std::string_view::npos) {
+        recoveries++;
+        EXPECT_NE(
+          msg.find(atLastPose ? "at the last output pose" : "at the last registered pose"),
+          std::string_view::npos);
+      }
+    });
+
+    constexpr int kGood = 15;
+    f.feedScans(0, kGood);
+    const auto lastRegistered = poseAt(f.liodom->estimatedTrajectory(), scanTime(kGood - 1));
+
+    int recoveryScan = -1;
+    for (int i = kGood; i < kNumScans + 10 && recoveryScan < 0; i++) {
+      f.liodom->onNewObservation(unmatchableScan(scanTime(i)));
+      wait_idle(*f.liodom);
+      if (recoveries > 0) {
+        recoveryScan = i;
+      }
+    }
+    ASSERT_GE(recoveryScan, 0) << "no stall recovery";
+    EXPECT_EQ(recoveries, 1);
+
+    // Stalled scans add no pose, so the last output pose is the newest one:
+    const auto lastOutput = mrpt::poses::CPose3D(f.liodom->estimatedTrajectory().rbegin()->second);
+
+    // The next scan starts the new map at the restart pose:
+    f.feedScan(recoveryScan + 1);
+    const auto restart = poseAt(f.liodom->estimatedTrajectory(), scanTime(recoveryScan + 1));
+
+    // The predictions moved the pose before they expired:
+    EXPECT_GT(lastOutput.distanceTo(lastRegistered), 0.5);
+    const auto & expected = atLastPose ? lastOutput : lastRegistered;
+    EXPECT_NEAR(restart.distanceTo(expected), 0.0, 1e-6);
+  }
 }
