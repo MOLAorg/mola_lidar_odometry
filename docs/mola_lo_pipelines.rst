@@ -935,8 +935,12 @@ Prediction plausibility and stall recovery
 
 - ``MOLA_STALL_RECOVERY`` (Default: ``true``): If ICP fails and there is no usable prediction, the pose cannot move,
   and no later scan can register against the map either. After ``MOLA_STALL_RECOVERY_AFTER_N_SCANS`` (Default:
-  ``5``) such consecutive scans, the local map restarts at the last pose and the state estimator is reset. The
-  trajectory is kept. Never applied to a loaded map, or with local map updates disabled.
+  ``5``) such consecutive scans, the local map restarts at the last registered pose and the state estimator is
+  reset. The trajectory is kept. Never applied to a loaded map, or with local map updates disabled.
+
+- ``MOLA_STALL_RECOVERY_AT_LAST_POSE`` (Default: ``false``): Restart the local map at the last output pose instead of
+  the last registered one. That pose may come from predictions: this helps when registration was lost while the
+  predictions stayed plausible, since they carry the motion made meanwhile; it hurts if the predictions ran away.
 
 
 Local map update

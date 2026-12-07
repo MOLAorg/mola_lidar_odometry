@@ -2440,10 +2440,11 @@ void LidarOdometry::restartPlausibilityCheck()
 
 void LidarOdometry::recoverFromStall()
 {
+  const bool atLastPose = params_.stall_recovery.restart_at_last_pose;
   MRPT_LOG_WARN_FMT(
     "Registration stalled for %u scans without a usable prediction: restarting the local map "
-    "at the last registered pose and resetting the state estimator",
-    state_.consecutive_stalled_scans);
+    "at the last %s pose and resetting the state estimator",
+    state_.consecutive_stalled_scans, atLastPose ? "output" : "registered");
 
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
   invalidateLocalMapRebuild();
@@ -2454,8 +2455,12 @@ void LidarOdometry::recoverFromStall()
   }
   // The next scan starts the new map at the last registered pose, as a first
   // scan does: poses since then came from predictions, which may have run
-  // away. The trajectory is kept:
-  state_.initial_pose = state_.last_registered_lidar_pose.value_or(state_.last_lidar_pose.mean);
+  // away. Optionally, at the last output pose instead: predictions that stayed
+  // plausible carry the motion made while registration failed. The trajectory
+  // is kept:
+  state_.initial_pose = atLastPose
+                          ? state_.last_lidar_pose.mean
+                          : state_.last_registered_lidar_pose.value_or(state_.last_lidar_pose.mean);
   state_.kf_decider_local_map.reset();
   state_.kf_decider_between_keyframes.reset();
 
