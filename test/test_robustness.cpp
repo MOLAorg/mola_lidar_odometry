@@ -260,6 +260,141 @@ TEST(Robustness, OptimizeTwistRespectsMaxCorrections)
   EXPECT_GT(maxSeen, 0.0);
 }
 
+namespace
+{
+// A scan of the hall plus a ring of returns 100 m away, which keeps the
+// observation radius, and with it the minimum range, large:
+mrpt::obs::CObservationPointCloud::Ptr scanWithFarRing(const World & world, int i)
+{
+  auto obs = scan(world, pathPose(i), scanTime(i));
+  for (int az = 0; az < 360; az++) {
+    const double a = mrpt::DEG2RAD(static_cast<double>(az));
+    obs->pointcloud->insertPoint(
+      static_cast<float>(100.0 * std::cos(a)), static_cast<float>(100.0 * std::sin(a)), 0.0f);
+  }
+  return obs;
+}
+
+// Only the returns within `maxRange` (L-infinity, vehicle frame) of a scan of
+// the hall, as when the sensor suddenly sees only nearby surfaces:
+mrpt::obs::CObservationPointCloud::Ptr nearOnlyScan(const World & world, int i, double maxRange)
+{
+  auto obs = scan(world, pathPose(i), scanTime(i));
+  auto near = mrpt::maps::CSimplePointsMap::Create();
+  const auto & xs = obs->pointcloud->getPointsBufferRef_x();
+  const auto & ys = obs->pointcloud->getPointsBufferRef_y();
+  const auto & zs = obs->pointcloud->getPointsBufferRef_z();
+  for (size_t k = 0; k < xs.size(); k++) {
+    const auto p = obs->sensorPose.composePoint(mrpt::math::TPoint3D(xs[k], ys[k], zs[k]));
+    if (std::max({std::abs(p.x), std::abs(p.y), std::abs(p.z)}) < maxRange) {
+      near->insertPoint(xs[k], ys[k], zs[k]);
+    }
+  }
+  obs->pointcloud = near;
+  return obs;
+}
+
+struct TraceRow
+{
+  double timestamp = 0;
+  double radius = 0;
+  double icpQuality = 0;
+  double icpIterations = 0;
+};
+
+std::vector<TraceRow> readTraces(const std::string & file)
+{
+  std::vector<TraceRow> rows;
+  std::ifstream csv(file);
+  std::string line;
+  if (!std::getline(csv, line)) {
+    return rows;
+  }
+  std::vector<std::string> columns;
+  mrpt::system::tokenize(line, ",", columns);
+  const auto column = [&](const char * name) {
+    const auto it = std::find(columns.begin(), columns.end(), std::string("\"") + name + "\"");
+    return it == columns.end() ? columns.size()
+                               : static_cast<size_t>(std::distance(columns.begin(), it));
+  };
+  const auto cT = column("timestamp");
+  const auto cR = column("ESTIMATED_OBSERVATION_RADIUS");
+  const auto cQ = column("icp_quality");
+  const auto cI = column("icp_iterations");
+  if (
+    cT == columns.size() || cR == columns.size() || cQ == columns.size() || cI == columns.size()) {
+    return rows;
+  }
+  while (std::getline(csv, line)) {
+    std::vector<std::string> cells;
+    mrpt::system::tokenize(line, ",", cells);
+    if (cells.size() != columns.size()) {
+      continue;
+    }
+    rows.push_back(
+      {std::stod(cells[cT]), std::stod(cells[cR]), std::stod(cells[cQ]), std::stod(cells[cI])});
+  }
+  return rows;
+}
+
+// Feeds scans with the far ring, then scans of only the returns inside the
+// minimum range that the far ring sets, and returns the traces of the latter.
+std::vector<TraceRow> runNearOnlyScans(const bool refilter)
+{
+  constexpr int kNormalScans = 10;
+  constexpr int kNearScans = 4;
+  constexpr double kNearRange = 3.5;  // [m] less than the minimum range, about 4 m
+
+  const auto traces = mrpt::system::getTempFileName() + "_traces.csv";
+  {
+    Fixture f(false, traces);
+    f.liodom->params_.sparse_scan_refilter.enabled = refilter;
+    for (int i = 0; i < kNormalScans; i++) {
+      f.liodom->onNewObservation(scanWithFarRing(f.world, i));
+      wait_idle(*f.liodom);
+    }
+    for (int i = kNormalScans; i < kNormalScans + kNearScans; i++) {
+      f.liodom->onNewObservation(nearOnlyScan(f.world, i, kNearRange));
+      wait_idle(*f.liodom);
+    }
+  }
+  std::vector<TraceRow> near;
+  for (const auto & r : readTraces(traces)) {
+    if (r.timestamp >= scanTime(kNormalScans) - 0.05) {
+      near.push_back(r);
+    }
+  }
+  return near;
+}
+}  // namespace
+
+// A scan that sees only nearby surfaces, while the observation radius still
+// follows earlier scans of a much larger scene: the minimum range derived from
+// that radius removes every point. It must be filtered again with its own
+// radius, which leaves points to register.
+TEST(Robustness, SparseScanIsFilteredAgainWithItsOwnRadius)
+{
+  const auto without = runNearOnlyScans(false);
+  ASSERT_FALSE(without.empty());
+  for (const auto & r : without) {
+    EXPECT_GT(r.radius, 50.0);
+    EXPECT_EQ(r.icpIterations, 0.0);  // nothing to register
+    EXPECT_EQ(r.icpQuality, 0.0);
+  }
+
+  const auto with = runNearOnlyScans(true);
+  ASSERT_EQ(with.size(), without.size());
+  double bestQuality = 0;
+  for (const auto & r : with) {
+    EXPECT_LT(r.radius, 10.0);
+    EXPECT_GT(r.icpIterations, 0.0);
+    bestQuality = std::max(bestQuality, r.icpQuality);
+  }
+  // Floor and one pillar only: the registration may need the search radius
+  // to grow first, but it must recover.
+  EXPECT_GT(bestQuality, 0.5);
+}
+
 // GNSS arriving from another input thread while scans are processed and
 // keyframes are added to the simplemap.
 TEST(Robustness, GnssWhileBuildingSimplemap)

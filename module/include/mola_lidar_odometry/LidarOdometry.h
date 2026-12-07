@@ -306,6 +306,28 @@ public:
      */
     uint32_t observation_radius_quantile_max_samples = 8000;
 
+    /** A second filtering pass for a scan that leaves almost nothing to
+     * register. The range filter (and anything else derived from
+     * ESTIMATED_OBSERVATION_RADIUS) follows the radius of recent scans, so when
+     * the sensor suddenly sees only nearby surfaces, the minimum range can cut
+     * every point for several scans. If the layer `check_layer_name` comes out
+     * of the filters with fewer than `minimum_point_count` points, the scan is
+     * filtered again with the radius of this scan alone (the `radius_quantile`
+     * of its point norms, at least `absolute_minimum_observation_radius`), if
+     * that is smaller. That radius stays in the pipeline variables for the rest
+     * of this scan only; the estimate of the radius is updated as usual.
+     */
+    struct SparseScanRefilter
+    {
+      bool enabled = true;
+      std::string check_layer_name = "decimated_for_icp";
+      uint32_t minimum_point_count = 200;
+      double radius_quantile = 0.98;
+
+      void initialize(const Yaml & cfg);
+    };
+    SparseScanRefilter sparse_scan_refilter;
+
     /** If enabled (slower), vehicle twist will be optimized during ICP
          *  enabling better and more robust odometry in high dynamics motion.
          */
@@ -1729,6 +1751,8 @@ private:
     size_t registration_gate_rejected = 0;
     size_t motion_model_implausible = 0;
     size_t stall_recoveries = 0;
+    /// Scans filtered again for leaving too few points (sparse_scan_refilter):
+    size_t sparse_scan_refilters = 0;
     /// Scans with per-point time outliers, and points removed for that:
     size_t point_time_outlier_scans = 0;
     size_t point_time_outlier_points = 0;
@@ -2412,6 +2436,19 @@ private:
   /// Returns nothing if the scan must be discarded. Caller must hold state_mtx_.
   std::optional<PreprocessedScan> preprocessScan(
     const CObservation & obs, const mrpt::obs::CSensoryFrame & sf);
+
+  /// The de-skew (if `useEarlyDeskew`) and the two filter passes of
+  /// preprocessScan(), in place. `fullCloud` gets the whole de-skewed cloud,
+  /// if any.
+  void applyObservationFilters(
+    mp2p_icp::metric_map_t & observation, bool useEarlyDeskew,
+    mrpt::maps::CPointsMap::Ptr & fullCloud);
+
+  /// Parameters::sparse_scan_refilter: the observation radius to filter this
+  /// scan again with, or nothing if its filtered layers have enough points or a
+  /// smaller radius would not help. `unfiltered` holds the input of the filters.
+  std::optional<double> sparseScanRadius(
+    const mp2p_icp::metric_map_t & filtered, const mp2p_icp::metric_map_t & unfiltered) const;
 
   /// Puts the first keyframe at the initial pose: trajectory, state estimator,
   /// and the simplemap keyframe decider. The caller

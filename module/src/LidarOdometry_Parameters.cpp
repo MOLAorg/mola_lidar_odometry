@@ -136,6 +136,19 @@ void LidarOdometry::Parameters::StallRecovery::initialize(const Yaml & cfg)
     mrpt::format("stall_recovery: after_n_scans (%u) must be >= 1", after_n_scans));
 }
 
+void LidarOdometry::Parameters::SparseScanRefilter::initialize(const Yaml & cfg)
+{
+  YAML_LOAD_OPT(enabled, bool);
+  YAML_LOAD_OPT(check_layer_name, std::string);
+  YAML_LOAD_OPT(minimum_point_count, uint32_t);
+  YAML_LOAD_OPT(radius_quantile, double);
+
+  ASSERTMSG_(
+    radius_quantile > 0.0 && radius_quantile <= 1.0,
+    mrpt::format(
+      "sparse_scan_refilter: radius_quantile (%.3f) must be in (0, 1]", radius_quantile));
+}
+
 void LidarOdometry::Parameters::PriorCovFromInnovation::initialize(const Yaml & cfg)
 {
   YAML_LOAD_OPT(enabled, bool);
