@@ -1811,12 +1811,15 @@ We use colcon, the ROS2 build tool, and mola_common with utility cmake helpers.
   `MOLA_MODULES_LIB_PATH` points at the build tree so the module under test is
   loaded. Every launch YAML must keep its GUI behind `MOLA_WITH_GUI`.
 - `test_ros2_local_map_publishing` (`launch_testing`): the real
-  `ros2-lidar-odometry.launch.py`, headless, fed by `ros2 bag play --loop` of
-  the rslidar MCAP. Parametrized on the `publish_local_map` launch argument
+  `ros2-lidar-odometry.launch.py`, headless, fed by the test node itself with
+  the scans of the rslidar MCAP: once LO has subscribed (`lidar_qos_reliability:=reliable`,
+  best effort loses most of these large clouds), back and forth, restamped at a
+  constant rate. Not by `ros2 bag play --loop`: its timestamps go backwards at
+  each pass, and LO drops every scan older than the last one it processed.
+  Parametrized on the `publish_local_map` launch argument
   (`MOLA_PUBLISH_LOCAL_MAP`): a non-empty `PointCloud2` must arrive on
   `/lidar_odometry/localmap_points` (the bridge appends `_points`), or none
-  while `/lidar_odometry/pose` keeps arriving. Only the first bag pass is
-  mapped (looping makes timestamps go backwards). It subscribes reliable +
+  while `/lidar_odometry/pose` keeps arriving. It subscribes reliable +
   transient-local, as the map QoS: a best-effort subscriber lost the few
   large clouds under default Fast DDS.
 

@@ -82,6 +82,7 @@
   <test_depend>launch_testing_ros</test_depend>
   <test_depend>rosbag2_interfaces</test_depend>
   <test_depend>ros2bag</test_depend>
+  <test_depend>rosbag2_py</test_depend>
   <test_depend>rclpy</test_depend>
   <test_depend>sensor_msgs</test_depend>
   <test_depend>nav_msgs</test_depend>
