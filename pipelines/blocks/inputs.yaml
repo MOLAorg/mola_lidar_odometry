@@ -49,6 +49,9 @@ params:
   # imu_bias_from_preintegration), remove the gyroscope bias of each IMU reading
   # before using it for de-skew:
   use_imu_bias_source: ${MOLA_LO_USE_IMU_BIAS_SOURCE|true}
+  # With the above, remove the accelerometer bias of that source too (the IMU
+  # de-skew integrates the accelerometer over each sweep):
+  remove_imu_acc_bias: ${MOLA_LO_REMOVE_IMU_ACC_BIAS|true}
 
   # Skip scans closer in time than this to the last processed one of the same
   # sensor [seconds]. To process 1 out of N scans of an F Hz LiDAR, use
