@@ -169,6 +169,12 @@ mola_lo_profile_resolve() {
   : "${MOLA_LINK_FIRST_POSE_SIGMA:=1e-6}"
   export MOLA_LINK_FIRST_POSE_SIGMA
 
+  # A fixed spacing between local map updates: the default one shrinks with the
+  # angular rate, and with a smooth estimated twist it can fall below one
+  # sweep's motion, inserting nearly every sweep into the map.
+  : "${MOLA_MIN_XYZ_BETWEEN_MAP_UPDATES:=0.42}"
+  export MOLA_MIN_XYZ_BETWEEN_MAP_UPDATES
+
   mola_lo_use_smoother || return 1
 
   mola_lo_bag_slots "$file" || return 1

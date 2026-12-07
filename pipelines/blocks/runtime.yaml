@@ -58,15 +58,15 @@ params:
 
   # If registration fails and there is no usable prediction for this many
   # consecutive scans, the pose cannot move again: restart the local map at the
-  # last registered pose (not one from predictions, which may have run away)
-  # and reset the state estimator. Not applied to a loaded map.
-  # restart_at_last_pose: restart at the last output pose instead, which may
-  # come from predictions: helps if they stayed plausible while registration
-  # was lost, hurts if they ran away.
+  # last output pose and reset the state estimator. Not applied to a loaded map.
+  # restart_at_last_pose: true (default) restarts at the last output pose, which
+  # keeps the motion of plausible predictions made while registration was lost;
+  # false restarts at the last registered pose, which is safer if predictions
+  # may have run away but jumps back by the motion made meanwhile.
   stall_recovery:
     enabled: ${MOLA_STALL_RECOVERY|true}
     after_n_scans: ${MOLA_STALL_RECOVERY_AFTER_N_SCANS|5}
-    restart_at_last_pose: ${MOLA_STALL_RECOVERY_AT_LAST_POSE|false}
+    restart_at_last_pose: ${MOLA_STALL_RECOVERY_AT_LAST_POSE|true}
 
   # Generate CSV with the evolution of internal variables:
   debug_traces:

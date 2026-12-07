@@ -899,13 +899,13 @@ TEST(Robustness, LocalMapDiagnosticsPointsDefault)
 }
 
 // Registration is lost while the motion model still predicts; once the
-// predictions expire, the stall recovery restarts the local map. By default at
-// the last registered pose; with restart_at_last_pose, at the last output pose,
-// which keeps the motion predicted meanwhile.
+// predictions expire, the stall recovery restarts the local map: with
+// restart_at_last_pose (the default), at the last output pose, which keeps the
+// motion predicted meanwhile; without it, at the last registered pose.
 TEST(Robustness, StallRecoveryRestartPose)
 {
   for (const bool atLastPose : {false, true}) {
-    SCOPED_TRACE(atLastPose ? "restart_at_last_pose" : "default");
+    SCOPED_TRACE(atLastPose ? "at the last output pose" : "at the last registered pose");
     // Declared before the fixture: the module still logs while destroyed.
     std::atomic_int recoveries = 0;
     Fixture f;

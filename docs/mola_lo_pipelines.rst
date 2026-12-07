@@ -938,7 +938,7 @@ Prediction plausibility and stall recovery
   ``5``) such consecutive scans, the local map restarts at the last registered pose and the state estimator is
   reset. The trajectory is kept. Never applied to a loaded map, or with local map updates disabled.
 
-- ``MOLA_STALL_RECOVERY_AT_LAST_POSE`` (Default: ``false``): Restart the local map at the last output pose instead of
+- ``MOLA_STALL_RECOVERY_AT_LAST_POSE`` (Default: ``true``): Restart the local map at the last output pose instead of
   the last registered one. That pose may come from predictions: this helps when registration was lost while the
   predictions stayed plausible, since they carry the motion made meanwhile; it hurts if the predictions ran away.
 
