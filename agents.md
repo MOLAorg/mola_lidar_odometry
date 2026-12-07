@@ -832,7 +832,9 @@ the pose freezes for the rest of the run. Two guards, both in
   a good ICP nor a prediction, the local map restarts at the last registered
   pose (`last_registered_lidar_pose`: a good ICP or the map start, not a pose
   from predictions; the next scan seeds it, through the first-scan path) and
-  the estimator is reset.
+  the estimator is reset. With `stall_recovery.restart_at_last_pose` (default
+  false) it restarts at `last_lidar_pose` instead, the last output pose, which
+  keeps the motion of plausible predictions made while ICP failed.
 
 Both reset the estimator: a diverged smoother does not recover on its own.
 They call `resetNavStateMotion()`, i.e. `reset_motion()` where `mola_kernel` has

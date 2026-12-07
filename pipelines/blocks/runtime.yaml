@@ -60,9 +60,13 @@ params:
   # consecutive scans, the pose cannot move again: restart the local map at the
   # last registered pose (not one from predictions, which may have run away)
   # and reset the state estimator. Not applied to a loaded map.
+  # restart_at_last_pose: restart at the last output pose instead, which may
+  # come from predictions: helps if they stayed plausible while registration
+  # was lost, hurts if they ran away.
   stall_recovery:
     enabled: ${MOLA_STALL_RECOVERY|true}
     after_n_scans: ${MOLA_STALL_RECOVERY_AFTER_N_SCANS|5}
+    restart_at_last_pose: ${MOLA_STALL_RECOVERY_AT_LAST_POSE|false}
 
   # Generate CSV with the evolution of internal variables:
   debug_traces:
