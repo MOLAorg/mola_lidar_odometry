@@ -194,6 +194,9 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     if (cfg.has("use_imu_bias_source")) {
       params_.use_imu_bias_source = cfg["use_imu_bias_source"].as<bool>();
     }
+    if (cfg.has("remove_imu_acc_bias")) {
+      params_.remove_imu_acc_bias = cfg["remove_imu_acc_bias"].as<bool>();
+    }
 
     if (cfg.has("deskew_odometry_sensor_label")) {
       const auto label = cfg["deskew_odometry_sensor_label"].as<std::string>();
@@ -651,8 +654,9 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     }
     if (!imu_bias_sources_.empty()) {
       MRPT_LOG_DEBUG_STREAM(
-        "Detected " << imu_bias_sources_.size()
-                    << " IMU bias source(s): gyro biases will be removed from IMU readings.");
+        "Detected " << imu_bias_sources_.size() << " IMU bias source(s): gyroscope"
+                    << (params_.remove_imu_acc_bias ? " and accelerometer" : "")
+                    << " biases will be removed from IMU readings.");
     }
   }
 #endif

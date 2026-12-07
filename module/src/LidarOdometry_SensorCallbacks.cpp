@@ -35,6 +35,7 @@
 #include <mrpt/poses/Lie/SO.h>
 
 // Std:
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <mutex>
@@ -711,10 +712,11 @@ void LidarOdometry::consumePendingImu(const double upToTime)
       state_.imu_initializer->add(imuPtr);
     }
 
-    // Below, the gyroscope bias is removed if a bias source knows it:
+    // Below, the IMU biases are removed if a bias source knows them:
     mrpt::math::TVector3D accBias;
     const auto correctedPtr = imuBiasCorrected(imuPtr, &accBias);
     const auto & imu = *correctedPtr;
+    const auto & raw = *imuPtr;
 
     // 2) Precise scan de-skewing is done via Generator, which in turns passes the IMU data to the
     //    LocalVelocityBuffer inside the ParameterSource.
@@ -722,20 +724,22 @@ void LidarOdometry::consumePendingImu(const double upToTime)
     //    out in updatePipelineDynamicVariables()
     mp2p_icp_filters::apply_generators(state_.obs_generators, imu, dummy_map);
 
-    // 3) Specific forces, to check the plausibility of predictions:
+    // 3) Specific forces, to check the plausibility of predictions. Raw
+    //    readings, with the bias kept apart, as the initial leveling check
+    //    expects the same readings as the initial calibration:
     if (
-      imu.has(mrpt::obs::IMU_X_ACC) && imu.has(mrpt::obs::IMU_Y_ACC) &&
-      imu.has(mrpt::obs::IMU_Z_ACC)) {
-      const double t = mrpt::Clock::toDouble(imu.timestamp);
+      raw.has(mrpt::obs::IMU_X_ACC) && raw.has(mrpt::obs::IMU_Y_ACC) &&
+      raw.has(mrpt::obs::IMU_Z_ACC)) {
+      const double t = mrpt::Clock::toDouble(raw.timestamp);
       auto & buf = state_.recent_specific_force;
       if (buf.empty() || t > buf.back().stamp) {
         const mrpt::math::TVector3D f(
-          imu.get(mrpt::obs::IMU_X_ACC), imu.get(mrpt::obs::IMU_Y_ACC),
-          imu.get(mrpt::obs::IMU_Z_ACC));
+          raw.get(mrpt::obs::IMU_X_ACC), raw.get(mrpt::obs::IMU_Y_ACC),
+          raw.get(mrpt::obs::IMU_Z_ACC));
         MethodState::SpecificForce sf;
         sf.stamp = t;
-        sf.f = imu.sensorPose.rotateVector(f);
-        sf.acc_bias = imu.sensorPose.rotateVector(accBias);
+        sf.f = raw.sensorPose.rotateVector(f);
+        sf.acc_bias = raw.sensorPose.rotateVector(accBias);
         buf.push_back(sf);
         if (state_.initial_level_check) {
           state_.initial_level_check->add_specific_force(t, sf.f);
@@ -827,15 +831,27 @@ mrpt::obs::CObservationIMU::ConstPtr LidarOdometry::imuBiasCorrected(
   if (imu_bias_sources_.empty()) {
     return imu;
   }
-  auto [out, bias] = remove_imu_gyro_bias(imu, imu_bias_sources_);
-  if (bias && accBias) {
+  auto [out, bias] = remove_imu_bias(imu, imu_bias_sources_, params_.remove_imu_acc_bias);
+  if (!bias) {
+    return out;
+  }
+  if (accBias) {
     *accBias = bias->acc;
   }
-  if (bias && !imu_bias_first_use_logged_) {
+  auto & tot = imu_bias_totals_;
+  tot.readings++;
+  tot.sum_gyro_norm += bias->gyro.norm();
+  tot.max_gyro_norm = std::max(tot.max_gyro_norm, bias->gyro.norm());
+  tot.sum_acc_norm += bias->acc.norm();
+  tot.max_acc_norm = std::max(tot.max_acc_norm, bias->acc.norm());
+  tot.last_acc = bias->acc;
+  if (!imu_bias_first_use_logged_) {
     imu_bias_first_use_logged_ = true;
     MRPT_LOG_INFO_STREAM(
-      "Removing the gyroscope bias of '" << imu->sensorLabel << "': " << bias->gyro.asString()
-                                         << " rad/s");
+      "Removing the IMU biases of '"
+      << imu->sensorLabel << "': gyroscope " << bias->gyro.asString() << " rad/s, accelerometer "
+      << bias->acc.asString()
+      << (params_.remove_imu_acc_bias ? "" : " (not removed: remove_imu_acc_bias=false)"));
   }
   return out;
 #else
