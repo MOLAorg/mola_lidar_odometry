@@ -129,6 +129,7 @@ void LidarOdometry::Parameters::StallRecovery::initialize(const Yaml & cfg)
 {
   YAML_LOAD_OPT(enabled, bool);
   YAML_LOAD_OPT(after_n_scans, uint32_t);
+  YAML_LOAD_OPT(restart_at_last_pose, bool);
 
   ASSERTMSG_(
     after_n_scans >= 1,

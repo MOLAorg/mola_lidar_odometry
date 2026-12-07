@@ -1160,6 +1160,12 @@ public:
       bool enabled = true;
       uint32_t after_n_scans = 5;
 
+      /** If true, the local map restarts at the last output pose instead of
+       * the last registered one. That pose may come from predictions: it helps
+       * when registration was lost while the predictions stayed plausible (they
+       * carry the motion made meanwhile), and it hurts if they ran away. */
+      bool restart_at_last_pose = false;
+
       void initialize(const Yaml & cfg);
     };
     StallRecovery stall_recovery;
