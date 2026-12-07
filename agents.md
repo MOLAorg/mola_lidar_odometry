@@ -1467,7 +1467,9 @@ re-level is dropped with a warning before anything is touched.
 `PitchAndRollFromIMU` levels the map frame from an accelerometer average, which
 measures gravity only while the platform is still. Its dispersion gate cannot
 see a steady acceleration (the average tilts by atan(a/g) with no dispersion),
-and on a start that is never still it times out and accepts a moving window.
+and on a start that is never still it times out and accepts a moving window
+(`imu_initial_calibration_dispersion_timeout`, 3 s from the first IMU sample;
+the scans until then are dropped).
 So, once initialized, `mola::InitialLevelCheck` (`InitialLevelCheck.h`) fits
 gravity in the map frame to the odometry's own positions and attitudes plus
 the double-integrated specific force, over
