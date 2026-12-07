@@ -55,7 +55,9 @@ mola_lo_profile_resolve() {
 
   : "${MOLA_DESKEW_METHOD:=MotionCompensationMethod::IMU}"
   : "${MOLA_IGNORE_NO_POINT_STAMPS:=false}"
-  export MOLA_DESKEW_METHOD MOLA_IGNORE_NO_POINT_STAMPS
+  # Take the initial pitch and roll from the IMU, as the other LIO profiles do:
+  : "${MOLA_LO_INITIAL_LOCALIZATION_METHOD:=InitLocalization::PitchAndRollFromIMU}"
+  export MOLA_DESKEW_METHOD MOLA_IGNORE_NO_POINT_STAMPS MOLA_LO_INITIAL_LOCALIZATION_METHOD
 
   # No decimation-tuning overrides here on purpose (2026-08-18,
   # lio/03_accuracy_pipeline.md §0.4): the KITTI/Oxford voxel/stride/k_cov

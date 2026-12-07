@@ -85,7 +85,9 @@ mola_lo_profile_resolve() {
   # converts automatically (mola_imu_preintegration newer than 3.0.1).
   if [ "$TIERS_SENSOR" != "velodyne" ]; then
     : "${MOLA_DESKEW_METHOD:=MotionCompensationMethod::IMU}"
-    export MOLA_DESKEW_METHOD
+    # The IMU is the LiDAR's own: take the initial pitch and roll from it.
+    : "${MOLA_LO_INITIAL_LOCALIZATION_METHOD:=InitLocalization::PitchAndRollFromIMU}"
+    export MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD
   fi
 
   echo "TIERS sequence '$(basename "$file")', sensor '$TIERS_SENSOR':"
