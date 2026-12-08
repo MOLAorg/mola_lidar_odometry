@@ -9,8 +9,8 @@
 # its pipeline needs different tuning; see this repo's agents.md,
 # "Non-repetitive (solid-state) LiDARs".
 #
-# base_link is the Xsens IMU (identity pose); the Velodyne sits at the
-# T_xsens_vlp16 offset below. That is the launch file's own convention, not
+# base_link is the Xsens IMU (identity pose); each LiDAR sits at its own
+# T_xsens_* offset below. That is the launch files' own convention, not
 # the dataset's top-level README, which names a different base_link.
 #
 # Wheel odometry (/odom) lives in the SAME bag and is fused when
@@ -137,16 +137,27 @@ mola_lo_profile_resolve() {
   : "${MOLA_IMU_TOPIC:=/imu/data}"
   export MOLA_LIDAR_TOPIC MOLA_IMU_TOPIC
 
-  # base_link is the Xsens IMU, at identity; the Velodyne at T_xsens_vlp16.
+  # base_link is the Xsens IMU, at identity; the Velodyne at T_xsens_vlp16,
+  # the Livox at T_xsens_livox = T_xsens_vlp16 * T_vlp16_livox (both from
+  # calib/extrinsics/calib_chain.yaml; x y z in m, yaw pitch roll in deg).
   # Only consumed by the offline path and the generic launch files: the two
   # dataset-specific launch files above carry the same values themselves.
   : "${MOLA_TF_BASE_LINK:=xsens}"
-  : "${LIDAR_POSE_X:=0.0584868}"
-  : "${LIDAR_POSE_Y:=0.0084042}"
-  : "${LIDAR_POSE_Z:=0.1689155}"
-  : "${LIDAR_POSE_YAW:=-1.448155}"
-  : "${LIDAR_POSE_PITCH:=0.097462}"
-  : "${LIDAR_POSE_ROLL:=0.444791}"
+  if [ "$use_livox" -eq 1 ]; then
+    : "${LIDAR_POSE_X:=0.1369218}"
+    : "${LIDAR_POSE_Y:=0.0011730}"
+    : "${LIDAR_POSE_Z:=-0.0076735}"
+    : "${LIDAR_POSE_YAW:=-0.235134}"
+    : "${LIDAR_POSE_PITCH:=-0.506113}"
+    : "${LIDAR_POSE_ROLL:=-0.294598}"
+  else
+    : "${LIDAR_POSE_X:=0.0584868}"
+    : "${LIDAR_POSE_Y:=0.0084042}"
+    : "${LIDAR_POSE_Z:=0.1689155}"
+    : "${LIDAR_POSE_YAW:=-1.448155}"
+    : "${LIDAR_POSE_PITCH:=0.097462}"
+    : "${LIDAR_POSE_ROLL:=0.444791}"
+  fi
   : "${MOLA_USE_FIXED_LIDAR_POSE:=true}"
   : "${IMU_POSE_X:=0}" ; : "${IMU_POSE_Y:=0}" ; : "${IMU_POSE_Z:=0}"
   : "${IMU_POSE_YAW:=0}" ; : "${IMU_POSE_PITCH:=0}" ; : "${IMU_POSE_ROLL:=0}"
