@@ -32,6 +32,7 @@
 #include <mrpt/system/filesystem.h>
 
 // Std:
+#include <cstdlib>
 #include <sstream>
 
 namespace mola
@@ -91,6 +92,29 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
           "absolute_minimum_observation_radius respectively (all measured from "
           "base_link, not from the sensor) and will be removed in a future "
           "release. Please rename references in your pipeline files.");
+      }
+    }
+
+    // One-shot warning for environment variables of parameters that no longer
+    // exist. The ${MOLA_*|default} hooks of the shipped pipelines do not
+    // reference them, so a value left in the user's environment is silently
+    // ignored and can look like a parameter that has no effect:
+    {
+      std::string retiredSet;
+      for (const char * name :
+           {"MOLA_CLOUD_DECIMATION_VOXEL_SIZE", "MOLA_LO_ROBUST_KERNEL_PARAM"}) {
+        if (std::getenv(name) != nullptr) {
+          retiredSet += (retiredSet.empty() ? "" : ", ") + std::string(name);
+        }
+      }
+      if (!retiredSet.empty()) {
+        MRPT_LOG_WARN_STREAM(
+          "Ignoring retired environment variable(s) "
+          << retiredSet
+          << ": no shipped pipeline reads them any more. Use "
+             "MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP / _ICP for the cloud decimation voxel "
+             "sizes, and the robust-kernel settings of the registration block for the "
+             "kernel width.");
       }
     }
 

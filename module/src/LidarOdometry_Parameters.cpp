@@ -117,6 +117,29 @@ void LidarOdometry::Parameters::AdaptiveThreshold::initialize(const Yaml & cfg)
       "adaptive_threshold: min_motion (%f) must not exceed maximum_sigma (%f)", min_motion,
       maximum_sigma));
   ASSERTMSG_(
+    initial_sigma >= min_motion,
+    mrpt::format(
+      "adaptive_threshold: initial_sigma (%f) must be >= min_motion (%f): the sigma floor "
+      "otherwise starts above the initial search window",
+      initial_sigma, min_motion));
+  ASSERTMSG_(
+    initial_sigma <= maximum_sigma,
+    mrpt::format(
+      "adaptive_threshold: initial_sigma (%f) must not exceed maximum_sigma (%f)", initial_sigma,
+      maximum_sigma));
+  ASSERTMSG_(
+    alpha >= 0.0 && alpha < 1.0,
+    mrpt::format("adaptive_threshold: alpha (%f) must be in [0,1)", alpha));
+  ASSERTMSG_(kp > 0.0, mrpt::format("adaptive_threshold: kp (%f) must be > 0", kp));
+  ASSERTMSG_(
+    max_sigma_step >= 0.0,
+    mrpt::format("adaptive_threshold: max_sigma_step (%f) must be >= 0", max_sigma_step));
+  ASSERTMSG_(
+    icp_quality_controller_setpoint >= 0.0 && icp_quality_controller_setpoint <= 1.0,
+    mrpt::format(
+      "adaptive_threshold: icp_quality_controller_setpoint (%f) must be in [0,1]",
+      icp_quality_controller_setpoint));
+  ASSERTMSG_(
     recover_after_n_bad >= 1,
     mrpt::format("adaptive_threshold: recover_after_n_bad (%d) must be >= 1", recover_after_n_bad));
   ASSERTMSG_(
