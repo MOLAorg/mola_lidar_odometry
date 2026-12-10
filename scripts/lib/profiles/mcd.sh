@@ -27,13 +27,18 @@ mola_lo_profile_usage() {
 }
 
 mola_lo_profile_resolve() {
+  # The input (a directory or up to two bags) comes first; everything from the
+  # first other argument on is forwarded unchanged, so an option value ending
+  # in .bag is not taken for an input.
   local -a args=()
   MOLA_LO_EXTRA_ARGS=()
   local arg
+  local in_inputs=1
   for arg in "$@"; do
-    if [ "${#args[@]}" -eq 0 ] || [[ "$arg" == *.bag ]]; then
+    if [ "$in_inputs" -eq 1 ] && { [ "${#args[@]}" -eq 0 ] || [[ "$arg" == *.bag ]]; }; then
       args+=("$arg")
     else
+      in_inputs=0
       MOLA_LO_EXTRA_ARGS+=("$arg")
     fi
   done
