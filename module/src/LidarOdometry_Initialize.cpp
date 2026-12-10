@@ -29,10 +29,16 @@
 #include <mp2p_icp/IcpPrepareCapable.h>
 #include <mp2p_icp/Results.h>
 #include <mp2p_icp/icp_pipeline_from_yaml.h>
+
+// MRPT:
+#include <mrpt/core/get_env.h>
 #include <mrpt/system/filesystem.h>
 
 // Std:
+#include <algorithm>
+#include <array>
 #include <sstream>
+#include <utility>
 
 namespace mola
 {
@@ -91,6 +97,25 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
           "absolute_minimum_observation_radius respectively (all measured from "
           "base_link, not from the sensor) and will be removed in a future "
           "release. Please rename references in your pipeline files.");
+      }
+    }
+
+    // Environment variables that no shipped pipeline reads any more: a value
+    // left in the environment would otherwise have no effect and no feedback.
+    // A custom pipeline may still read them, hence a warning only.
+    {
+      const std::array<std::pair<const char *, const char *>, 2> retiredVars = {{
+        {"MOLA_CLOUD_DECIMATION_VOXEL_SIZE",
+         "use MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP and MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP"},
+        {"MOLA_LO_ROBUST_KERNEL_PARAM",
+         "use MOLA_LO_ROBUST_KERNEL_SCALE, which is the square root of the old value"},
+      }};
+      for (const auto & [name, hint] : retiredVars) {
+        if (!mrpt::get_env<std::string>(name, "").empty()) {
+          MRPT_LOG_WARN_STREAM(
+            "Environment variable "
+            << name << " is set, but no shipped pipeline reads it any more: " << hint << ".");
+        }
       }
     }
 
@@ -271,7 +296,20 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     YAML_LOAD_OPT(params_, publish_deskewed_scans, bool);
 
     if (cfg.has("adaptive_threshold")) {
-      params_.adaptive_threshold.initialize(cfg["adaptive_threshold"]);
+      auto & at = params_.adaptive_threshold;
+      at.initialize(cfg["adaptive_threshold"]);
+
+      // The controller saturates sigma into [min_motion, maximum_sigma] at
+      // its first update anyway: start inside the bounds too.
+      const double clampedInitialSigma =
+        std::clamp(at.initial_sigma, at.min_motion, at.maximum_sigma);
+      if (clampedInitialSigma != at.initial_sigma) {
+        MRPT_LOG_WARN_FMT(
+          "adaptive_threshold: initial_sigma (%.3f) is outside [min_motion, maximum_sigma] = "
+          "[%.3f, %.3f], using %.3f instead.",
+          at.initial_sigma, at.min_motion, at.maximum_sigma, clampedInitialSigma);
+        at.initial_sigma = clampedInitialSigma;
+      }
     }
 
     if (cfg.has("stall_recovery")) {

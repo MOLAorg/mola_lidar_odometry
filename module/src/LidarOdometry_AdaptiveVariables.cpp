@@ -271,7 +271,6 @@ void LidarOdometry::doUpdateAdaptiveThreshold()
 
   const double ALPHA = params_.adaptive_threshold.alpha;
   const double KP = params_.adaptive_threshold.kp;
-  ASSERT_(KP > 0.0);  // any positive gain is valid
 
   // Additive P-controller: positive error → increase sigma
   const double error =

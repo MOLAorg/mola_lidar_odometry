@@ -45,6 +45,10 @@ ament_add_gtest(test_pipelines_load test_pipelines_load.cpp
 )
 target_link_libraries(test_pipelines_load mola::mola_lidar_odometry mola::mola_yaml)
 
+# Out-of-range parameter values must be rejected at load time:
+ament_add_gtest(test_parameter_validation test_parameter_validation.cpp)
+target_link_libraries(test_parameter_validation mola::mola_lidar_odometry mola::mola_yaml)
+
 # The launch file's choice of the odometry for the global search motion:
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 ament_add_test(test_launch_global_search_motion
