@@ -317,6 +317,7 @@ set(MOLA_LO_DATASET_WRAPPERS
     hilti2022
     kitti
     kitti360
+    mcd
     mulran
     newer-college
     ntu-viral
