@@ -117,17 +117,6 @@ void LidarOdometry::Parameters::AdaptiveThreshold::initialize(const Yaml & cfg)
       "adaptive_threshold: min_motion (%f) must not exceed maximum_sigma (%f)", min_motion,
       maximum_sigma));
   ASSERTMSG_(
-    initial_sigma >= min_motion,
-    mrpt::format(
-      "adaptive_threshold: initial_sigma (%f) must be >= min_motion (%f): the sigma floor "
-      "otherwise starts above the initial search window",
-      initial_sigma, min_motion));
-  ASSERTMSG_(
-    initial_sigma <= maximum_sigma,
-    mrpt::format(
-      "adaptive_threshold: initial_sigma (%f) must not exceed maximum_sigma (%f)", initial_sigma,
-      maximum_sigma));
-  ASSERTMSG_(
     alpha >= 0.0 && alpha < 1.0,
     mrpt::format("adaptive_threshold: alpha (%f) must be in [0,1)", alpha));
   ASSERTMSG_(kp > 0.0, mrpt::format("adaptive_threshold: kp (%f) must be > 0", kp));

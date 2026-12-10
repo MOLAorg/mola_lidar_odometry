@@ -903,25 +903,36 @@ Adaptive threshold
 
 The adaptive threshold controls the ICP matching window (sigma), following the approach of KISS-ICP.
 
-- ``MOLA_SIGMA_INITIAL`` (Default: ``0.50`` [m]): Initial sigma value at startup.
+- ``MOLA_SIGMA_INITIAL`` (Default: ``0.50`` [m]): Initial sigma value at startup. If it lies outside
+  ``[MOLA_SIGMA_MIN_MOTION, MOLA_SIGMA_MAX_MOTION]``, it is clamped into that range with a warning.
 
-- ``MOLA_SIGMA_MIN_MOTION`` (Default: ``0.04`` [m]): Absolute minimum for sigma.
+- ``MOLA_SIGMA_MIN_MOTION`` (Default: ``0.50`` [m]; ``0.04`` in ``lidar2d``): Absolute minimum for sigma. Must not
+  exceed ``MOLA_SIGMA_MAX_MOTION``.
 
-- ``MOLA_SIGMA_MAX_MOTION`` (Default: ``0.50`` [m]; GICP and ICP pipelines): Upper cap for sigma.
-  Named ``MOLA_SIGMA_MAX`` in the NDT pipeline with a default of ``0.5`` [m].
+- ``MOLA_SIGMA_MAX_MOTION`` (Default: ``2.00`` [m]): Upper cap for sigma.
+
+- ``MOLA_SIGMA_MAX_STEP`` (Default: ``0.05`` [m]): Largest change of sigma per scan, before the low-pass filter.
+  Must be ``>= 0``.
+
+- ``MOLA_SIGMA_CONTROLLER_QUALITY_SETPOINT`` (Default: ``0.85``): ICP quality the controller drives towards, in
+  ``[0,1]``.
+
+- ``MOLA_SIGMA_CONTROLLER_GAIN`` (Default: ``2.0``): Proportional gain of the controller. Must be ``> 0``.
 
 - ``MOLA_ADAPT_THRESHOLD_ALPHA`` (Default: ``0.90``): Alpha parameter of the IIR low-pass filter for the adaptive
-  threshold proportional controller (refer to the paper).
+  threshold proportional controller (refer to the paper), in ``[0,1)``.
 
-- ``MOLA_ADAPT_THRESHOLD_RECOVER`` (Default: ``false``): If enabled, sigma is grown multiplicatively after a streak
+- ``MOLA_ADAPT_THRESHOLD_RECOVER`` (Default: ``true``): If enabled, sigma is grown multiplicatively after a streak
   of bad ICP results, up to ``MOLA_SIGMA_MAX_MOTION``, allowing the matcher window to re-open and ICP to recover
   from sustained failure.
 
-- ``MOLA_ADAPT_THRESHOLD_RECOVER_AFTER_N_BAD`` (Default: ``5``): Number of consecutive bad ICP results before
+- ``MOLA_ADAPT_THRESHOLD_RECOVER_AFTER_N_BAD`` (Default: ``2``): Number of consecutive bad ICP results before
   recovery growth kicks in, when ``MOLA_ADAPT_THRESHOLD_RECOVER`` is enabled.
 
-- ``MOLA_ADAPT_THRESHOLD_RECOVER_GROWTH_FACTOR`` (Default: ``1.5``): Multiplicative growth factor applied to sigma
+- ``MOLA_ADAPT_THRESHOLD_RECOVER_GROWTH_FACTOR`` (Default: ``2.0``): Multiplicative growth factor applied to sigma
   per bad frame during recovery.
+
+Out-of-range values of these parameters stop the module at startup with an error that names the parameter.
 
 
 Prediction plausibility and stall recovery
@@ -1000,7 +1011,7 @@ Observation filter pipeline
 - ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP`` (Default: ``0.15`` [m]) and ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP``
   (Default: ``0.10`` [m]; GICP pipeline only): Voxel size of each of the two adaptive decimation stages, the cloud
   inserted into the local map and the cloud registered with ICP (taken from the former). The older single
-  ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE`` has no effect. See also ``MOLA_DECIMATED_POINTS_MAP`` and
+  ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE`` has no effect, and a warning is printed if it is set. See also ``MOLA_DECIMATED_POINTS_MAP`` and
   ``MOLA_DECIMATED_POINTS_ICP``.
 
 - ``MOLA_DECIMATE_METHOD`` (Default: ``DecimateMethod::FirstPoint``; GICP pipeline only): Which point represents each
@@ -1041,7 +1052,7 @@ ICP settings
   size at which down-weighting sets in, in sigmas of the whitened residual (normalized covariance units for
   the GICP pipeline). Replaces ``MOLA_LO_ROBUST_KERNEL_PARAM``, which named the square of this quantity: its
   ``6.0`` and this ``sqrt(6.0)`` are the same kernel, so the shipped behavior is unchanged. Exporting the old
-  variable name has no effect. Only the GICP-family pipelines read this variable; the adaptive
+  variable name has no effect, and prints a warning. Only the GICP-family pipelines read this variable; the adaptive
   point-to-point, NDT and 2D ones set their kernel scale from their own ``ADAPTIVE_THRESHOLD_SIGMA``
   schedule, and ignore it.
 

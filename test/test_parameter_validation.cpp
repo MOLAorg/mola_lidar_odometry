@@ -20,6 +20,8 @@
 #include <mrpt/containers/yaml.h>
 
 #include <exception>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -40,10 +42,14 @@ mrpt::containers::yaml validAdaptiveThresholdConfig()
   return cfg;
 }
 
-void expectRejected(const mrpt::containers::yaml & cfg)
+void expectRejected(const std::string & key, const std::vector<double> & values)
 {
-  mola::LidarOdometry::Parameters::AdaptiveThreshold params;
-  EXPECT_THROW(params.initialize(cfg), std::exception);
+  for (const double value : values) {
+    mrpt::containers::yaml cfg = validAdaptiveThresholdConfig();
+    cfg[key] = value;
+    mola::LidarOdometry::Parameters::AdaptiveThreshold params;
+    EXPECT_THROW(params.initialize(cfg), std::exception) << key << " = " << value;
+  }
 }
 }  // namespace
 
@@ -51,33 +57,44 @@ TEST(AdaptiveThresholdValidation, AcceptsShippedDefaults)
 {
   mola::LidarOdometry::Parameters::AdaptiveThreshold params;
   EXPECT_NO_THROW(params.initialize(validAdaptiveThresholdConfig()));
+
+  // lidar2d.yaml uses a lower floor:
+  mrpt::containers::yaml cfg = validAdaptiveThresholdConfig();
+  cfg["min_motion"] = 0.04;
+  EXPECT_NO_THROW(params.initialize(cfg));
 }
 
-TEST(AdaptiveThresholdValidation, RejectsFloorAboveInitialSigma)
+TEST(AdaptiveThresholdValidation, InitialSigmaOutsideBoundsIsNotFatal)
 {
+  // LidarOdometry clamps it into [min_motion, maximum_sigma] with a warning,
+  // so raising only the floor (or lowering only the cap) keeps working:
   mrpt::containers::yaml cfg = validAdaptiveThresholdConfig();
-  cfg["min_motion"] = 0.60;  // > initial_sigma (0.50)
-  expectRejected(cfg);
+  cfg["min_motion"] = 1.0;
+  mola::LidarOdometry::Parameters::AdaptiveThreshold params;
+  EXPECT_NO_THROW(params.initialize(cfg));
+
+  cfg = validAdaptiveThresholdConfig();
+  cfg["min_motion"] = 0.1;
+  cfg["maximum_sigma"] = 0.3;
+  EXPECT_NO_THROW(params.initialize(cfg));
 }
 
-TEST(AdaptiveThresholdValidation, RejectsInitialSigmaAboveMaximum)
-{
-  mrpt::containers::yaml cfg = validAdaptiveThresholdConfig();
-  cfg["min_motion"] = 0.30;     // keep min_motion <= maximum_sigma
-  cfg["maximum_sigma"] = 0.40;  // < initial_sigma (0.50)
-  expectRejected(cfg);
-}
+TEST(AdaptiveThresholdValidation, RejectsFloorAboveMaximum) { expectRejected("min_motion", {2.5}); }
 
 TEST(AdaptiveThresholdValidation, RejectsAlphaOutsideUnitInterval)
 {
-  mrpt::containers::yaml cfg = validAdaptiveThresholdConfig();
-  cfg["alpha"] = 1.0;  // the EMA would never update sigma
-  expectRejected(cfg);
+  // alpha == 1 would never update sigma:
+  expectRejected("alpha", {-0.1, 1.0, 1.5});
 }
 
-TEST(AdaptiveThresholdValidation, RejectsNonPositiveGain)
+TEST(AdaptiveThresholdValidation, RejectsNonPositiveGain) { expectRejected("kp", {0.0, -1.0}); }
+
+TEST(AdaptiveThresholdValidation, RejectsNegativeMaxSigmaStep)
 {
-  mrpt::containers::yaml cfg = validAdaptiveThresholdConfig();
-  cfg["kp"] = 0.0;
-  expectRejected(cfg);
+  expectRejected("max_sigma_step", {-0.01});
+}
+
+TEST(AdaptiveThresholdValidation, RejectsSetpointOutsideUnitInterval)
+{
+  expectRejected("icp_quality_controller_setpoint", {-0.1, 1.1});
 }
