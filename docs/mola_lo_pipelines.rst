@@ -1417,3 +1417,15 @@ Trace debug files
 
 - ``MOLA_SAVE_DEBUG_TRACES`` (Default: ``false``): Whether to generate and save this debug information to a file.
 - ``MOLA_DEBUG_TRACES_FILE`` (Default: ``mola-lo-traces.csv``): The name of the file to store trace information, if enabled.
+
+.. _mola_lo_parameter_reference:
+
+Parameter reference
+^^^^^^^^^^^^^^^^^^^
+
+The table below is generated from the ``${MOLA_*|default}`` hooks of the shipped
+pipeline files and their blocks. Do not edit it by hand: run
+``scripts/generate_param_reference.py`` after changing a pipeline. The hand-written
+notes in this page explain the essential knobs; the table is the exhaustive index.
+
+.. include:: mola_lo_param_reference_generated.rst

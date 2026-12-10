@@ -1,0 +1,22 @@
+# The parameter reference in docs/ is generated from the pipeline YAML hooks.
+# This job keeps the committed table in sync and rejects:
+#  - a pipeline hook without a comment block above it (unless listed in the
+#    scripts/param_reference_missing_comments.txt baseline of known gaps),
+#  - a MOLA_* variable named in the docs that no pipeline or source file defines.
+name: Check parameters reference
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+
+jobs:
+  check-parameters:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the generated parameter reference
+        run: python3 scripts/generate_param_reference.py --check
