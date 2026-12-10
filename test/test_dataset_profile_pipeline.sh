@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks which odometry pipeline the wrappers run when a dataset profile picks
-# its own (FoMo: the dual-cells pipeline) and the caller may have picked one
+# its own (FoMo and MCD: the dual-cells pipeline) and the caller may have picked one
 # too. Needs no dataset: the profile publishes its choice before it looks at
 # the input.
 #
@@ -61,5 +61,17 @@ check "repeated load: a removed legacy value is dropped" "$DUAL" \
   "$(run PIPELINE_YAML=/x/a.yaml load unset:PIPELINE_YAML load)"
 check "repeated load: an explicit choice made after a load survives" explicit.yaml \
   "$(run PIPELINE_YAML=/x/a.yaml load MOLA_ODOMETRY_PIPELINE_YAML=/x/explicit.yaml unset:PIPELINE_YAML load)"
+
+# MCD picks the dual-cells pipeline too, before it resolves its bags.
+run_mcd() {
+  env -i PATH="$PATH" HOME="$HOME" "$@" bash -c '
+    source "$1"
+    MOLA_LO_MODE=cli
+    mola_lo_load_profile mcd /dev/null/seq_os1_64.bag >/dev/null 2>&1
+    basename "$(mola_lo_pipeline_yaml)"
+  ' _ "$LIB"
+}
+check "mcd: the profile's own pipeline" "$DUAL" "$(run_mcd)"
+check "mcd: MOLA_MAP_MODE=default: the shipped default" lidar3d-default.yaml "$(run_mcd MOLA_MAP_MODE=default)"
 
 exit "$FAILS"
