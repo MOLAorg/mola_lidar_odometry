@@ -387,6 +387,8 @@ void LidarOdometry::flushPendingLidarScans(const std::function<void()> & onEachS
 
 bool LidarOdometry::isBusy() const { return lidar_tasks_alive_.load() != 0; }
 
+void LidarOdometry::onEndOfInput() { flushPendingLidarScans(); }
+
 bool LidarOdometry::isActive() const
 {
   auto lckStateFlags = mrpt::lockHelper(state_flags_mtx_);

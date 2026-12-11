@@ -22,6 +22,7 @@
 
 // MOLA interfaces:
 #include <mola_kernel/id.h>  // INVALID_ID
+#include <mola_kernel/interfaces/BusyStatusProvider.h>
 #include <mola_kernel/interfaces/DiagnosticsProvider.h>
 #include <mola_kernel/interfaces/FrontEndBase.h>
 #include <mola_kernel/interfaces/LocalizationSourceBase.h>
@@ -123,7 +124,8 @@ class LidarOdometry : public mola::FrontEndBase,
                       public mola::MapSourceBase,
                       public mola::MapServer,
                       public mola::Relocalization,
-                      public mola::DiagnosticsProvider
+                      public mola::DiagnosticsProvider,
+                      public mola::BusyStatusProvider
 {
   DEFINE_MRPT_OBJECT(LidarOdometry, mola)
 
@@ -1260,7 +1262,13 @@ public:
   /** Algorithm parameters */
   Parameters params_;
 
-  bool isBusy() const;
+  /** True while a LiDAR scan is queued or being processed. Scans held back
+   *  waiting for IMU data do not count: see flushPendingLidarScans(). */
+  bool isBusy() const override;
+
+  /** No more input will come: processes the scans held back waiting for IMU
+   *  data (flushPendingLidarScans()). */
+  void onEndOfInput() override;
 
   /** Thrown by input checks. The offending observation is dropped with a
    *  throttled error, instead of being a fatal error that stops the odometry.

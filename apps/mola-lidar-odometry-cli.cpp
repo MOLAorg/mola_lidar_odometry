@@ -25,6 +25,7 @@
 #include <mola_kernel/interfaces/OfflineDatasetSource.h>
 #include <mola_kernel/interfaces/RawDataConsumer.h>
 #include <mola_kernel/pretty_print_exception.h>
+#include <mola_kernel/utils/OfflineReplay.h>
 #include <mola_lidar_odometry/GravityLeveler.h>
 #include <mola_lidar_odometry/LidarOdometry.h>
 #include <mola_lidar_odometry/SimplemapLeveling.h>
@@ -100,105 +101,19 @@
 
 #include <CLI/CLI.hpp>
 #include <algorithm>
-#include <condition_variable>
 #include <csignal>  // sigaction
 #include <cstdlib>
-#include <deque>
 #include <exception>
 #include <fstream>
-#include <functional>
 #include <iostream>
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
 namespace
 {
-
-/** Reads dataset entries [first, last) in order on a background thread, up to
- *  `depth` entries ahead of the consumer, so reading and decoding overlap with
- *  the odometry. Reads stay sequential and in order, so what each entry
- *  contains does not change. */
-class DatasetReadAhead
-{
-public:
-  using Entry = mrpt::obs::CSensoryFrame::Ptr;
-
-  DatasetReadAhead(std::function<Entry(size_t)> read, size_t first, size_t last, size_t depth)
-  : read_(std::move(read)), depth_(depth), thread_([this, first, last]() { run(first, last); })
-  {
-  }
-
-  ~DatasetReadAhead()
-  {
-    {
-      std::lock_guard<std::mutex> lck(mtx_);
-      stop_ = true;
-    }
-    cv_.notify_all();
-    thread_.join();
-  }
-
-  DatasetReadAhead(const DatasetReadAhead &) = delete;
-  DatasetReadAhead & operator=(const DatasetReadAhead &) = delete;
-  DatasetReadAhead(DatasetReadAhead &&) = delete;
-  DatasetReadAhead & operator=(DatasetReadAhead &&) = delete;
-
-  /// The next entry, in order. Rethrows what reading it threw.
-  Entry next()
-  {
-    std::unique_lock<std::mutex> lck(mtx_);
-    cv_.wait(lck, [this]() { return !queue_.empty(); });
-    auto [entry, error] = std::move(queue_.front());
-    queue_.pop_front();
-    lck.unlock();
-    cv_.notify_all();
-    if (error) {
-      std::rethrow_exception(error);
-    }
-    return entry;
-  }
-
-private:
-  void run(size_t first, size_t last)
-  {
-    for (size_t i = first; i < last; i++) {
-      {
-        std::unique_lock<std::mutex> lck(mtx_);
-        cv_.wait(lck, [this]() { return stop_ || queue_.size() < depth_; });
-        if (stop_) {
-          return;
-        }
-      }
-      Entry entry;
-      std::exception_ptr error;
-      try {
-        entry = read_(i);
-      } catch (...) {
-        error = std::current_exception();
-      }
-      {
-        std::lock_guard<std::mutex> lck(mtx_);
-        queue_.emplace_back(std::move(entry), error);
-      }
-      cv_.notify_all();
-      if (error) {
-        return;
-      }
-    }
-  }
-
-  std::function<Entry(size_t)> read_;
-  const size_t depth_;
-  std::mutex mtx_;
-  std::condition_variable cv_;
-  std::deque<std::pair<Entry, std::exception_ptr>> queue_;
-  bool stop_ = false;
-  std::thread thread_;  // last: starts after the rest
-};
 
 // Thin wrapper mimicking TCLAP::ValueArg's isSet()/getValue() so the rest of
 // this file (option consumption below) stays a straightforward read.
@@ -1613,20 +1528,6 @@ int main_odometry(Cli & cli)
     std::cout << "\n";  // Needed for the VT100 codes below.
   }
 
-  // Dataset entries are read, and lazy-loaded, ahead of the odometry:
-  constexpr size_t READ_AHEAD_DEPTH = 16;
-  const auto readDatasetEntry = [&dataset](size_t idx) {
-    auto sf = dataset->datasetGetObservations(idx);
-    if (sf) {
-      for (const auto & o : *sf) {
-        if (o) {
-          o->load();
-        }
-      }
-    }
-    return sf;
-  };
-
   // Appends one sample of the state estimator's fused path at `tSample`, with the
   // optional gravity/wall leveling. `tSample` must be the newest registered scan:
   // the wall reader's window ends there, and some estimators keep only their
@@ -1655,40 +1556,76 @@ int main_odometry(Cli & cli)
     outFusedPath->insert(tSample, p.asTPose());
     lastFusedSampleStamp = tSample;
   };
-  DatasetReadAhead readAhead(
-    readDatasetEntry, firstDatasetEntry, std::max(firstDatasetEntry, lastDatasetEntry),
-    READ_AHEAD_DEPTH);
+  // What the state estimator and the odometry get from each dataset entry: ONE
+  // observation, a LiDAR scan if there is any. Only those make the odometry
+  // produce a new pose, so only those are worth sampling the fused estimate at:
+  // between two scans the estimator returns a prediction, not a solved state,
+  // and scoring those would measure the motion model.
+  using mrpt::obs::CObservation2DRangeScan;
+  using mrpt::obs::CObservation3DRangeScan;
+  using mrpt::obs::CObservationGPS;
+  using mrpt::obs::CObservationIMU;
+  using mrpt::obs::CObservationOdometry;
+  using mrpt::obs::CObservationPointCloud;
+  using mrpt::obs::CObservationRobotPose;
+  using mrpt::obs::CObservationRotatingScan;
+  using mrpt::obs::CObservationVelodyneScan;
+  const std::vector<const mrpt::rtti::TRuntimeClassId *> lidarClasses = {
+    CLASS_ID(CObservationRotatingScan), CLASS_ID(CObservationPointCloud),
+    CLASS_ID(CObservation3DRangeScan), CLASS_ID(CObservation2DRangeScan),
+    CLASS_ID(CObservationVelodyneScan)};
+  auto pickedClasses = lidarClasses;
+  pickedClasses.insert(
+    pickedClasses.end(), {CLASS_ID(CObservationGPS), CLASS_ID(CObservationOdometry),
+                          // The SE(3) counterpart of CObservationOdometry, for 3D
+                          // odometry sources whose z/roll/pitch and covariance the
+                          // planar type drops:
+                          CLASS_ID(CObservationRobotPose), CLASS_ID(CObservationIMU)});
+  const auto pickLidar = mola::select_first_of_classes(lidarClasses);
+  const auto pickObservation = mola::select_first_of_classes(pickedClasses);
 
-  // Run:
-  for (size_t i = firstDatasetEntry; i < lastDatasetEntry; i++) {
-    // Get observations from the dataset:
-    using mrpt::obs::CObservation2DRangeScan;
-    using mrpt::obs::CObservation3DRangeScan;
-    using mrpt::obs::CObservationGPS;
-    using mrpt::obs::CObservationIMU;
-    using mrpt::obs::CObservationOdometry;
-    using mrpt::obs::CObservationPointCloud;
-    using mrpt::obs::CObservationRobotPose;
-    using mrpt::obs::CObservationRotatingScan;
-    using mrpt::obs::CObservationVelodyneScan;
+  // Entries are read, and lazy-loaded, ahead of the odometry, and each one is
+  // only delivered once every module is done with the previous one:
+  mola::OfflineReplay replay;
+  replay.add_source(dataset, firstDatasetEntry, std::max(firstDatasetEntry, lastDatasetEntry));
 
-    const auto sf = readAhead.next();
-    ASSERT_(sf);
-
-    // Additional modules get EVERY observation in the frame, not just the one
-    // picked below: a second front-end typically consumes sensors the LiDAR
-    // odometry ignores, such as the images of a camera. Done first so that
-    // whatever they contribute to the state estimator is already there when the
-    // LiDAR odometry asks it for a motion prior.
-    for (auto * consumer : extraModulesAsRawConsumers) {
-      for (const auto & anyObs : *sf) {
-        consumer->onNewObservation(anyObs);
+  // Additional modules get EVERY observation in the frame, not just the one
+  // picked: a second front-end typically consumes sensors the LiDAR odometry
+  // ignores, such as the images of a camera. Done first so that whatever they
+  // contribute to the state estimator is already there when the LiDAR odometry
+  // asks it for a motion prior.
+  for (auto * consumer : extraModulesAsRawConsumers) {
+    replay.add_consumer(consumer);
+  }
+  // Camera images, only for simplemap keyframes (simplemap.attach_observations):
+  if (!liodom->params_.simplemap.attach_observations.empty()) {
+    replay.add_consumer(liodom.get(), [](const mrpt::obs::CSensoryFrame & sf) {
+      std::vector<mrpt::obs::CObservation::ConstPtr> images;
+      for (const auto & o : sf) {
+        if (std::dynamic_pointer_cast<const mrpt::obs::CObservationImage>(o)) {
+          images.push_back(o);
+        }
       }
-    }
+      return images;
+    });
+  }
+  // The picked observation, to the state estimator and the odometry:
+  if (stateEstimatorAsRawConsumer) {
+    replay.add_consumer(stateEstimatorAsRawConsumer.get(), pickObservation);
+  }
+  replay.add_consumer(liodom.get(), pickObservation);
 
-    // Accelerometer readings for the fused-path leveling, in the vehicle frame:
-    if (fusedLeveler && levelFusedImu) {
-      for (const auto & anyObs : *sf) {
+  // Modules doing work in the background must be done with each entry too:
+  for (auto & m : allModules) {
+    if (auto * bp = dynamic_cast<mola::BusyStatusProvider *>(m.get()); bp) {
+      replay.add_busy_provider(bp);
+    }
+  }
+
+  // Accelerometer readings for the fused-path leveling, in the vehicle frame:
+  if (fusedLeveler && levelFusedImu) {
+    replay.on_entry = [&](const mola::ReplayStep & step) {
+      for (const auto & anyObs : *step.frame) {
         const auto imu = std::dynamic_pointer_cast<CObservationIMU>(anyObs);
         if (
           !imu || !imu->has(mrpt::obs::IMU_X_ACC) || !imu->has(mrpt::obs::IMU_Y_ACC) ||
@@ -1705,63 +1642,20 @@ int main_odometry(Cli & cli)
         fusedLeveler->add_imu(
           mrpt::Clock::toDouble(imu->timestamp), imu->sensorPose.rotateVector(f));
       }
-    }
+    };
+  }
 
-    // Camera images, only for simplemap keyframes (simplemap.attach_observations):
-    if (!liodom->params_.simplemap.attach_observations.empty()) {
-      for (const auto & anyObs : *sf) {
-        if (std::dynamic_pointer_cast<mrpt::obs::CObservationImage>(anyObs)) {
-          liodom->onNewObservation(anyObs);
-        }
-      }
+  // After each entry, once every module is idle:
+  replay.after_step = [&](const mola::ReplayStep & step) -> bool {
+    const auto picked = pickObservation(*step.frame);
+    if (picked.empty()) {
+      return true;
     }
-
-    mrpt::obs::CObservation::Ptr obs;
-    // Whether the observation picked below is a LiDAR scan, i.e. one that makes
-    // the odometry produce a new pose. Only those are worth sampling the fused
-    // estimate at: between two scans the estimator returns a prediction, not a
-    // solved state, and scoring those would measure the motion model.
-    bool obsIsLidarScan = true;
-    obs = sf->getObservationByClass<CObservationRotatingScan>();
-    if (!obs) {
-      obs = sf->getObservationByClass<CObservationPointCloud>();
-    }
-    if (!obs) {
-      obs = sf->getObservationByClass<CObservation3DRangeScan>();
-    }
-    if (!obs) {
-      obs = sf->getObservationByClass<CObservation2DRangeScan>();
-    }
-    if (!obs) {
-      obs = sf->getObservationByClass<CObservationVelodyneScan>();
-    }
-    if (!obs) {
-      obsIsLidarScan = false;
-      obs = sf->getObservationByClass<CObservationGPS>();
-    }
-    if (!obs) {
-      obs = sf->getObservationByClass<CObservationOdometry>();
-    }
-    if (!obs) {
-      // The SE(3) counterpart of CObservationOdometry, for 3D odometry
-      // sources whose z/roll/pitch and covariance the planar type drops:
-      obs = sf->getObservationByClass<CObservationRobotPose>();
-    }
-    if (!obs) {
-      obs = sf->getObservationByClass<CObservationIMU>();
-    }
-    if (!obs) {
-      continue;
-    }
-
-    // Send it to the odometry pipeline & the state estimator:
-    if (stateEstimatorAsRawConsumer) {
-      stateEstimatorAsRawConsumer->onNewObservation(obs);
-    }
-
-    liodom->onNewObservation(obs);
+    const auto & obs = picked.front();
+    const bool obsIsLidarScan = !pickLidar(*step.frame).empty();
 
     // Show stats:
+    const size_t i = step.entry_index;
     const size_t N = (dataset->datasetSize() - 1);
     const double pc = static_cast<double>(i) / static_cast<double>(N);
 
@@ -1811,13 +1705,9 @@ int main_odometry(Cli & cli)
       std::cout.flush();
     }
 
-    while (liodom->isBusy()) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-
     // All further scans would be discarded: stop here, and report it.
     if (liodom->hasFatalError()) {
-      break;
+      return false;
     }
 
     // Sample the fused estimate for this scan, now that the worker is done and
@@ -1847,23 +1737,40 @@ int main_odometry(Cli & cli)
       }
       lastObsTimestamp = obs->timestamp;
     }
-  }
+    return true;
+  };
 
   // The dataset is over, so scans still waiting for IMU data covering their
   // time span will never get it. Process them now, before reading the results
   // below, or the tail of the trajectory is lost. Each scan the flush completes
-  // gets its fused-path sample right after it, as in the loop above, while the
-  // estimator still holds its state:
-  if (outFusedPath) {
-    liodom->flushPendingLidarScans([&]() {
-      const auto tNewest = liodom->newestTrajectoryStamp();
-      if (tNewest && (!lastFusedSampleStamp || *tNewest > *lastFusedSampleStamp)) {
-        appendFusedPathSample(*tNewest);
+  // gets its fused-path sample right after it, as in each step, while the
+  // estimator still holds its state. Other modules are flushed in the order
+  // they get their input: additional modules first, the estimator last.
+  replay.on_end_of_input = [&]() {
+    const auto flushModule = [&](const mola::ExecutableBase::Ptr & m) {
+      if (auto * bp = dynamic_cast<mola::BusyStatusProvider *>(m.get()); bp) {
+        bp->onEndOfInput();
+        replay.wait_until_idle();
       }
-    });
-  } else {
-    liodom->flushPendingLidarScans();
-  }
+    };
+    for (auto & m : extraModules) {
+      flushModule(m);
+    }
+    if (outFusedPath) {
+      liodom->flushPendingLidarScans([&]() {
+        const auto tNewest = liodom->newestTrajectoryStamp();
+        if (tNewest && (!lastFusedSampleStamp || *tNewest > *lastFusedSampleStamp)) {
+          appendFusedPathSample(*tNewest);
+        }
+      });
+    } else {
+      liodom->flushPendingLidarScans();
+    }
+    flushModule(stateEstimator);
+  };
+
+  // Run:
+  replay.run();
 
   for (auto & m : extraModules) {
     m->onQuit();
