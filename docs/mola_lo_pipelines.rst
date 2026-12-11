@@ -54,8 +54,64 @@ In case of doubts, do not hesitate to `open an issue <https://github.com/MOLAorg
    :ref:`CLI interface <mola_lidar_odometry_cli>` directly instead, the pipeline file must always be
    given with ``-c``: there is none by default.
 
+.. _mola_lo_essential_parameters:
+
+Essential parameters (start here)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Most users only need the ``MOLA_*`` variables below; the rest of this page documents
+the individual pipeline blocks and the knobs of each one. Defaults are the values of
+the shipped :ref:`3D GICP pipeline <mola_3d_gicp_pipeline>` unless noted otherwise.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 18 50
+
+   * - Variable
+     - Default
+     - What it changes
+   * - ``MOLA_ODOMETRY_PIPELINE_YAML``
+     - ``lidar3d-default.yaml``
+     - Pipeline file to use (see the dropdown above).
+   * - ``MOLA_LIDAR_NAME``
+     - ``lidar``
+     - Sensor label(s) read as LiDAR observations; also accepts ``--lidar-sensor-label``.
+   * - ``MOLA_IMU_NAME``
+     - ``imu``
+     - Sensor label read as IMU observations, for de-skew and initial pitch/roll.
+   * - ``MOLA_GPS_NAME``
+     - ``gps``
+     - Sensor label of GNSS readings stored in simplemap keyframes for geo-referencing.
+   * - ``MOLA_DESKEW_METHOD``
+     - ``MotionCompensationMethod::Linear``
+     - Per-point de-skew method. Hand-held and legged platforms should use an IMU-based method.
+   * - ``MOLA_LOCALMAP_CLASS``
+     - ``mola::IncrementalPointCloud``
+     - Local map used by ICP; ``mola::KeyframePointCloudMap`` enables loop closure. See :ref:`gicp_localmap_class`.
+   * - ``MOLA_MINIMUM_ICP_QUALITY``
+     - ``0.50`` (``0.25`` in the ICP and NDT pipelines)
+     - Lowest ICP goodness accepted to insert a scan into the map.
+   * - ``MOLA_LO_PUBLISH_REF_FRAME``
+     - ``odom``
+     - Reference frame of the published poses and maps.
+   * - ``MOLA_LO_PUBLISH_VEHICLE_FRAME``
+     - ``base_link``
+     - Vehicle frame in which the published poses are expressed.
+   * - ``MOLA_LO_INITIAL_LOCALIZATION_METHOD``
+     - ``InitLocalization::FixedPose``
+     - Start-up localization: fixed pose, IMU pitch/roll, or wait for the smoother.
+   * - ``MOLA_LO_INITIAL_IMU_WINDOW``
+     - ``1.0`` s
+     - Seconds of accelerometer data averaged for the initial pitch and roll.
+   * - ``MOLA_MIN_TIME_BETWEEN_SCANS``
+     - ``1e-3`` s
+     - Optional fixed decimation: for 1 of N scans of an F Hz LiDAR, use ``(N - 0.5) / F``.
+   * - ``MOLA_GUI_SHOW_LOCAL_MAP``
+     - ``true`` (``false`` in the NDT pipeline)
+     - Render the local map in the GUI; turn it off for very large maps or low-end GPUs.
 
 |
+
 
 ____________________________________________
 
