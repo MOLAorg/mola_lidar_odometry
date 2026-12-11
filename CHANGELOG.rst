@@ -2,8 +2,8 @@
 Changelog for package mola_lidar_odometry
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.8.0 (2026-12-11)
+------------------
 * New pipelines on a map of surface statistics (VoxelStatsMap): lidar3d-cells.yaml and lidar3d-gicp-dual-cells.yaml; the Oxford Spires, FoMo, GrandTour, BotanicGarden, Newer College, VBR and MCD profiles use the dual-cells map by default (requires mp2p_icp >= 3.4.0 and mola_metric_maps >= 3.8.0) (`#290 <https://github.com/MOLAorg/mola_lidar_odometry/issues/290>`_, `#297 <https://github.com/MOLAorg/mola_lidar_odometry/issues/297>`_, `#301 <https://github.com/MOLAorg/mola_lidar_odometry/issues/301>`_, `#315 <https://github.com/MOLAorg/mola_lidar_odometry/issues/315>`_)
 * Behavior change: the IMU verticality term and the Birge-ratio balance are removed from the ICP registration (`#304 <https://github.com/MOLAorg/mola_lidar_odometry/issues/304>`_, `#305 <https://github.com/MOLAorg/mola_lidar_odometry/issues/305>`_)
 * New dataset profiles: Odyssey and MCD (`#291 <https://github.com/MOLAorg/mola_lidar_odometry/issues/291>`_, `#315 <https://github.com/MOLAorg/mola_lidar_odometry/issues/315>`_)
