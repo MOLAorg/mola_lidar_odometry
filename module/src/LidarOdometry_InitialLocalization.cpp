@@ -566,7 +566,6 @@ void LidarOdometry::handleInitialLocalizationStateEstimation()
 void LidarOdometry::doGlobalSearchForInitialPose(
   const mp2p_icp::metric_map_t & observation, const mrpt::Clock::time_point & scan_ref_time)
 {
-#if defined(MOLA_RELOCALIZATION_HAS_CANDIDATES)
   const auto & gs = params_.initial_localization.global_search;
   ASSERT_(state_.global_search_prior);
   ASSERT_(state_.global_search_icp);
@@ -810,14 +809,6 @@ void LidarOdometry::doGlobalSearchForInitialPose(
 
   handleInitialLocalizationDoInitFromPose(found, true, mrpt::Clock::fromDouble(newestStamp));
   state_.global_search_prior.reset();
-#else
-  (void)observation;
-  MRPT_LOG_ERROR(
-    "initial_localization.global_search requires a mola_relocalization with "
-    "select_relocalization_candidate(): using the state estimator pose as is.");
-  handleInitialLocalizationDoInitFromPose(*state_.global_search_prior, false);
-  state_.global_search_prior.reset();
-#endif
 }
 
 }  // namespace mola

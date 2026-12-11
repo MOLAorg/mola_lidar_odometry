@@ -16,12 +16,9 @@
  */
 
 #include <mola_lidar_odometry/WallUpReader.h>
+#include <mp2p_icp_filters/estimate_up_from_normals.h>
 #include <mrpt/core/exceptions.h>
 #include <mrpt/maps/CSimplePointsMap.h>
-
-#if __has_include(<mp2p_icp_filters/estimate_up_from_normals.h>)
-#include <mp2p_icp_filters/estimate_up_from_normals.h>
-#endif
 
 #include <algorithm>
 #include <chrono>

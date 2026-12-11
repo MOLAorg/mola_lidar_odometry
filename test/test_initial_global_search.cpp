@@ -48,9 +48,7 @@
 
 // The global search and these scenarios need recent enough dependencies:
 #include <mola_relocalization/relocalization.h>
-#if __has_include(<mola_state_estimation_smoother/Parameters.h>)
 #include <mola_state_estimation_smoother/Parameters.h>
-#endif
 
 namespace
 {
@@ -324,14 +322,6 @@ Scenario hall_scenario()
 
 class InitialGlobalSearch : public ::testing::Test
 {
-protected:
-  void SetUp() override
-  {
-#if !defined(MOLA_RELOCALIZATION_HAS_CANDIDATES) || \
-  !defined(MOLA_STATE_ESTIMATION_SMOOTHER_HAS_ORIENTATION_GAUGE)
-    GTEST_SKIP() << "mola_relocalization or mola_state_estimation_smoother too old";
-#endif
-  }
 };
 
 // The GNSS bias puts the state estimator ~2 m off: without a search, LO

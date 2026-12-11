@@ -24,14 +24,12 @@
 #include <mp2p_icp/keyframe_metadata.h>
 #endif
 #include <mp2p_icp/metricmap.h>
-#include <mp2p_icp/pointcloud_field_utils.h>
 #include <mrpt/containers/yaml.h>
 #include <mrpt/core/lock_helper.h>
 #include <mrpt/maps/CPointsMap.h>
 #include <mrpt/obs/CObservationComment.h>
 #include <mrpt/rtti/CObject.h>
 #include <mrpt/system/datetime.h>
-#include <mrpt/version.h>
 
 #include <algorithm>
 #include <chrono>
@@ -103,10 +101,6 @@ void transform_point_layers(mp2p_icp::metric_map_t & m, const mrpt::poses::CPose
       mrpt::rtti::classFactory(pts->GetRuntimeClass()->className));
     ASSERT_(out);
     out->insertAnotherMap(pts, b);
-#if MRPT_VERSION < 0x030600
-    // Older versions copy the direction fields verbatim:
-    mp2p_icp::rotateViewDirectionFields(*out, b);
-#endif
     it->second = out;
     ++it;
   }

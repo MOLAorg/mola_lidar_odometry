@@ -1844,33 +1844,22 @@ We use colcon, the ROS2 build tool, and mola_common with utility cmake helpers.
 
 ## Compatibility gates
 
-Last checked 2026-11-30, against the binary sync of humble, jazzy, kilted (active until its EOL is
-announced) and lyrical, and rosdistro for rolling (no synced binaries for its platform yet).
+Last checked 2026-12-11, against the binary sync of humble, jazzy and lyrical (kilted is EOL), and
+rosdistro for rolling (no synced binaries for its platform yet).
 MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versions are dead code.
 
 | Gate | Used in | Provided by | First version | Added | In all active distros |
 |---|---|---|---|---|---|
-| `__has_include(<mola_kernel/interfaces/ImuBiasSource.h>)` (`MOLA_LO_HAS_IMU_BIAS_SOURCE`) | `LidarOdometry.h`, `ImuBiasCorrection.h`, `LidarOdometry_{Initialize,SensorCallbacks,GUI}.cpp`, `test_imu_bias_correction.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0), lyrical (3.3.0) |
-| `__has_include(<mola_kernel/interfaces/LocalMapCorrectionSource.h>)` (`MOLA_LO_HAS_LOCAL_MAP_REBUILD`) | `LidarOdometry.h`, `LidarOdometry_{LocalMapRebuild,Main,MapServer,Initialize,ProcessScan,InitialLocalization}.cpp`, `test_local_map_rebuild.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0), lyrical (3.3.0) |
-| `__has_include(<mola_kernel/utils/parallelism.h>)` | `apps/mola-lidar-odometry-cli.cpp` | mola_kernel | 3.4.0 | 2026-10-30 | no: lyrical (3.3.0) |
-| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_FUSE_POSE_DEFERRED` | `LidarOdometry_ProcessScan.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0), lyrical (3.3.0) |
-| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0), lyrical (3.3.0) |
-| `MOLA_RELOCALIZATION_HAS_CANDIDATES` | `LidarOdometry_InitialLocalization.cpp`, `test_initial_global_search.cpp` | mola_relocalization | 3.4.0 | 2026-10-13 | no: lyrical (3.3.0) |
-| `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0), lyrical (3.3.0) |
-| Release coupling, no code gate: the Oxford Spires, FoMo and GrandTour profiles default to `MOLA_MAP_MODE=dual-cells` (`lidar3d-gicp-dual-cells.yaml`), which needs `mola::VoxelStatsMap` (mola_metric_maps built against an mp2p_icp with `NearestCellCapable` and `Matcher_VoxelCell`) and mola_yaml's `$append`; without them the run fails, by design (no fallback) | `scripts/lib/profiles/{oxford-spires,fomo,grandtour}.sh` | mp2p_icp, mola | mp2p_icp: the release after 3.3.0; mola: the release after 3.7.0 | 2026-12-04 | no: unreleased. Release mp2p_icp, mola and mola_lidar_odometry together in one round, and raise the `version_gte` floors in that round, not before |
-| `__has_include(<mola_state_estimation_smoother/Parameters.h>)`, `MOLA_STATE_ESTIMATION_SMOOTHER_HAS_ORIENTATION_GAUGE` | `test_initial_global_search.cpp` | mola_state_estimation_smoother | 3.1.0 | 2026-10-13 | no: lyrical (3.0.2) |
-| `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
-| `MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS` | `IcpPrior.cpp`, `test_icp_prior.cpp` | mp2p_icp | 3.1.0 | 2026-10-25 | no: lyrical (3.0.0) |
-| `MP2P_ICP_HAS_PARAMETER_SOURCE_HAS_VARIABLE` | `LidarOdometry_AdaptiveVariables.cpp` | mp2p_icp | 3.1.0 | 2026-10-24 | no: lyrical (3.0.0) |
-| `MP2P_ICP_HAS_RENDER_HIDE_BACK_FACING` | `LidarOdometry_GUI.cpp` | mp2p_icp | 3.1.0 | 2026-10-27 | no: lyrical (3.0.0) |
-| `__has_include(<mp2p_icp_filters/estimate_up_from_normals.h>)` | `WallUpReader.cpp`, `test_wall_up_reader.cpp` | mp2p_icp | 3.1.0 | 2026-11-26 | no: lyrical (3.0.0) |
-| `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | unreleased (after 3.2.1) | 2026-11-26 | no: not released yet |
-| `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0), lyrical (3.0.0) |
-| `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | unreleased (after 3.3.0) | 2026-12-04 | no: not released yet |
-| `MRPT_VERSION < 0x030600` | `LidarOdometry_LocalMapRebuild.cpp` | MRPT | 3.6.0 | 2026-11-04 | no: lyrical (3.3.1) |
-| `$append` resolved (test skips otherwise) | `test/test_pipelines_load.cpp` (`DualCellsBlocksFromEnvironment`) | mola_yaml | 3.4.0 | 2026-12-04 | no: lyrical (mola 3.3.0) |
-| `MRPT_HAS_METRIC_MAP_POINTS_VIEW` and `asPointsMapView` (grep of both headers) | `test/CMakeLists.txt` | MRPT, mola_metric_maps | 3.5.3, 3.4.0 | 2026-10-16 | no: lyrical (MRPT 3.3.1, mola 3.3.0) |
-| `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | mp2p_icp 3.3.0 (unreleased) | 2026-11-30 | no |
+| `__has_include(<mola_kernel/interfaces/ImuBiasSource.h>)` (`MOLA_LO_HAS_IMU_BIAS_SOURCE`) | `LidarOdometry.h`, `ImuBiasCorrection.h`, `LidarOdometry_{Initialize,SensorCallbacks,GUI}.cpp`, `test_imu_bias_correction.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0) |
+| `__has_include(<mola_kernel/interfaces/LocalMapCorrectionSource.h>)` (`MOLA_LO_HAS_LOCAL_MAP_REBUILD`) | `LidarOdometry.h`, `LidarOdometry_{LocalMapRebuild,Main,MapServer,Initialize,ProcessScan,InitialLocalization}.cpp`, `test_local_map_rebuild.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0) |
+| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_FUSE_POSE_DEFERRED` | `LidarOdometry_ProcessScan.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0) |
+| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0) |
+| `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0) |
+| `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0) |
+| `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | 3.3.0 | 2026-11-26 | no: humble (3.2.1), jazzy (3.1.0) |
+| `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0) |
+| `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | 3.4.0 | 2026-12-04 | no: not released yet |
+| `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | 3.3.0 | 2026-11-30 | no: humble (3.2.1), jazzy (3.1.0) |
 
 ## Cells pipeline (`lidar3d-cells.yaml`, experimental)
 

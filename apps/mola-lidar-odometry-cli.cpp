@@ -92,8 +92,7 @@
 #include <mola_input_paris_luco_dataset/ParisLucoDataset.h>
 #endif
 
-// Older mola_kernel versions lack parallelism.h: no thread cap then.
-#if defined(MOLA_LO_CLI_HAS_TBB) && __has_include(<mola_kernel/utils/parallelism.h>)
+#if defined(MOLA_LO_CLI_HAS_TBB)
 #include <mola_kernel/utils/parallelism.h>
 #include <tbb/global_control.h>
 #define MOLA_LO_CLI_CAP_THREADS

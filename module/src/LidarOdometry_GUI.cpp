@@ -349,7 +349,6 @@ mola::gui::Tab LidarOdometry::buildTabView()
       }});
   }
 
-#if defined(MP2P_ICP_HAS_RENDER_HIDE_BACK_FACING)
   tab.widgets.emplace_back(CheckBox{
     "Hide back-facing points", params_.visualization.hide_back_facing_points, [this](bool checked) {
       this->enqueue_locked_request([this, checked]() {
@@ -359,7 +358,6 @@ mola::gui::Tab LidarOdometry::buildTabView()
         state_.mapUpdateCnt = std::numeric_limits<unsigned int>::max();
       });
     }});
-#endif
 
   tab.widgets.emplace_back(CheckBox{
     "Camera follows vehicle", params_.visualization.camera_follows_vehicle, [this](bool checked) {
@@ -668,16 +666,9 @@ void tintPointClouds(mrpt::viz::CSetOfObjects & objs, const mrpt::img::TColor & 
 void setBackFacing(
   mp2p_icp::render_params_t & rp, bool hide, float maxAngleNormals_deg, float maxAngleView_deg)
 {
-#if defined(MP2P_ICP_HAS_RENDER_HIDE_BACK_FACING)
   rp.points.allLayers.hideBackFacing = hide;
   rp.points.allLayers.backFacingMaxAngleNormals_deg = maxAngleNormals_deg;
   rp.points.allLayers.backFacingMaxAngleView_deg = maxAngleView_deg;
-#else
-  (void)rp;
-  (void)hide;
-  (void)maxAngleNormals_deg;
-  (void)maxAngleView_deg;
-#endif
 }
 
 }  // namespace

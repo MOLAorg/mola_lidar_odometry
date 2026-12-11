@@ -29,7 +29,6 @@
 #include <initializer_list>
 #include <map>
 #include <optional>
-#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -224,24 +223,6 @@ public:
 private:
   std::vector<std::pair<std::string, std::optional<std::string>>> saved_;
 };
-
-/** Whether this mola_yaml resolves `$append` against an `$import`ed list. */
-bool yamlResolvesAppend()
-{
-  // Unique names: several test runs may share the temp directory.
-  const std::string tag = std::to_string(std::random_device{}());
-  const fs::path dir = fs::temp_directory_path();
-  const fs::path base = dir / ("mola_lo_test_append_base_" + tag + ".yaml");
-  const fs::path child = dir / ("mola_lo_test_append_child_" + tag + ".yaml");
-  {
-    std::ofstream(base) << "l: [1]\n";
-    std::ofstream(child) << "$import: " << base.string() << "\nl:\n  $append: [2]\n";
-  }
-  const auto cfg = mola::load_yaml_file(child.string());
-  fs::remove(base);
-  fs::remove(child);
-  return cfg["l"].isSequence() && cfg["l"].asSequence().size() == 2;
-}
 }  // namespace
 
 TEST(Pipelines, DualCellsBlocksFromEnvironment)
@@ -252,12 +233,6 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
     {{"MOLA_CELLS_FEED", nullptr},
      {"MOLA_CELLS_SCAN_SIDE", nullptr},
      {"MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES", nullptr}});
-
-  // The pipeline edits the imported lists with `$append`, which mola_yaml
-  // resolves since 3.4.0 (compatibility gate, see agents.md):
-  if (!yamlResolvesAppend()) {
-    GTEST_SKIP() << "this mola_yaml does not resolve $append";
-  }
 
   // Defaults: keyframes only, plain scan points.
   {
@@ -324,9 +299,6 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
 
 TEST(Pipelines, CellMapWindowRule)
 {
-  if (!yamlResolvesAppend()) {
-    GTEST_SKIP() << "this mola_yaml does not resolve $append";
-  }
   const auto window = [](double radius) {
     return mapWindow("lidar3d-gicp-dual-cells.yaml", "remove_cells_farther_than", radius);
   };

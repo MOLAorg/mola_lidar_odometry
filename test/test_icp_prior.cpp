@@ -47,12 +47,8 @@ TEST(IcpPrior, ConvertedAtItsMean)
   const auto prior = mola::icp_prior_from_motion_model(mm);
 
   EXPECT_EQ(prior.mean, mm.mean);
-#if defined(MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS)
   const auto expected = mp2p_icp::information_ypr_to_tangent(mm.cov_inv, mm.mean);
   EXPECT_LT(relativeError(prior.cov_inv.asEigen(), expected.asEigen()), 1e-12);
-#else
-  EXPECT_EQ(prior.cov_inv, mm.cov_inv);
-#endif
 }
 
 // Moving the mean, as the SE(2) and gravity paths do, gives the motion model
@@ -67,14 +63,10 @@ TEST(IcpPrior, MovingTheMeanReconvertsTheInformation)
   mola::set_icp_prior_mean(prior, newMean);
 
   EXPECT_EQ(prior.mean, newMean);
-#if defined(MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS)
   const auto expected = mp2p_icp::information_ypr_to_tangent(mm.cov_inv, newMean);
   EXPECT_LT(relativeError(prior.cov_inv.asEigen(), expected.asEigen()), 1e-9);
 
   // ...which is measurably different from keeping the old one:
   const auto stale = mp2p_icp::information_ypr_to_tangent(mm.cov_inv, mm.mean);
   EXPECT_GT(relativeError(stale.asEigen(), expected.asEigen()), 1e-3);
-#else
-  EXPECT_EQ(prior.cov_inv, mm.cov_inv);
-#endif
 }
