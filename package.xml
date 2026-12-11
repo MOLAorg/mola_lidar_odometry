@@ -16,15 +16,15 @@
 
   <!-- core dependencies -->
   <depend>mola_common</depend>
-  <depend>mola_kernel</depend>
-  <depend version_gte="3.3.3">mola_yaml</depend>
-  <depend version_gte="3.2.1">mp2p_icp</depend> <!-- newer API detected at configure time (MP2P_ICP_HAS_*) -->
+  <depend version_gte="3.4.0">mola_kernel</depend> <!-- utils/parallelism.h -->
+  <depend version_gte="3.4.0">mola_yaml</depend> <!-- $append, used by the dual-cells pipeline -->
+  <depend version_gte="3.4.0">mp2p_icp</depend> <!-- Matcher_VoxelCell, NearestCellCapable; no GravityPrior. Newer API detected at configure time (MP2P_ICP_HAS_*) -->
   <depend>mola_pose_list</depend>
-  <depend>mola_relocalization</depend>
+  <depend version_gte="3.4.0">mola_relocalization</depend> <!-- select_relocalization_candidate() -->
 
   <depend>cli11</depend>
   <depend>tbb</depend>
-  <depend>mrpt_maps</depend>
+  <depend version_gte="3.6.0">mrpt_maps</depend> <!-- insertAnotherMap() rotates direction fields -->
   <build_depend>eigen</build_depend>
 
   <!-- dataset input sources (all are actually optional) -->
@@ -62,7 +62,7 @@
   <!-- for it to be detected and used as default s.e. in the cli -->
   <depend>mola_state_estimation_simple</depend>
   <!-- for it to be selectable via the cli's state estimator flag -->
-  <depend>mola_state_estimation_smoother</depend>
+  <depend version_gte="3.1.0">mola_state_estimation_smoother</depend>
   <depend version_gte="3.1.0">mola_imu_preintegration</depend> <!-- ImuTransformer with accel_scale and rate-aware filters -->
 
   <!-- Needed by the mola-lo-* scripts: -->
@@ -70,7 +70,7 @@
   <exec_depend>mola_viz</exec_depend>
   <exec_depend>mola_viz_imgui</exec_depend>
   <exec_depend version_gte="3.4.1">mola_bridge_ros2</exec_depend> <!-- Image input, for camera_topic_name -->
-  <exec_depend>mola_metric_maps</exec_depend> <!-- the 3D pipelines load its map classes at runtime -->
+  <exec_depend version_gte="3.8.0">mola_metric_maps</exec_depend> <!-- the 3D pipelines load its map classes at runtime; VoxelStatsMap for dual-cells -->
 
   <!-- Test datasets to run on them: -->
   <test_depend>mola_test_datasets</test_depend>

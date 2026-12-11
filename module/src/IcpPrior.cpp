@@ -27,16 +27,13 @@ mrpt::poses::CPose3DPDFGaussianInf icp_prior_from_motion_model(
   const mrpt::poses::CPose3DPDFGaussianInf & motionModelPose)
 {
   auto prior = motionModelPose;
-#if defined(MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS)
   prior.cov_inv = mp2p_icp::information_ypr_to_tangent(prior.cov_inv, prior.mean);
-#endif
   return prior;
 }
 
 void set_icp_prior_mean(
   mrpt::poses::CPose3DPDFGaussianInf & prior, const mrpt::poses::CPose3D & newMean)
 {
-#if defined(MP2P_ICP_HAS_COVARIANCE_YPR_CONVERSIONS)
   // Back to [x y z yaw pitch roll] through the old mean (info = J^T * infoYpr * J),
   // then into the tangent of the new one:
   const Eigen::Matrix<double, 6, 6> JoldInv =
@@ -44,7 +41,6 @@ void set_icp_prior_mean(
   mrpt::math::CMatrixDouble66 infoYpr;
   infoYpr.asEigen() = JoldInv.transpose() * prior.cov_inv.asEigen() * JoldInv;
   prior.cov_inv = mp2p_icp::information_ypr_to_tangent(infoYpr, newMean);
-#endif
   prior.mean = newMean;
 }
 
