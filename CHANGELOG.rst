@@ -2,6 +2,21 @@
 Changelog for package mola_lidar_odometry
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* New pipelines on a map of surface statistics (VoxelStatsMap): lidar3d-cells.yaml and lidar3d-gicp-dual-cells.yaml; the Oxford Spires, FoMo, GrandTour, BotanicGarden, Newer College, VBR and MCD profiles use the dual-cells map by default (requires mp2p_icp >= 3.4.0 and mola_metric_maps >= 3.8.0) (`#290 <https://github.com/MOLAorg/mola_lidar_odometry/issues/290>`_, `#297 <https://github.com/MOLAorg/mola_lidar_odometry/issues/297>`_, `#301 <https://github.com/MOLAorg/mola_lidar_odometry/issues/301>`_, `#315 <https://github.com/MOLAorg/mola_lidar_odometry/issues/315>`_)
+* Behavior change: the IMU verticality term and the Birge-ratio balance are removed from the ICP registration (`#304 <https://github.com/MOLAorg/mola_lidar_odometry/issues/304>`_, `#305 <https://github.com/MOLAorg/mola_lidar_odometry/issues/305>`_)
+* New dataset profiles: Odyssey and MCD (`#291 <https://github.com/MOLAorg/mola_lidar_odometry/issues/291>`_, `#315 <https://github.com/MOLAorg/mola_lidar_odometry/issues/315>`_)
+* Stall recovery restarts at the last output pose by default (`#308 <https://github.com/MOLAorg/mola_lidar_odometry/issues/308>`_, `#310 <https://github.com/MOLAorg/mola_lidar_odometry/issues/310>`_)
+* Check of the initial IMU leveling against the odometry's own motion; wait at most 3 s for a still window; level the first pose from the IMU on BotanicGarden and TIERS (`#299 <https://github.com/MOLAorg/mola_lidar_odometry/issues/299>`_, `#309 <https://github.com/MOLAorg/mola_lidar_odometry/issues/309>`_, `#312 <https://github.com/MOLAorg/mola_lidar_odometry/issues/312>`_)
+* De-skew subtracts the accelerometer bias of the IMU bias source (`#306 <https://github.com/MOLAorg/mola_lidar_odometry/issues/306>`_)
+* Optional ICP prior covariance from the prior-free innovation (off by default) (`#295 <https://github.com/MOLAorg/mola_lidar_odometry/issues/295>`_)
+* GICP: a decimation rule for the ICP stage; incremental local map with a 200 m floor for the eviction cube (`#296 <https://github.com/MOLAorg/mola_lidar_odometry/issues/296>`_, `#298 <https://github.com/MOLAorg/mola_lidar_odometry/issues/298>`_)
+* Fixes: refilter sparse scans with their own observation radius; release a scan when the IMU reaches its coverage end within rounding; sample the fused path for scans completed by the final flush; profiles honor a legacy PIPELINE_YAML (`#307 <https://github.com/MOLAorg/mola_lidar_odometry/issues/307>`_, `#292 <https://github.com/MOLAorg/mola_lidar_odometry/issues/292>`_, `#303 <https://github.com/MOLAorg/mola_lidar_odometry/issues/303>`_, `#302 <https://github.com/MOLAorg/mola_lidar_odometry/issues/302>`_)
+* Validate adaptive threshold parameters and warn on retired environment variables (`#314 <https://github.com/MOLAorg/mola_lidar_odometry/issues/314>`_)
+* Remove compatibility gates met by every active distro, and raise the dependency floors (`#317 <https://github.com/MOLAorg/mola_lidar_odometry/issues/317>`_)
+* Contributors: Jose Luis Blanco-Claraco, sleeping112
+
 3.7.0 (2026-12-01)
 ------------------
 * Behavior change: gyro_rotation_prior is off by default again (C++ and pipelines); new ROS 2 launch argument gyro_rotation_prior. (`#276 <https://github.com/MOLAorg/mola_lidar_odometry/issues/276>`_)
