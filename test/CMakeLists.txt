@@ -80,6 +80,12 @@ find_package(mola_metric_maps)
 find_package(mola_input_rosbag2)
 find_package(mola_state_estimation_simple)
 
+# The re-level of the dual-layer local map, whose cell layer is a
+# mola::VoxelStatsMap (the test is compiled out without it):
+if(mola_metric_maps_FOUND)
+  target_link_libraries(test_map_frame_relevel mola::mola_metric_maps)
+endif()
+
 # Test: relocalization requests. Reads no dataset, so it is gated only on what
 # it does need: the metric maps the LO pipeline instantiates, and a state
 # estimator for LO to attach to.

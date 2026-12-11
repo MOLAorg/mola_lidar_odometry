@@ -26,7 +26,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
+#include <type_traits>
 #include <vector>
+
+// The cell layer of the dual-layer local map, when this mola provides it:
+#if __has_include(<mola_metric_maps/VoxelStatsMap.h>)
+#include <mola_metric_maps/VoxelStatsMap.h>
+#define MOLA_LO_TEST_HAS_VOXEL_STATS_MAP
+#endif
 
 namespace
 {
@@ -260,3 +268,93 @@ TEST(MapFrameRelevel, TheCorrectionLevelsTheMap)
   const double tiltBetween = std::acos(std::clamp(-gMap.z / gMap.norm(), -1.0, 1.0));
   EXPECT_NEAR(rotAngle(b), tiltBetween, 1e-9);
 }
+
+#if defined(MOLA_LO_TEST_HAS_VOXEL_STATS_MAP)
+// The dual-layer local map (points plus a mola::VoxelStatsMap of cells) must
+// change its frame as a whole: the cells move with the points, so a scan that
+// is registered right after the change still finds them.
+TEST(MapFrameRelevel, CellLayerMovesWithThePoints)
+{
+  if (!std::is_base_of_v<mp2p_icp::MetricMapMergeCapable, mola::VoxelStatsMap>) {
+    GTEST_SKIP() << "This mola_metric_maps cannot change the frame of a VoxelStatsMap";
+  }
+
+  // A floor and two walls, seen by a few scans:
+  std::mt19937 rng(17);
+  std::uniform_real_distribution<double> U(-6.0, 6.0);
+  std::normal_distribution<double> N(0.0, 0.005);
+  auto pts = mrpt::maps::CSimplePointsMap::Create();
+  auto cells = mola::VoxelStatsMap::Create(0.5f);
+  for (int scan = 0; scan < 6; scan++) {
+    mrpt::maps::CSimplePointsMap pc;
+    for (int i = 0; i < 6000; i++) {
+      const double u = U(rng);
+      const double v = U(rng);
+      if (i % 3 == 0) {
+        pc.insertPoint(u, v, -1.3 + N(rng));
+      } else if (i % 3 == 1) {
+        pc.insertPoint(4.1 + N(rng), u, 0.25 * (v + 6.0) - 1.3);
+      } else {
+        pc.insertPoint(u, -3.7 + N(rng), 0.25 * (v + 6.0) - 1.3);
+      }
+    }
+    cells->insertScan(pc, mrpt::poses::CPose3D::Identity(), {0, 0, 0});
+    pts->insertAnotherMap(&pc, mrpt::poses::CPose3D::Identity());
+  }
+
+  mp2p_icp::metric_map_t mm;
+  mm.layers["localmap"] = pts;
+  mm.layers["cells"] = cells;
+  ASSERT_TRUE(mola::can_transform_to_new_map_frame(mm));
+
+  // How many map points find an active cell:
+  const auto countHits = [&](const mrpt::maps::CPointsMap & p) {
+    size_t hits = 0;
+    for (size_t i = 0; i < p.size(); i++) {
+      mrpt::math::TPoint3Df q;
+      p.getPoint(i, q.x, q.y, q.z);
+      hits += cells->nn_search_cell(q, false).cell != nullptr ? 1 : 0;
+    }
+    return hits;
+  };
+  const size_t hitsBefore = countHits(*pts);
+  ASSERT_GT(hitsBefore, pts->size() * 9 / 10);
+
+  // A floor cell, to follow:
+  const auto floorCell = cells->cellStats(cells->coordToGlobalIdx(0.3, 0.3, -1.3));
+  ASSERT_TRUE(floorCell.has_value());
+  const auto * floorRef = cells->nn_search_cell(floorCell->mean.cast<float>(), false).cell;
+  ASSERT_TRUE(floorRef != nullptr);
+  ASSERT_EQ(floorRef->model, mp2p_icp::CellModel::Plane);
+  const mrpt::math::TVector3D floorNormal(
+    floorRef->normal.x, floorRef->normal.y, floorRef->normal.z);
+
+  uint64_t pointsBefore = 0;
+  cells->visitAllCells([&](const auto &, const auto & c) { pointsBefore += c.points; });
+
+  const auto b = theCorrection();
+  mola::transform_to_new_map_frame(mm, b);
+
+  // Same object, moved in place:
+  ASSERT_EQ(mm.layers.at("cells"), cells);
+
+  // Nothing is lost, and the moved points still land on cells almost as
+  // often as before (re-binning merges some cells and leaves gaps elsewhere):
+  uint64_t pointsAfter = 0;
+  cells->visitAllCells([&](const auto &, const auto & c) { pointsAfter += c.points; });
+  EXPECT_EQ(pointsAfter, pointsBefore);
+  const size_t hitsAfter = countHits(*pts);
+  EXPECT_GT(hitsAfter, hitsBefore * 8 / 10);
+
+  // The floor cell moved with the frame, and its plane turned with it (it may
+  // have merged with a neighbor on the same floor, hence the tolerance, much
+  // tighter than the rotation itself):
+  const auto q = cells->nn_search_cell(b.composePoint(floorCell->mean).cast<float>(), false);
+  ASSERT_TRUE(q.cell != nullptr);
+  ASSERT_EQ(q.cell->model, mp2p_icp::CellModel::Plane);
+  const auto expected = b.rotateVector(floorNormal);
+  const mrpt::math::TVector3D n(q.cell->normal.x, q.cell->normal.y, q.cell->normal.z);
+  EXPECT_GT(std::abs(n.x * expected.x + n.y * expected.y + n.z * expected.z), 0.999);
+  EXPECT_LT(std::abs(n.x * floorNormal.x + n.y * floorNormal.y + n.z * floorNormal.z), 0.995);
+}
+#endif
