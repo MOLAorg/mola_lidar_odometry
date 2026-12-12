@@ -301,32 +301,36 @@ mola_lo_pipeline_yaml() {
   echo "${MOLA_ODOMETRY_PIPELINE_YAML:-${PIPELINE_YAML:-$MOLA_LO_PIPELINES_DIR/lidar3d-default.yaml}}"
 }
 
-# True if mola-cli will run in offline replay mode: the --offline-replay flag
-# among the given arguments (also --offline-replay=<value>, unless CLI11 reads
-# the value as false: a number not above zero, or a false word), or
-# MOLA_OFFLINE_REPLAY set to a value mola-cli reads as true: "true", or a
-# nonzero integer.
+# True if mola-cli will run in offline replay mode, as it decides: the last
+# --offline-replay flag among the given arguments is true (a bare flag, or
+# --offline-replay=<value> unless CLI11 reads the value as false: a number not
+# above zero, or a false word), or MOLA_OFFLINE_REPLAY is set to a value
+# mola-cli reads as true: "true", or a nonzero integer.
 mola_lo_offline_replay_requested() {
   local arg
   local val
+  local flag=false
   for arg in "$@"; do
     case "$arg" in
-    --offline-replay) return 0 ;;
+    --offline-replay) flag=true ;;
     --offline-replay=*)
       val=${arg#*=}
+      flag=true
       if [[ $val =~ ^[+-]?[0-9]+$ ]]; then
-        if [[ $val =~ ^[+]?0*[1-9] ]]; then
-          return 0
+        if [[ ! $val =~ ^[+]?0*[1-9] ]]; then
+          flag=false
         fi
       else
         case "${val,,}" in
-        false | off | no | disable | f | n | -) ;;
-        *) return 0 ;;
+        false | off | no | disable | f | n | -) flag=false ;;
         esac
       fi
       ;;
     esac
   done
+  if [ "$flag" = true ]; then
+    return 0
+  fi
   case "${MOLA_OFFLINE_REPLAY:-}" in
   true | TRUE | True) return 0 ;;
   esac
