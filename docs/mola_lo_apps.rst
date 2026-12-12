@@ -219,12 +219,15 @@ see :ref:`supported_datasets`.
 
 - ``MOLA_OFFLINE_REPLAY`` (Default: ``false``), or the ``--offline-replay`` flag
   after the dataset arguments: every scan is processed, in order, never faster
-  than the playback rate, and the trajectory is the same as the matching
-  ``mola-lo-cli-*`` launcher's. The launcher then also defaults
+  than the playback rate. The launcher then also defaults
   ``MOLA_ASYNC_BACKEND``, ``MOLA_DROP_STALE_SCANS`` and
   ``MOLA_INCREMENTAL_MAP_ASYNC_REBUILD`` to ``false``, and
-  ``MOLA_INPUT_RAWLOG_READ_ALL_FIRST`` to ``true``. Not available for the Ouster
-  launchers.
+  ``MOLA_INPUT_RAWLOG_READ_ALL_FIRST`` to ``true``, so the trajectory is the
+  same as the matching ``mola-lo-cli-*`` launcher's, as long as each dataset
+  entry carries at most one LiDAR, IMU, GNSS or odometry observation, as in
+  rosbags (for entries grouping several, the offline CLI passes the odometry
+  only the first, LiDAR first). Needs MOLA newer than 3.8.0: an older
+  ``mola-cli`` has no offline replay. Not available for the Ouster launchers.
 
 - ``MOLA_GUI_MODULE`` (Default: ``mola::MolaVizImGui``): selects the
   :ref:`visualizer backend <mola_lo_gui_visualizer_selection>`.

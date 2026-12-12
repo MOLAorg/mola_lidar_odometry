@@ -302,19 +302,28 @@ mola_lo_pipeline_yaml() {
 }
 
 # True if mola-cli will run in offline replay mode: the --offline-replay flag
-# among the given arguments (also --offline-replay=<value>, unless the value is
-# a false one), or MOLA_OFFLINE_REPLAY set to a value mola-cli reads as true:
-# "true", or a nonzero integer.
+# among the given arguments (also --offline-replay=<value>, unless CLI11 reads
+# the value as false: a number not above zero, or a false word), or
+# MOLA_OFFLINE_REPLAY set to a value mola-cli reads as true: "true", or a
+# nonzero integer.
 mola_lo_offline_replay_requested() {
   local arg
+  local val
   for arg in "$@"; do
     case "$arg" in
     --offline-replay) return 0 ;;
     --offline-replay=*)
-      case "${arg#*=}" in
-      0 | [Ff][Aa][Ll][Ss][Ee] | [Oo][Ff][Ff] | [Nn][Oo] | [Dd][Ii][Ss][Aa][Bb][Ll][Ee]) ;;
-      *) return 0 ;;
-      esac
+      val=${arg#*=}
+      if [[ $val =~ ^[+-]?[0-9]+$ ]]; then
+        if [[ $val =~ ^[+]?0*[1-9] ]]; then
+          return 0
+        fi
+      else
+        case "${val,,}" in
+        false | off | no | disable | f | n | -) ;;
+        *) return 0 ;;
+        esac
+      fi
       ;;
     esac
   done
