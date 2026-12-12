@@ -1466,9 +1466,12 @@ The applied rotation is logged once at INFO and written to the local map's
 a re-leveled map frame is not pose-comparable with one without it.
 
 All or nothing: if a local-map layer cannot change its frame
-(`can_transform_to_new_map_frame()`: neither a points map nor merge-capable,
-e.g. the `cells` layer of the dual-cells profiles, a `VoxelStatsMap`), the
-re-level is dropped with a warning before anything is touched.
+(`can_transform_to_new_map_frame()`: neither a points map nor merge-capable),
+the re-level is dropped with a warning before anything is touched. The `cells`
+layer of the dual-cells profiles (`VoxelStatsMap`) is merge-capable since the
+mola_metric_maps release after 3.8.0: its cells move by their statistics and
+are re-binned by their moved means (cells landing in one voxel merge). With an
+older mola_metric_maps the re-level of those profiles is dropped.
 
 ## Checking the initial IMU leveling (`imu_initial_calibration_check_*`)
 
@@ -1860,6 +1863,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0) |
 | `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | 3.4.0 | 2026-12-04 | no: not released yet |
 | `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | 3.3.0 | 2026-11-30 | no: humble (3.2.1), jazzy (3.1.0) |
+| `__has_include(<mola_metric_maps/VoxelStatsMap.h>)` (`MOLA_LO_TEST_HAS_VOXEL_STATS_MAP`) and `VoxelStatsMap` deriving from `mp2p_icp::MetricMapMergeCapable` (the test skips otherwise) | `test_map_frame_relevel.cpp` (`CellLayerMovesWithThePoints`) | mola_metric_maps | the release after 3.8.0 | 2026-12-11 | no: not released yet |
 
 ## Cells pipeline (`lidar3d-cells.yaml`, experimental)
 
