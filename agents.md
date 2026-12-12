@@ -38,9 +38,10 @@ Three kinds of consumer share it, so none of them restates a dataset:
 
 - `mola-lo-gui-<name>`: online replay via `mola-cli` + a launch YAML. Extra
   flags go to `mola-cli`; with `--offline-replay` (or `MOLA_OFFLINE_REPLAY`),
-  `mola_lo_exec_gui` also defaults `MOLA_ASYNC_BACKEND` and
-  `MOLA_INCREMENTAL_MAP_ASYNC_REBUILD` to false and reads rawlogs whole, so the
-  trajectory is the one of `mola-lo-cli-<name>`.
+  `mola_lo_exec_gui` also defaults `MOLA_ASYNC_BACKEND`, `MOLA_DROP_STALE_SCANS`
+  and `MOLA_INCREMENTAL_MAP_ASYNC_REBUILD` to false and reads rawlogs whole, so
+  the trajectory is the one of `mola-lo-cli-<name>`
+  (`test/test_dataset_profile_offline_replay.sh`).
 - `mola-lo-cli-<name>`: offline batch via `mola-lidar-odometry-cli`.
 - Out-of-tree harnesses (`eval/cli_*.sh`, the CI regression job) source
   `lib/dataset-profile.sh` and call `mola_lo_load_profile` directly.

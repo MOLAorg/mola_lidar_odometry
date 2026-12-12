@@ -217,6 +217,15 @@ see :ref:`supported_datasets`.
 - ``MOLA_WITH_GUI`` (Default: ``true``): set to ``false`` to run a ``mola-lo-gui-*``
   launcher headless, e.g. over ssh or in a batch job.
 
+- ``MOLA_OFFLINE_REPLAY`` (Default: ``false``), or the ``--offline-replay`` flag
+  after the dataset arguments: every scan is processed, in order, never faster
+  than the playback rate, and the trajectory is the same as the matching
+  ``mola-lo-cli-*`` launcher's. The launcher then also defaults
+  ``MOLA_ASYNC_BACKEND``, ``MOLA_DROP_STALE_SCANS`` and
+  ``MOLA_INCREMENTAL_MAP_ASYNC_REBUILD`` to ``false``, and
+  ``MOLA_INPUT_RAWLOG_READ_ALL_FIRST`` to ``true``. Not available for the Ouster
+  launchers.
+
 - ``MOLA_GUI_MODULE`` (Default: ``mola::MolaVizImGui``): selects the
   :ref:`visualizer backend <mola_lo_gui_visualizer_selection>`.
 

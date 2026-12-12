@@ -284,7 +284,8 @@ mola_lo_load_profile() {
       echo ""
       echo "Additional flags are passed to mola-cli, e.g. --offline-replay: every scan"
       echo "is processed, in order, and the run is reproducible (same result as the"
-      echo "mola-lo-cli-* wrapper), at a speed set in the GUI or as fast as possible."
+      echo "mola-lo-cli-* wrapper), never faster than the GUI's playback rate"
+      echo "(MOLA_TIME_WARP=0: as fast as possible)."
     fi
     return 1
   fi
@@ -301,20 +302,26 @@ mola_lo_pipeline_yaml() {
 }
 
 # True if mola-cli will run in offline replay mode: the --offline-replay flag
-# among the given arguments, or MOLA_OFFLINE_REPLAY set to a value mola-cli
-# reads as true.
+# among the given arguments (also --offline-replay=<value>, unless the value is
+# a false one), or MOLA_OFFLINE_REPLAY set to a value mola-cli reads as true:
+# "true", or a nonzero integer.
 mola_lo_offline_replay_requested() {
   local arg
   for arg in "$@"; do
-    if [ "$arg" = "--offline-replay" ]; then
-      return 0
-    fi
+    case "$arg" in
+    --offline-replay) return 0 ;;
+    --offline-replay=*)
+      case "${arg#*=}" in
+      0 | [Ff][Aa][Ll][Ss][Ee] | [Oo][Ff][Ff] | [Nn][Oo] | [Dd][Ii][Ss][Aa][Bb][Ll][Ee]) ;;
+      *) return 0 ;;
+      esac
+      ;;
+    esac
   done
   case "${MOLA_OFFLINE_REPLAY:-}" in
   true | TRUE | True) return 0 ;;
-  '' | *[!0-9]*) return 1 ;;
   esac
-  [ "$((10#$MOLA_OFFLINE_REPLAY))" -ne 0 ]
+  [[ ${MOLA_OFFLINE_REPLAY:-} =~ ^[[:space:]]*[+-]?0*[1-9] ]]
 }
 
 # Online: mola-cli + the profile's launch YAML.
@@ -329,14 +336,16 @@ mola_lo_exec_gui() {
   export MOLA_ODOMETRY_PIPELINE_YAML
 
   # Offline replay (lossless, reproducible): the same defaults as
-  # mola-lidar-odometry-cli for the real-time behaviors that would make the run
-  # depend on timing, and rawlogs read whole, which that mode needs. Exported
-  # values still win.
+  # mola-lidar-odometry-cli for the real-time behaviors that drop scans or make
+  # the run depend on timing, and rawlogs read whole, which that mode needs.
+  # The local map is still published, for the GUI. Exported values still win.
   if mola_lo_offline_replay_requested "${MOLA_LO_EXTRA_ARGS[@]}" "$@"; then
     : "${MOLA_ASYNC_BACKEND:=false}"
+    : "${MOLA_DROP_STALE_SCANS:=false}"
     : "${MOLA_INCREMENTAL_MAP_ASYNC_REBUILD:=false}"
     : "${MOLA_INPUT_RAWLOG_READ_ALL_FIRST:=true}"
-    export MOLA_ASYNC_BACKEND MOLA_INCREMENTAL_MAP_ASYNC_REBUILD MOLA_INPUT_RAWLOG_READ_ALL_FIRST
+    export MOLA_ASYNC_BACKEND MOLA_DROP_STALE_SCANS MOLA_INCREMENTAL_MAP_ASYNC_REBUILD \
+      MOLA_INPUT_RAWLOG_READ_ALL_FIRST
   fi
 
   exec mola-cli "$launch" "${MOLA_LO_EXTRA_ARGS[@]}" "$@"
