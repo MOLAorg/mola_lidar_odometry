@@ -17,7 +17,6 @@
 #include <mola_kernel/MinimalModuleContainer.h>
 #include <mola_kernel/interfaces/OfflineDatasetSource.h>
 #include <mola_kernel/pretty_print_exception.h>
-#include <mola_kernel/utils/OfflineReplay.h>
 #include <mola_lidar_odometry/LidarOdometry.h>
 #include <mola_state_estimation_simple/StateEstimationSimple.h>
 #include <mola_yaml/yaml_helpers.h>
@@ -29,6 +28,9 @@
 #include <mrpt/poses/Lie/SE.h>
 #include <mrpt/rtti/CObject.h>
 #include <mrpt/system/CTimeLogger.h>
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+#include <mola_kernel/utils/OfflineReplay.h>
+#endif
 
 #include <map>
 #include <set>
@@ -115,6 +117,7 @@ RunOutput run_odometry(
   std::shared_ptr<mola::OfflineDatasetSource> dataset;
   dataset = dataset_from_rosbag2(rosbag2File, lidarTopic, mrpt::system::LVL_ERROR);
 
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
   // Run, one observation at a time, waiting for the odometry after each one:
   using mrpt::obs::CObservationOdometry;
   using mrpt::obs::CObservationPointCloud;
@@ -124,6 +127,38 @@ RunOutput run_odometry(
     liodom.get(), mola::select_first_of_classes(
                     {CLASS_ID(CObservationPointCloud), CLASS_ID(CObservationOdometry)}));
   replay.run();
+#else
+  // Run:
+  for (size_t i = 0; i < dataset->datasetSize(); i++) {
+    // Get observations from the dataset:
+    using mrpt::obs::CObservation2DRangeScan;
+    using mrpt::obs::CObservation3DRangeScan;
+    using mrpt::obs::CObservationGPS;
+    using mrpt::obs::CObservationOdometry;
+    using mrpt::obs::CObservationPointCloud;
+    using mrpt::obs::CObservationRotatingScan;
+    using mrpt::obs::CObservationVelodyneScan;
+
+    const auto sf = dataset->datasetGetObservations(i);
+    ASSERT_(sf);
+
+    mrpt::obs::CObservation::Ptr obs;
+    obs = sf->getObservationByClass<CObservationPointCloud>();
+    if (!obs) {
+      obs = sf->getObservationByClass<CObservationOdometry>();
+    }
+    if (!obs) {
+      continue;
+    }
+
+    // Send it to the odometry pipeline:
+    liodom->onNewObservation(obs);
+
+    while (liodom->isBusy()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+#endif
 
   out.trajectory = liodom->estimatedTrajectory();
   std::map<std::string, mrpt::system::CTimeLogger::TCallStats> stats;

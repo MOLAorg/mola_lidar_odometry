@@ -387,7 +387,9 @@ void LidarOdometry::flushPendingLidarScans(const std::function<void()> & onEachS
 
 bool LidarOdometry::isBusy() const { return lidar_tasks_alive_.load() != 0; }
 
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
 void LidarOdometry::onEndOfInput() { flushPendingLidarScans(); }
+#endif
 
 bool LidarOdometry::isActive() const
 {

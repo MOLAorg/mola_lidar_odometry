@@ -16,7 +16,6 @@
 #include <mola_kernel/MinimalModuleContainer.h>
 #include <mola_kernel/interfaces/OfflineDatasetSource.h>
 #include <mola_kernel/pretty_print_exception.h>
-#include <mola_kernel/utils/OfflineReplay.h>
 #include <mola_lidar_odometry/LidarOdometry.h>
 #include <mola_state_estimation_simple/StateEstimationSimple.h>
 #include <mola_yaml/yaml_helpers.h>
@@ -35,8 +34,13 @@
 #include <fstream>
 #include <string>
 
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+#include <mola_kernel/utils/OfflineReplay.h>
+#endif
+
 namespace
 {
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
 /// A rawlog in memory as a dataset source, one observation per entry.
 class RawlogSource : public mola::OfflineDatasetSource
 {
@@ -55,6 +59,7 @@ public:
 private:
   mutable mrpt::obs::CRawlog rawlog_;
 };
+#endif
 
 struct OdometryTestParams
 {
@@ -131,6 +136,7 @@ mrpt::poses::CPose3DInterpolator run_odometry(const OdometryTestParams & p)
   ASSERT_(datasetReadOk);
   ASSERT_GT_(dataset.size(), 2);
 
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
   // Run, one observation at a time, waiting for the odometry after each one:
   using namespace mrpt::obs;
   mola::OfflineReplay replay;
@@ -140,6 +146,37 @@ mrpt::poses::CPose3DInterpolator run_odometry(const OdometryTestParams & p)
                     {CLASS_ID(CObservationPointCloud), CLASS_ID(CObservationOdometry),
                      CLASS_ID(CObservationIMU)}));
   replay.run();
+#else
+  // Run:
+  for (size_t i = 0; i < dataset.size(); i++) {
+    // Get observations from the dataset:
+    using namespace mrpt::obs;
+
+    mrpt::obs::CSensoryFrame sf;
+    sf.insert(dataset.getAsObservation(i));
+
+    CObservation::Ptr obs;
+    if (!obs) {
+      obs = sf.getObservationByClass<CObservationPointCloud>();
+    }
+    if (!obs) {
+      obs = sf.getObservationByClass<CObservationOdometry>();
+    }
+    if (!obs) {
+      obs = sf.getObservationByClass<CObservationIMU>();
+    }
+    if (!obs) {
+      continue;
+    }
+
+    // Send it to the odometry pipeline:
+    liodom->onNewObservation(obs);
+
+    while (liodom->isBusy()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+#endif
 
   return liodom->estimatedTrajectory();
 }

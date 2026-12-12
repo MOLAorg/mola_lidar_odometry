@@ -729,7 +729,9 @@ and de-skew depend on scan k's result. What does overlap is reading the dataset:
 `mola-lidar-odometry-cli` replays it with `mola::OfflineReplay` (mola_kernel),
 which reads (and lazy-loads) up to 16 entries ahead on a background thread while
 entry i is processed. Reads stay sequential and in order, so the results are
-unchanged.
+unchanged. With older mola_kernel versions (`MOLA_LO_HAS_OFFLINE_REPLAY` unset),
+the CLI and tests keep their own replay loop (`DatasetReadAhead`), with the same
+results.
 
 ## Invalid input is dropped; other exceptions are fatal
 
@@ -1871,6 +1873,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0) |
 | `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0) |
 | `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0) |
+| `__has_include(<mola_kernel/utils/OfflineReplay.h>)` (`MOLA_LO_HAS_OFFLINE_REPLAY`) | `LidarOdometry.h`, `LidarOdometry_Main.cpp`, `mola-lidar-odometry-cli.cpp`, `test_lidar_odometry_{rawlog,rosbag2}.cpp` | mola_kernel | 3.9.0 | 2026-12-12 | no: jazzy (3.4.0) |
 | `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | 3.3.0 | 2026-11-26 | no: humble (3.2.1), jazzy (3.1.0) |
 | `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0) |
 | `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | 3.4.0 | 2026-12-04 | no: not released yet |

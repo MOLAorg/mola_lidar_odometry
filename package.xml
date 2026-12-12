@@ -16,7 +16,7 @@
 
   <!-- core dependencies -->
   <depend>mola_common</depend>
-  <depend version_gte="3.9.0">mola_kernel</depend> <!-- utils/OfflineReplay.h -->
+  <depend version_gte="3.4.0">mola_kernel</depend> <!-- utils/parallelism.h -->
   <depend version_gte="3.4.0">mola_yaml</depend> <!-- $append, used by the dual-cells pipeline -->
   <depend version_gte="3.4.0">mp2p_icp</depend> <!-- Matcher_VoxelCell, NearestCellCapable; no GravityPrior. Newer API detected at configure time (MP2P_ICP_HAS_*) -->
   <depend>mola_pose_list</depend>
