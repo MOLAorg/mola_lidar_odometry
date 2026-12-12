@@ -22,6 +22,12 @@
 
 // MOLA interfaces:
 #include <mola_kernel/id.h>  // INVALID_ID
+#if __has_include(<mola_kernel/utils/OfflineReplay.h>)
+#include <mola_kernel/interfaces/BusyStatusProvider.h>
+/** Feature macro: mola::OfflineReplay and mola::BusyStatusProvider exist, and
+ *  LidarOdometry implements the latter. */
+#define MOLA_LO_HAS_OFFLINE_REPLAY 1
+#endif
 #include <mola_kernel/interfaces/DiagnosticsProvider.h>
 #include <mola_kernel/interfaces/FrontEndBase.h>
 #include <mola_kernel/interfaces/LocalizationSourceBase.h>
@@ -123,7 +129,12 @@ class LidarOdometry : public mola::FrontEndBase,
                       public mola::MapSourceBase,
                       public mola::MapServer,
                       public mola::Relocalization,
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+                      public mola::DiagnosticsProvider,
+                      public mola::BusyStatusProvider
+#else
                       public mola::DiagnosticsProvider
+#endif
 {
   DEFINE_MRPT_OBJECT(LidarOdometry, mola)
 
@@ -1260,7 +1271,17 @@ public:
   /** Algorithm parameters */
   Parameters params_;
 
+  /** True while a LiDAR scan is queued or being processed. Scans held back
+   *  waiting for IMU data do not count: see flushPendingLidarScans(). */
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+  bool isBusy() const override;
+
+  /** No more input will come: processes the scans held back waiting for IMU
+   *  data (flushPendingLidarScans()). */
+  void onEndOfInput() override;
+#else
   bool isBusy() const;
+#endif
 
   /** Thrown by input checks. The offending observation is dropped with a
    *  throttled error, instead of being a fatal error that stops the odometry.
