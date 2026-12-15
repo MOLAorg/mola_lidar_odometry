@@ -28,6 +28,9 @@
 #include <mrpt/poses/Lie/SE.h>
 #include <mrpt/rtti/CObject.h>
 #include <mrpt/system/CTimeLogger.h>
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+#include <mola_kernel/utils/OfflineReplay.h>
+#endif
 
 #include <map>
 #include <set>
@@ -114,6 +117,17 @@ RunOutput run_odometry(
   std::shared_ptr<mola::OfflineDatasetSource> dataset;
   dataset = dataset_from_rosbag2(rosbag2File, lidarTopic, mrpt::system::LVL_ERROR);
 
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+  // Run, one observation at a time, waiting for the odometry after each one:
+  using mrpt::obs::CObservationOdometry;
+  using mrpt::obs::CObservationPointCloud;
+  mola::OfflineReplay replay;
+  replay.add_source(dataset);
+  replay.add_consumer(
+    liodom.get(), mola::select_first_of_classes(
+                    {CLASS_ID(CObservationPointCloud), CLASS_ID(CObservationOdometry)}));
+  replay.run();
+#else
   // Run:
   for (size_t i = 0; i < dataset->datasetSize(); i++) {
     // Get observations from the dataset:
@@ -130,9 +144,12 @@ RunOutput run_odometry(
 
     mrpt::obs::CObservation::Ptr obs;
     obs = sf->getObservationByClass<CObservationPointCloud>();
-    if (!obs) obs = sf->getObservationByClass<CObservationOdometry>();
-
-    if (!obs) continue;
+    if (!obs) {
+      obs = sf->getObservationByClass<CObservationOdometry>();
+    }
+    if (!obs) {
+      continue;
+    }
 
     // Send it to the odometry pipeline:
     liodom->onNewObservation(obs);
@@ -141,6 +158,7 @@ RunOutput run_odometry(
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
   }
+#endif
 
   out.trajectory = liodom->estimatedTrajectory();
   std::map<std::string, mrpt::system::CTimeLogger::TCallStats> stats;

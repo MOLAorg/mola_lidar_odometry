@@ -280,6 +280,13 @@ mola_lo_load_profile() {
 
   if [ "$#" -eq 0 ] && [ "$MOLA_LO_PROFILE_NO_ARGS" -eq 0 ]; then
     mola_lo_profile_usage
+    if [ "${MOLA_LO_MODE:-}" = gui ]; then
+      echo ""
+      echo "Additional flags are passed to mola-cli, e.g. --offline-replay: every scan"
+      echo "is processed, in order, and the run is reproducible (same result as the"
+      echo "mola-lo-cli-* wrapper), never faster than the GUI's playback rate"
+      echo "(MOLA_TIME_WARP=0: as fast as possible)."
+    fi
     return 1
   fi
 
@@ -294,6 +301,42 @@ mola_lo_pipeline_yaml() {
   echo "${MOLA_ODOMETRY_PIPELINE_YAML:-${PIPELINE_YAML:-$MOLA_LO_PIPELINES_DIR/lidar3d-default.yaml}}"
 }
 
+# True if mola-cli will run in offline replay mode, as it decides: the last
+# --offline-replay flag among the given arguments is true (a bare flag, or
+# --offline-replay=<value> unless CLI11 reads the value as false: a number not
+# above zero, or a false word), or MOLA_OFFLINE_REPLAY is set to a value
+# mola-cli reads as true: "true", or a nonzero integer.
+mola_lo_offline_replay_requested() {
+  local arg
+  local val
+  local flag=false
+  for arg in "$@"; do
+    case "$arg" in
+    --offline-replay) flag=true ;;
+    --offline-replay=*)
+      val=${arg#*=}
+      flag=true
+      if [[ $val =~ ^[+-]?[0-9]+$ ]]; then
+        if [[ ! $val =~ ^[+]?0*[1-9] ]]; then
+          flag=false
+        fi
+      else
+        case "${val,,}" in
+        false | off | no | disable | f | n | -) flag=false ;;
+        esac
+      fi
+      ;;
+    esac
+  done
+  if [ "$flag" = true ]; then
+    return 0
+  fi
+  case "${MOLA_OFFLINE_REPLAY:-}" in
+  true | TRUE | True) return 0 ;;
+  esac
+  [[ ${MOLA_OFFLINE_REPLAY:-} =~ ^[[:space:]]*[+-]?0*[1-9] ]]
+}
+
 # Online: mola-cli + the profile's launch YAML.
 mola_lo_exec_gui() {
   local launch="$MOLA_LO_LAUNCHS_DIR/$MOLA_LO_LAUNCH_FILE"
@@ -304,6 +347,19 @@ mola_lo_exec_gui() {
 
   MOLA_ODOMETRY_PIPELINE_YAML=$(mola_lo_pipeline_yaml)
   export MOLA_ODOMETRY_PIPELINE_YAML
+
+  # Offline replay (lossless, reproducible): the same defaults as
+  # mola-lidar-odometry-cli for the real-time behaviors that drop scans or make
+  # the run depend on timing, and rawlogs read whole, which that mode needs.
+  # The local map is still published, for the GUI. Exported values still win.
+  if mola_lo_offline_replay_requested "${MOLA_LO_EXTRA_ARGS[@]}" "$@"; then
+    : "${MOLA_ASYNC_BACKEND:=false}"
+    : "${MOLA_DROP_STALE_SCANS:=false}"
+    : "${MOLA_INCREMENTAL_MAP_ASYNC_REBUILD:=false}"
+    : "${MOLA_INPUT_RAWLOG_READ_ALL_FIRST:=true}"
+    export MOLA_ASYNC_BACKEND MOLA_DROP_STALE_SCANS MOLA_INCREMENTAL_MAP_ASYNC_REBUILD \
+      MOLA_INPUT_RAWLOG_READ_ALL_FIRST
+  fi
 
   exec mola-cli "$launch" "${MOLA_LO_EXTRA_ARGS[@]}" "$@"
 }

@@ -30,11 +30,37 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+#include <mola_kernel/utils/OfflineReplay.h>
+#endif
+
 namespace
 {
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+/// A rawlog in memory as a dataset source, one observation per entry.
+class RawlogSource : public mola::OfflineDatasetSource
+{
+public:
+  explicit RawlogSource(mrpt::obs::CRawlog rawlog) : rawlog_(std::move(rawlog)) {}
+
+  size_t datasetSize() const override { return rawlog_.size(); }
+
+  mrpt::obs::CSensoryFrame::Ptr datasetGetObservations(size_t i) const override
+  {
+    auto sf = mrpt::obs::CSensoryFrame::Create();
+    sf->insert(rawlog_.getAsObservation(i));
+    return sf;
+  }
+
+private:
+  mutable mrpt::obs::CRawlog rawlog_;
+};
+#endif
+
 struct OdometryTestParams
 {
   std::string yamlConfigFile;
@@ -72,12 +98,12 @@ void check_prior_diag_log(const std::string & fileSetting, const size_t trajecto
   EXPECT_GT(rows, 0U);
 }
 
-int main_odometry(const OdometryTestParams & p)
+/// Runs the odometry over the whole rawlog and returns its trajectory.
+mrpt::poses::CPose3DInterpolator run_odometry(const OdometryTestParams & p)
 {
   const auto & yamlConfigFile = p.yamlConfigFile;
   const auto & stateEstimConfigFile = p.stateEstimConfigFile;
   const auto & rawlogFile = p.rawlogFile;
-  const auto & gtTrajectory = p.gtTrajectory;
   auto liodom = mola::LidarOdometry::Create();
   auto stateEstimator = mola::state_estimation_simple::StateEstimationSimple::Create();
 
@@ -110,6 +136,17 @@ int main_odometry(const OdometryTestParams & p)
   ASSERT_(datasetReadOk);
   ASSERT_GT_(dataset.size(), 2);
 
+#if defined(MOLA_LO_HAS_OFFLINE_REPLAY)
+  // Run, one observation at a time, waiting for the odometry after each one:
+  using namespace mrpt::obs;
+  mola::OfflineReplay replay;
+  replay.add_source(std::make_shared<RawlogSource>(std::move(dataset)));
+  replay.add_consumer(
+    liodom.get(), mola::select_first_of_classes(
+                    {CLASS_ID(CObservationPointCloud), CLASS_ID(CObservationOdometry),
+                     CLASS_ID(CObservationIMU)}));
+  replay.run();
+#else
   // Run:
   for (size_t i = 0; i < dataset.size(); i++) {
     // Get observations from the dataset:
@@ -139,8 +176,15 @@ int main_odometry(const OdometryTestParams & p)
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
   }
+#endif
 
-  const mrpt::poses::CPose3DInterpolator trajectory = liodom->estimatedTrajectory();
+  return liodom->estimatedTrajectory();
+}
+
+int main_odometry(const OdometryTestParams & p)
+{
+  const auto & gtTrajectory = p.gtTrajectory;
+  const mrpt::poses::CPose3DInterpolator trajectory = run_odometry(p);
 
   mrpt::poses::CPose3DInterpolator gt;
   const bool gtLoadOk = gt.loadFromTextFile_TUM(gtTrajectory);
@@ -172,9 +216,7 @@ int main_odometry(const OdometryTestParams & p)
   return 0;
 }
 
-}  // namespace
-
-TEST(RunDataset, FromRawlog)
+OdometryTestParams params_from_env()
 {
   OdometryTestParams params;
   params.yamlConfigFile = mrpt::get_env<std::string>("LO_PIPELINE_YAML");
@@ -182,8 +224,32 @@ TEST(RunDataset, FromRawlog)
   params.rawlogFile = mrpt::get_env<std::string>("LO_TEST_RAWLOG");
   params.gtTrajectory = mrpt::get_env<std::string>("LO_TEST_GT_TUM");
   params.priorDiagLog = mrpt::get_env<std::string>("MOLA_LO_PRIOR_DIAG_LOG");
+  return params;
+}
 
-  main_odometry(params);
+}  // namespace
+
+TEST(RunDataset, FromRawlog) { main_odometry(params_from_env()); }
+
+// The same input twice, with the settings the offline CLI uses for
+// reproducible runs: identical trajectories.
+TEST(RunDataset, Repeatable)
+{
+  const auto params = params_from_env();
+  if (!params.priorDiagLog.empty()) {
+    GTEST_SKIP() << "Covered by the run without the prior log";
+  }
+  setenv("MOLA_DROP_STALE_SCANS", "false", 1);
+  setenv("MOLA_INCREMENTAL_MAP_ASYNC_REBUILD", "false", 1);
+
+  const auto a = run_odometry(params);
+  const auto b = run_odometry(params);
+  ASSERT_GT(a.size(), 2U);
+  ASSERT_EQ(a.size(), b.size());
+  for (auto itA = a.cbegin(), itB = b.cbegin(); itA != a.cend(); ++itA, ++itB) {
+    EXPECT_EQ(itA->first, itB->first);
+    EXPECT_EQ(itA->second, itB->second);
+  }
 }
 
 // The main function running all the tests

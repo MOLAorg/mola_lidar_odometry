@@ -36,7 +36,12 @@ A profile invokes nothing.
 
 Three kinds of consumer share it, so none of them restates a dataset:
 
-- `mola-lo-gui-<name>`: online replay via `mola-cli` + a launch YAML.
+- `mola-lo-gui-<name>`: online replay via `mola-cli` + a launch YAML. Extra
+  flags go to `mola-cli`; with `--offline-replay` (or `MOLA_OFFLINE_REPLAY`),
+  `mola_lo_exec_gui` also defaults `MOLA_ASYNC_BACKEND`, `MOLA_DROP_STALE_SCANS`
+  and `MOLA_INCREMENTAL_MAP_ASYNC_REBUILD` to false and reads rawlogs whole, so
+  the trajectory is the one of `mola-lo-cli-<name>` for entries with one
+  observation each (`test/test_dataset_profile_offline_replay.sh`).
 - `mola-lo-cli-<name>`: offline batch via `mola-lidar-odometry-cli`.
 - Out-of-tree harnesses (`eval/cli_*.sh`, the CI regression job) source
   `lib/dataset-profile.sh` and call `mola_lo_load_profile` directly.
@@ -730,9 +735,12 @@ map -> `publishScanResults()`. Profiler section names are unchanged.
 
 Scan k+1 cannot be pre-processed while scan k runs ICP: its dynamic variables
 and de-skew depend on scan k's result. What does overlap is reading the dataset:
-`mola-lidar-odometry-cli` reads (and lazy-loads) up to 16 entries ahead on a
-background thread (`DatasetReadAhead`) while entry i is processed. Reads stay
-sequential and in order, so the results are unchanged.
+`mola-lidar-odometry-cli` replays it with `mola::OfflineReplay` (mola_kernel),
+which reads (and lazy-loads) up to 16 entries ahead on a background thread while
+entry i is processed. Reads stay sequential and in order, so the results are
+unchanged. With older mola_kernel versions (`MOLA_LO_HAS_OFFLINE_REPLAY` unset),
+the CLI and tests keep their own replay loop (`DatasetReadAhead`), with the same
+results.
 
 ## Invalid input is dropped; other exceptions are fatal
 
@@ -1101,12 +1109,14 @@ session.
 dataset no longer contains, so they must be flushed explicitly or they are lost:
 `flushPendingLidarScans()` releases them regardless of coverage and blocks until
 the worker is idle. `shutdownCleanup()` calls it, which covers everything going
-through `onQuit()`; `mola-lidar-odometry-cli` calls it directly after the replay
-loop, because it reads `estimatedTrajectory()` before that point. Its optional
+through `onQuit()`, and so does `onEndOfInput()` (`mola::BusyStatusProvider`,
+called by `mola::OfflineReplay` at the end of the input); `mola-lidar-odometry-cli`
+calls it from its own end-of-input hook, with the callback below. Its optional
 callback runs after each flushed scan in lossless mode (scans released one at a
 time), which the CLI uses to sample `--output-tum-path-fused` while the estimator
 still holds each scan's state. Note that
-`isBusy()` deliberately does **not** count the wait list: callers poll it between
+`isBusy()` (the `mola::BusyStatusProvider` one) deliberately does **not** count
+the wait list: callers poll it between
 observations, and a parked scan is only released by a later observation, so
 counting it there would deadlock. What it does count is every scan enqueued on
 `worker_lidar_` until it finishes or the pool drops it (`lidar_tasks_alive_`, a
@@ -1470,9 +1480,12 @@ The applied rotation is logged once at INFO and written to the local map's
 a re-leveled map frame is not pose-comparable with one without it.
 
 All or nothing: if a local-map layer cannot change its frame
-(`can_transform_to_new_map_frame()`: neither a points map nor merge-capable,
-e.g. the `cells` layer of the dual-cells profiles, a `VoxelStatsMap`), the
-re-level is dropped with a warning before anything is touched.
+(`can_transform_to_new_map_frame()`: neither a points map nor merge-capable),
+the re-level is dropped with a warning before anything is touched. The `cells`
+layer of the dual-cells profiles (`VoxelStatsMap`) is merge-capable since the
+mola_metric_maps release after 3.8.0: its cells move by their statistics and
+are re-binned by their moved means (cells landing in one voxel merge). With an
+older mola_metric_maps the re-level of those profiles is dropped.
 
 ## Checking the initial IMU leveling (`imu_initial_calibration_check_*`)
 
@@ -1606,6 +1619,10 @@ Trajectory-to-trajectory comparisons are only meaningful under all of:
 - **`taskset -c N`**: `tbb::parallel_reduce` is FP non-associative, so thread
   scheduling changes the result. Pinning makes runs bit-identical; check with
   `md5sum` on the output `.tum` before comparing anything.
+- the CLI replays with `mola::OfflineReplay`: each entry is delivered only once
+  every module is idle, so nothing is dropped and the input order does not
+  depend on timing. `test_lidar_odometry_*` `RunDataset.Repeatable` runs the
+  same rawlog twice in one process and requires identical trajectories.
 - **`MOLA_ASYNC_BACKEND=false`** when using the smoother state estimator (its
   async serving path is non-deterministic). `mola-lidar-odometry-cli` now
   defaults it to false itself (it is a batch tool with no real-time deadline,
@@ -1658,7 +1675,12 @@ Notes:
 - Extra modules receive **every** observation of each dataset entry, not just
   the one the LiDAR odometry consumes, and they receive it *before* the LiDAR
   odometry, so what they contribute to the state estimator is already there when
-  the LiDAR odometry asks it for a motion prior.
+  the LiDAR odometry asks it for a motion prior. The order is that of the
+  `mola::OfflineReplay` consumers: extra modules (all), the odometry (images, with
+  `simplemap.attach_observations`), the estimator (the picked observation), the
+  odometry (the picked observation). Any module implementing
+  `mola::BusyStatusProvider` is waited for after each entry and flushed at the
+  end (extra modules before the odometry, the estimator after it).
 - A module must do its work in `onNewObservation()`. There is no spin thread
   here; `mola::VisualSlam` is synchronous by design and therefore deterministic.
 - Sensors the LiDAR odometry ignores are not published by default. `--module`
@@ -1860,10 +1882,12 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0) |
 | `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0) |
 | `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0) |
+| `__has_include(<mola_kernel/utils/OfflineReplay.h>)` (`MOLA_LO_HAS_OFFLINE_REPLAY`) | `LidarOdometry.h`, `LidarOdometry_Main.cpp`, `mola-lidar-odometry-cli.cpp`, `test_lidar_odometry_{rawlog,rosbag2}.cpp` | mola_kernel | 3.9.0 | 2026-12-12 | no: jazzy (3.4.0) |
 | `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | 3.3.0 | 2026-11-26 | no: humble (3.2.1), jazzy (3.1.0) |
 | `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0) |
 | `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | 3.4.0 | 2026-12-04 | no: not released yet |
 | `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | 3.3.0 | 2026-11-30 | no: humble (3.2.1), jazzy (3.1.0) |
+| `__has_include(<mola_metric_maps/VoxelStatsMap.h>)` (`MOLA_LO_TEST_HAS_VOXEL_STATS_MAP`) and `VoxelStatsMap` deriving from `mp2p_icp::MetricMapMergeCapable` (the test skips otherwise) | `test_map_frame_relevel.cpp` (`CellLayerMovesWithThePoints`) | mola_metric_maps | the release after 3.8.0 | 2026-12-11 | no: not released yet |
 
 ## Cells pipeline (`lidar3d-cells.yaml`, experimental)
 

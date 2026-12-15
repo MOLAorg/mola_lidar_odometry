@@ -72,6 +72,13 @@ ament_add_test(test_dataset_profile_pipeline
   GENERATE_RESULT_FOR_RETURN_CODE_ZERO
 )
 
+# ... and the GUI wrappers' defaults for mola-cli's offline replay mode:
+ament_add_test(test_dataset_profile_offline_replay
+  COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_dataset_profile_offline_replay.sh
+    ${mola_lidar_odometry_SOURCE_DIR}/scripts/lib/dataset-profile.sh
+  GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+)
+
 # -----------------------------------------------------------------------
 # Data-dependent integration tests (require optional packages):
 # -----------------------------------------------------------------------
@@ -79,6 +86,12 @@ find_package(mola_test_datasets)
 find_package(mola_metric_maps)
 find_package(mola_input_rosbag2)
 find_package(mola_state_estimation_simple)
+
+# The re-level of the dual-layer local map, whose cell layer is a
+# mola::VoxelStatsMap (the test is compiled out without it):
+if(mola_metric_maps_FOUND)
+  target_link_libraries(test_map_frame_relevel mola::mola_metric_maps)
+endif()
 
 # Test: relocalization requests. Reads no dataset, so it is gated only on what
 # it does need: the metric maps the LO pipeline instantiates, and a state
