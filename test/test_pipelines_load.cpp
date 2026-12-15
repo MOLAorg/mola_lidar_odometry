@@ -18,6 +18,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <mola_lidar_odometry/LidarOdometry.h>
 #include <mola_yaml/yaml_helpers.h>
 #include <mrpt/containers/yaml.h>
 #include <mrpt/core/get_env.h>
@@ -376,4 +377,74 @@ TEST(Pipelines, DecimationRulePerStage)
     EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_map"), "DecimateMethod::VoxelAverage");
     EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_icp"), "DecimateMethod::VoxelAverage");
   }
+}
+
+// One source of defaults: the C++ fallbacks of Parameters must be the values of
+// the shipped default pipeline, so a programmatic user that omits a key gets
+// the same behavior as someone running the YAML file (#209). The blocks are
+// loaded directly (no Parameters::initialize()), comparing each field with the
+// hook default of the block that ships it.
+TEST(Pipelines, CppDefaultsMatchShippedYaml)
+{
+  // The hooks below are environment-overridable: compare the stock defaults.
+  for (const char * name : {
+         "MOLA_MIN_TIME_BETWEEN_SCANS",
+         "MOLA_LIDAR_MAX_TIME_OFFSET",
+         "MOLA_MINIMUM_ICP_QUALITY",
+         "MOLA_SIGMA_MIN_MOTION",
+         "MOLA_SIGMA_MAX_MOTION",
+         "MOLA_SIGMA_CONTROLLER_GAIN",
+         "MOLA_ADAPT_THRESHOLD_ALPHA",
+         "MOLA_ADAPT_THRESHOLD_RECOVER",
+         "MOLA_ADAPT_THRESHOLD_RECOVER_AFTER_N_BAD",
+         "MOLA_ADAPT_THRESHOLD_RECOVER_GROWTH_FACTOR",
+         "MOLA_PUBLISH_LOCAL_MAP_UPDATES_EVERY_N",
+         "MOLA_GUI_SHOW_LOCAL_MAP",
+       }) {
+    unsetEnv(name);
+  }
+
+  const auto inputs = mola::load_yaml_file((pipelinesDir() / "blocks" / "inputs.yaml").string());
+  const auto acceptance =
+    mola::load_yaml_file((pipelinesDir() / "blocks" / "acceptance.yaml").string());
+  const auto adaptive =
+    mola::load_yaml_file((pipelinesDir() / "blocks" / "adaptive-threshold.yaml").string());
+  const auto localmapUpdates =
+    mola::load_yaml_file((pipelinesDir() / "blocks" / "localmap-updates.yaml").string());
+  const auto visualization =
+    mola::load_yaml_file((pipelinesDir() / "blocks" / "visualization.yaml").string());
+
+  mola::LidarOdometry::Parameters defaults;
+
+  const auto & in = inputs["params"];
+  EXPECT_DOUBLE_EQ(defaults.min_time_between_scans, in["min_time_between_scans"].as<double>());
+  EXPECT_DOUBLE_EQ(
+    defaults.multiple_lidars.max_time_offset,
+    in["multiple_lidars"]["max_time_offset"].as<double>());
+  EXPECT_DOUBLE_EQ(
+    defaults.observation_radius_filter_coefficient,
+    in["observation_radius_filter_coefficient"].as<double>());
+
+  EXPECT_DOUBLE_EQ(
+    defaults.min_icp_goodness, acceptance["params"]["min_icp_goodness"].as<double>());
+
+  const auto & at = adaptive["params"]["adaptive_threshold"];
+  EXPECT_DOUBLE_EQ(defaults.adaptive_threshold.min_motion, at["min_motion"].as<double>());
+  EXPECT_DOUBLE_EQ(defaults.adaptive_threshold.maximum_sigma, at["maximum_sigma"].as<double>());
+  EXPECT_DOUBLE_EQ(defaults.adaptive_threshold.kp, at["kp"].as<double>());
+  EXPECT_DOUBLE_EQ(defaults.adaptive_threshold.alpha, at["alpha"].as<double>());
+  EXPECT_EQ(
+    defaults.adaptive_threshold.recover_on_sustained_failure,
+    at["recover_on_sustained_failure"].as<bool>());
+  EXPECT_EQ(defaults.adaptive_threshold.recover_after_n_bad, at["recover_after_n_bad"].as<int>());
+  EXPECT_DOUBLE_EQ(
+    defaults.adaptive_threshold.recover_growth_factor, at["recover_growth_factor"].as<double>());
+
+  EXPECT_EQ(
+    static_cast<int>(defaults.local_map_updates.publish_map_updates_every_n),
+    localmapUpdates["params"]["local_map_updates"]["publish_map_updates_every_n"].as<int>());
+
+  EXPECT_EQ(
+    defaults.visualization.show_localmap,
+    visualization["params"]["visualization"]["show_localmap"].as<bool>());
 }
