@@ -33,6 +33,8 @@
 // The cell layer of the dual-layer local map, when this mola provides it:
 #if __has_include(<mola_metric_maps/VoxelStatsMap.h>)
 #include <mola_metric_maps/VoxelStatsMap.h>
+// Used by the test below; not every VoxelStatsMap.h includes it:
+#include <mp2p_icp/MetricMapMergeCapable.h>
 #define MOLA_LO_TEST_HAS_VOXEL_STATS_MAP
 #endif
 
