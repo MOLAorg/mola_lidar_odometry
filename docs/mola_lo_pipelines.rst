@@ -54,6 +54,86 @@ In case of doubts, do not hesitate to `open an issue <https://github.com/MOLAorg
    :ref:`CLI interface <mola_lidar_odometry_cli>` directly instead, the pipeline file must always be
    given with ``-c``: there is none by default.
 
+.. _mola_lo_essential_parameters:
+
+Essential parameters (start here)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Most users only need the ``MOLA_*`` variables below; the rest of this page documents
+the individual pipeline blocks and the knobs of each one. Defaults are those of the
+shipped launch files and :ref:`3D GICP pipeline <mola_3d_gicp_pipeline>`, unless noted otherwise.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 18 50
+
+   * - Variable
+     - Default
+     - What it changes
+   * - ``MOLA_ODOMETRY_PIPELINE_YAML``
+     - ``lidar3d-default.yaml``
+     - Pipeline file to use (see the dropdown above). Some dataset launchers select another one
+       (e.g. ``mola-lo-gui-oxford-spires``). See :ref:`mola_icp_pipelines_summary`.
+   * - ``MOLA_LIDAR_TOPIC``, ``MOLA_IMU_TOPIC``
+     - ``/ouster/points``, ``/imu``
+     - ROS topics of the LiDAR and the IMU, for ROS bags and live ROS 2 input.
+       See :ref:`these variables <mola_lo_ros_mola-cli-env-vars>`.
+   * - ``MOLA_LIDAR_NAME``, ``MOLA_IMU_NAME``
+     - ``lidar``, ``imu``
+     - Sensor labels the pipeline reads, not ROS topics: the shipped launch files give these labels to
+       the topics above, so change them only for other data sources (e.g. a rawlog with other labels).
+       See :ref:`mola_lo_pipeline_sensor_inputs`.
+   * - ``MOLA_DESKEW_METHOD``
+     - ``MotionCompensationMethod::Linear``
+     - Per-point de-skew method. The default does not use the IMU: set ``MotionCompensationMethod::IMU``
+       if there is one, and always on hand-held and legged platforms. See :ref:`mola_lo_pipeline_deskew`.
+   * - ``MOLA_LOCALMAP_CLASS``
+     - ``mola::IncrementalPointCloud``
+     - Local map class. ``mola::KeyframePointCloudMap`` keeps the points of each keyframe apart, for
+       maps whose trajectory may be corrected afterwards (loop closure). See :ref:`gicp_localmap_class`.
+   * - ``MOLA_INCREMENTAL_MAP_MAX_SIZE``
+     - 200 m, or the sensor range if larger
+     - Half side of the cube of local map kept around the vehicle: memory and matching cost grow with it.
+       ``mola::KeyframePointCloudMap`` uses ``MOLA_LOCAL_MAP_MAX_SIZE`` instead.
+       See :ref:`details <mola_lo_incremental_map_params>`.
+   * - ``MOLA_MINIMUM_ICP_QUALITY``
+     - ``0.50`` (``0.25`` in the ICP and NDT pipelines)
+     - Minimum ICP quality, in [0, 1], to accept a registration. A rejected scan is not added to the
+       map, and the pose follows the motion model prediction, if any.
+       See :ref:`mola_lo_pipeline_general_options`.
+   * - ``MOLA_LO_PUBLISH_REF_FRAME``
+     - ``odom`` (``map`` with the ROS 2 launch file)
+     - Reference (parent) frame of the published poses and maps.
+       See :ref:`mola_lo_pipeline_general_options`.
+   * - ``MOLA_LO_PUBLISH_VEHICLE_FRAME``
+     - ``base_link``
+     - Name of the vehicle (child) frame of the published poses; no transformation is applied.
+       See :ref:`mola_lo_pipeline_general_options`.
+   * - ``MOLA_LO_INITIAL_LOCALIZATION_METHOD``
+     - ``InitLocalization::FixedPose``
+     - Start-up pose: ``FixedPose`` (``MOLA_INITIAL_X``, ..., ``MOLA_INITIAL_ROLL``, all ``0`` by
+       default), ``PitchAndRollFromIMU``, or ``FromStateEstimator`` (wait for the state estimator,
+       e.g. with GNSS). See :ref:`mola_lo_pipeline_initial_localization`.
+   * - ``MOLA_MIN_TIME_BETWEEN_SCANS``
+     - ``1e-3`` s
+     - Optional fixed decimation to save CPU: for 1 of N scans of an F Hz LiDAR, use ``(N - 0.5) / F``.
+       See :ref:`mola_lo_pipeline_sensor_inputs`.
+   * - ``MOLA_GENERATE_SIMPLEMAP``, ``MOLA_SIMPLEMAP_OUTPUT``
+     - ``false``, ``final_map.simplemap``
+     - Save the keyframe map (simple-map) at the end of the session, e.g. to build a metric map from
+       it later. See :ref:`mola_lo_pipeline_simplemap`.
+   * - ``MOLA_GUI_SHOW_LOCAL_MAP``
+     - ``true`` (``false`` in the NDT pipeline)
+     - Render the local map in the GUI; turn it off for very large maps or low-end GPUs.
+       See :ref:`mola_lo_pipeline_visualization`.
+
+.. note::
+
+   ``ros2-lidar-odometry.launch.py`` sets several of these variables from its
+   :ref:`launch arguments <mola_lo_ros_launch_arguments>`, which take precedence over exported values:
+   use ``lidar_topic_name``, ``imu_topic_name``, ``mola_lo_pipeline``, ``mola_deskew_method`` (or
+   ``use_imu_for_lio:=True``), ``mola_lo_reference_frame``, ``mola_tf_base_link`` (the vehicle frame),
+   ``initial_localization_method``, ``min_time_between_scans`` and ``generate_simplemap`` instead.
 
 |
 
@@ -635,8 +715,9 @@ Sensor inputs: LiDAR
 
 - ``MOLA_LIDAR_NAME`` (Default: ``['lidar', '/ouster/points']``): A **sensor label** (maybe including a regular expression) of what
   observations are to be treated as input LiDAR point clouds. For most dataset sources, the default ``lidar`` is enough.
-  For ROS bags or live ROS 2 as sources, the default behavior is assigning **sensor labels** exactly the same than
-  incoming **ROS topic names**, so **set this to your ROS 2 topic name for the LiDAR**, but in principle both are different things.
+  It is **not a ROS topic**: the shipped launch files for ROS bags and live ROS 2 read the topic in ``MOLA_LIDAR_TOPIC``
+  and give it this label, so leave it unchanged there. Custom launch files that keep ROS topic names as sensor labels
+  need the topic name here instead.
   Read carefully the contents of the `mola-cli launch files <https://github.com/MOLAorg/mola_lidar_odometry/tree/develop/mola-cli-launchs>`_
   and the comments therein to understand the differences.
 
@@ -766,8 +847,9 @@ Sensor inputs: IMU (optional)
 - ``MOLA_IMU_NAME`` (Default: ``imu``): **Sensor label** (or regex) of the observations with IMU data, if it exists.
   This is used to estimate the vehicle's pose and velocity, and to deskew point clouds.
   For most dataset sources, the default ``imu`` is enough.
-  For ROS bags or live ROS 2 as sources, the default behavior is assigning **sensor labels** exactly the same than
-  incoming **ROS topic names**, so **set this to your ROS 2 topic name for the IMU**, but in principle both are different things.
+  It is **not a ROS topic**: the shipped launch files for ROS bags and live ROS 2 read the topic in ``MOLA_IMU_TOPIC``
+  and always label it ``imu``, so changing this there makes the pipeline ignore the IMU. Custom launch files that keep
+  ROS topic names as sensor labels need the topic name here instead.
   Read carefully the contents of the `mola-cli launch files <https://github.com/MOLAorg/mola_lidar_odometry/tree/develop/mola-cli-launchs>`_
   and the comments therein to understand the differences.
 
@@ -811,6 +893,8 @@ Sensor inputs: GPS (GNSS) (optional)
   With ``mola-lidar-odometry-cli`` and rosbag2 input, setting the topic in ``MOLA_ATTITUDE_IMU_TOPIC`` is enough
   (the label ``imu_attitude`` is assigned automatically).
 
+
+.. _mola_lo_pipeline_deskew:
 
 Scan de-skew options
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -859,6 +943,8 @@ Scan de-skew options
   Not covered: the first 10 scans after a start or reset, and the raw observations stored in keyframes
   (simplemap, central map), which keep their original times for later processing.
 
+
+.. _mola_lo_pipeline_general_options:
 
 General options
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -1076,6 +1162,8 @@ ICP settings
   of the output covariance.
 
 
+.. _mola_lo_incremental_map_params:
+
 The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud``:
 
 - ``MOLA_INCREMENTAL_MAP_MAX_SIZE`` (Default: unset, i.e.
@@ -1178,6 +1266,8 @@ They have no effect on the ICP or NDT pipelines.
   in the GUI (e.g. to avoid FoxGlove WebSocket overflow).
 
 
+.. _mola_lo_pipeline_simplemap:
+
 Simple-map generation
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1249,6 +1339,8 @@ Observation validity filter
   when ``MOLA_ENABLE_OBS_VALIDITY_FILTER`` is enabled.
 
 
+.. _mola_lo_pipeline_initial_localization:
+
 Initial localization
 ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1265,8 +1357,9 @@ Initial localization
 - ``MOLA_INITIAL_YAW``, ``MOLA_INITIAL_PITCH``, ``MOLA_INITIAL_ROLL`` (Default: ``0.0`` [deg]): Initial orientation
   when using ``InitLocalization::FixedPose``.
 
-- ``MOLA_LO_INITIAL_IMU_SAMPLES`` (Default: ``400``): Number of IMU samples to collect for initial orientation
-  calibration when using ``InitLocalization::PitchAndRollFromIMU``.
+- ``MOLA_LO_INITIAL_IMU_WINDOW`` (Default: ``1.0`` [s]): Seconds of accelerometer data averaged for the initial
+  pitch and roll when using ``InitLocalization::PitchAndRollFromIMU``. ``MOLA_LO_INITIAL_IMU_MIN_SAMPLES``
+  (Default: ``20``) is the minimum number of samples in that window.
 
 - ``MOLA_LO_INITIAL_IMU_USE_ORIENTATION`` (Default: ``true``): Whether to use the IMU orientation quaternion (if
   provided by the driver) directly, instead of computing orientation from accelerometer readings.
@@ -1321,6 +1414,8 @@ Initial localization
   Minimum ICP quality of a match, and by how much the best match must beat any other distinct pose. Otherwise
   (e.g. identical crop rows), the search is retried later and no pose is reported.
 
+
+.. _mola_lo_pipeline_visualization:
 
 Visualization
 ^^^^^^^^^^^^^^^^^^^
