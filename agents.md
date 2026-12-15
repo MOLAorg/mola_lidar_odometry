@@ -127,6 +127,10 @@ stated explicitly in the docs as "not available":
 
 Check: `grep -rn MOLA_NEW_VAR` over both repos must hit every place above.
 
+`docs/mola_lo_pipelines.rst` opens with a hand-kept "Essential parameters" table that
+restates the defaults of a few variables: renaming one of them, or changing its default
+(also in the ROS 2 launch file), updates that table too.
+
 ### Per-dataset notes
 
 - **kitti** selects `pipelines/lidar3d-icp.yaml` over the cov-to-cov default:
