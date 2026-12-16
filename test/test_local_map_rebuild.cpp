@@ -312,9 +312,9 @@ void reuses_earlier_visit_without_pose_jump(const std::string & pipelineFile, bo
     ASSERT_TRUE(c);
     const auto y = mrpt::containers::yaml::FromText(c->text);
     ASSERT_TRUE(y.has("frame_bbox_min"));
+    ASSERT_TRUE(y["frame_bbox_min"].isScalar()) << c->text;
     const auto bboxMin = y["frame_bbox_min"].as<std::string>();
-    EXPECT_EQ(bboxMin.front(), '[') << bboxMin;
-    EXPECT_NO_THROW(mrpt::math::TPoint3D::FromString(bboxMin)) << bboxMin;
+    EXPECT_NO_THROW((void)mrpt::math::TPoint3D::FromString(bboxMin)) << bboxMin;
   }
 
   // LO tracks the vehicle before the rebuild:

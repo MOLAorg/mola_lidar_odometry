@@ -46,6 +46,7 @@
 #include <mrpt/obs/CObservationVelodyneScan.h>
 #include <mrpt/poses/Lie/SE.h>
 #include <mrpt/poses/Lie/SO.h>
+#include <mrpt/version.h>
 
 // Eigen (CMatrixFixed::asEigen() products):
 #include <unistd.h>
@@ -274,6 +275,18 @@ double diagRegCovScale()
   }();
   return scale;
 }
+
+/** A vector or pose string ("[x y z]") as a YAML string value, so that it reads
+ *  back as that string and not as a sequence. MRPT's YAML printer quotes such
+ *  strings itself since 3.7; older ones write them as they are. */
+std::string yamlVectorString(const std::string & s)
+{
+#if MRPT_VERSION >= 0x030700
+  return s;
+#else
+  return "'" + s + "'";
+#endif
+}
 }  // namespace
 
 bool LidarOdometry::isPipelineUsingIMU() const
@@ -499,7 +512,7 @@ void LidarOdometry::applyMapFrameRelevel()
     auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
     if (state_.local_map) {
       transform_to_new_map_frame(*state_.local_map, b);
-      state_.local_map->metadata["map_frame_relevel_rotation"] = b.asString();
+      state_.local_map->metadata["map_frame_relevel_rotation"] = yamlVectorString(b.asString());
     }
   }
   state_.mark_local_map_as_updated(true /*force_republish*/);
@@ -2867,9 +2880,8 @@ void LidarOdometry::appendKeyframeMetadataObs(
     }
   }
   if (bbox) {
-    // Plain strings: the YAML printer quotes them, so they do not read back as sequences.
-    kf_metadata["frame_bbox_min"] = bbox->min.asString();
-    kf_metadata["frame_bbox_max"] = bbox->max.asString();
+    kf_metadata["frame_bbox_min"] = yamlVectorString(bbox->min.asString());
+    kf_metadata["frame_bbox_max"] = yamlVectorString(bbox->max.asString());
   }
 
   // Store local velocity buffer in the KF metadata so it is possible to deskew
@@ -2892,7 +2904,8 @@ void LidarOdometry::appendKeyframeMetadataObs(
   {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
     if (state_.map_gravity.applied_relevel.has_value()) {
-      kf_metadata["map_frame_relevel_rotation"] = state_.map_gravity.applied_relevel->asString();
+      kf_metadata["map_frame_relevel_rotation"] =
+        yamlVectorString(state_.map_gravity.applied_relevel->asString());
     }
   }
 
