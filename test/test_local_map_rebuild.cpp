@@ -30,6 +30,7 @@
 #include <mrpt/core/get_env.h>
 #include <mrpt/core/lock_helper.h>
 #include <mrpt/maps/CPointsMap.h>
+#include <mrpt/obs/CObservationComment.h>
 #include <mrpt/system/filesystem.h>
 
 #include <chrono>
@@ -81,6 +82,12 @@ public:
   {
     auto lck = mrpt::lockHelper(mtx_);
     return kfs_.size();
+  }
+
+  [[nodiscard]] mrpt::obs::CSensoryFrame pushed_keyframe(std::size_t i) const
+  {
+    auto lck = mrpt::lockHelper(mtx_);
+    return kfs_.at(i).sf;
   }
 
   void correct()
@@ -296,6 +303,19 @@ void reuses_earlier_visit_without_pose_jump(const std::string & pipelineFile, bo
   };
   drive(40);
   ASSERT_GT(central->pushed_count(), 2U);
+
+  // The keyframe metadata holds the bounding box as a vector, with no quotes in the string:
+  {
+    const auto sf = central->pushed_keyframe(0);
+    const auto c =
+      sf.getObservationBySensorLabelAs<mrpt::obs::CObservationComment::Ptr>("metadata");
+    ASSERT_TRUE(c);
+    const auto y = mrpt::containers::yaml::FromText(c->text);
+    ASSERT_TRUE(y.has("frame_bbox_min"));
+    ASSERT_TRUE(y["frame_bbox_min"].isScalar()) << c->text;
+    const auto bboxMin = y["frame_bbox_min"].as<std::string>();
+    EXPECT_NO_THROW((void)mrpt::math::TPoint3D::FromString(bboxMin)) << bboxMin;
+  }
 
   // LO tracks the vehicle before the rebuild:
   {
