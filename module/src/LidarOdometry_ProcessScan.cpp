@@ -499,7 +499,7 @@ void LidarOdometry::applyMapFrameRelevel()
     auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
     if (state_.local_map) {
       transform_to_new_map_frame(*state_.local_map, b);
-      state_.local_map->metadata["map_frame_relevel_rotation"] = "'" + b.asString() + "'";
+      state_.local_map->metadata["map_frame_relevel_rotation"] = b.asString();
     }
   }
   state_.mark_local_map_as_updated(true /*force_republish*/);
@@ -2856,8 +2856,6 @@ void LidarOdometry::appendKeyframeMetadataObs(
   mrpt::obs::CSensoryFrame & keyframe_obs, const mrpt::Clock::time_point & scan_ref_time,
   const mp2p_icp::metric_map_t & observation)
 {
-  using namespace std::string_literals;
-
   // The keyframe metadata (see the "MOLA keyframe metadata" docs page):
   mrpt::containers::yaml kf_metadata = mrpt::containers::yaml::Map();
   std::optional<mrpt::math::TBoundingBoxf> bbox;
@@ -2869,8 +2867,9 @@ void LidarOdometry::appendKeyframeMetadataObs(
     }
   }
   if (bbox) {
-    kf_metadata["frame_bbox_min"] = "'"s + bbox->min.asString() + "'"s;
-    kf_metadata["frame_bbox_max"] = "'"s + bbox->max.asString() + "'"s;
+    // Plain strings: the YAML printer quotes them, so they do not read back as sequences.
+    kf_metadata["frame_bbox_min"] = bbox->min.asString();
+    kf_metadata["frame_bbox_max"] = bbox->max.asString();
   }
 
   // Store local velocity buffer in the KF metadata so it is possible to deskew
@@ -2893,8 +2892,7 @@ void LidarOdometry::appendKeyframeMetadataObs(
   {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
     if (state_.map_gravity.applied_relevel.has_value()) {
-      kf_metadata["map_frame_relevel_rotation"] =
-        "'"s + state_.map_gravity.applied_relevel->asString() + "'"s;
+      kf_metadata["map_frame_relevel_rotation"] = state_.map_gravity.applied_relevel->asString();
     }
   }
 

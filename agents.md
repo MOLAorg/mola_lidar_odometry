@@ -343,6 +343,8 @@ metadata" (MOLA docs page `simplemap-keyframe-metadata`), through mp2p_icp's
 (`MP2P_ICP_HAS_KEYFRAME_METADATA`). Other tools add their own keys to the same comment (e.g.
 `place`); every reader and rewriter keeps the keys it does not know. A missing `version` key is
 v1. Changing the layout of an existing key needs a version bump; adding keys does not.
+Vectors and poses are plain strings (`[x y z]`): the YAML printer or the helper quotes them. Some
+maps (MRPT 3.7+ without the helper) hold them with single quotes inside the string: readers strip them.
 
 ## Observations attached to simplemap keyframes
 
