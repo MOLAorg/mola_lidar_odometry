@@ -123,6 +123,8 @@ mola_add_library(
   CMAKE_DEPENDENCIES
     mola_kernel
     mola_yaml
+    mola_pose_list
+    mola_imu_preintegration
     mp2p_icp
     mp2p_icp_filters
     mrpt_maps
