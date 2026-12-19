@@ -55,8 +55,8 @@ LiDAR and IMU topics, and play a bag (or run it live on the sensor):
      ros-$ROS_DISTRO-mola-state-estimation \
      ros-$ROS_DISTRO-mola-lidar-odometry
 
-   # LIO for an Ouster LiDAR with its built-in IMU (drop the deskew and IMU
-   # arguments for LiDAR-only odometry):
+   # LIO for an Ouster LiDAR with its built-in IMU, taking both sensor poses
+   # from /tf (drop the deskew and IMU arguments for LiDAR-only odometry):
    ros2 launch mola_lidar_odometry ros2-lidar-odometry.launch.py \
      mola_deskew_method:=MotionCompensationMethod::IMU \
      lidar_topic_name:=/ouster/points \
@@ -68,9 +68,10 @@ LiDAR and IMU topics, and play a bag (or run it live on the sensor):
    # In another terminal, replay a recorded bag publishing /clock:
    ros2 bag play /path/to/your/bag --clock
 
-For a live sensor, omit ``use_sim_time:=true`` and the bag. Next steps:
-all the :ref:`launch arguments <ros2_node_lo_docs>` (sensors without ``/tf``,
-2D LiDARs, namespaces), the :ref:`MOLA in ROS 2 cookbook <mola_ros2_cookbook>`,
+For a live sensor, omit ``use_sim_time:=true`` and the bag. The sensor poses must be
+on ``/tf``, from the bag or the robot description: if they are not, see the
+"LIO usage (No /tf)" example in the :ref:`launch arguments <ros2_node_lo_docs>`.
+Next steps: all those launch arguments (2D LiDARs, namespaces, ...), the :ref:`MOLA in ROS 2 cookbook <mola_ros2_cookbook>`,
 and how to :ref:`build a map from your own bag <your_own_rosbag>`.
 
 |
