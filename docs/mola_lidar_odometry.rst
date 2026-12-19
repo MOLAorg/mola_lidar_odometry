@@ -69,7 +69,7 @@ LiDAR and IMU topics, and play a bag (or run it live on the sensor):
    ros2 bag play /path/to/your/bag --clock
 
 For a live sensor, omit ``use_sim_time:=true`` and the bag. The sensor poses must be
-on ``/tf``, from the bag or the robot description: if they are not, see the
+on ``/tf`` or ``/tf_static``, from the bag or the robot description: if they are not, see the
 "LIO usage (No /tf)" example in the :ref:`launch arguments <ros2_node_lo_docs>`.
 Next steps: all those launch arguments (2D LiDARs, namespaces, ...), the :ref:`MOLA in ROS 2 cookbook <mola_ros2_cookbook>`,
 and how to :ref:`build a map from your own bag <your_own_rosbag>`.
