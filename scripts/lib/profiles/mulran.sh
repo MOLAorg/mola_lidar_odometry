@@ -1,5 +1,7 @@
 # MulRan (https://sites.google.com/view/mulran-pr/dataset): a car carrying an
-# Ouster OS1-64 around Daejeon and Sejong.
+# Ouster OS1-64 (and a radar) around Daejeon and Sejong. 12 sequences, about
+# 123 km, in four places (KAIST, DCC, Riverside, Sejong), with GNSS and loop
+# closures in every sequence.
 #
 # Read by mola_input_mulran_dataset from MULRAN_BASE_DIR: a sequence name, no
 # topics or bags. That module also writes the "<seq>_gt.tum" files the batch

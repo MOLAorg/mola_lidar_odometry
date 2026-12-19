@@ -1,4 +1,6 @@
-# KITTI-360 (https://www.cvlibs.net/datasets/kitti-360/).
+# KITTI-360 (https://www.cvlibs.net/datasets/kitti-360/): a car with a
+# Velodyne HDL-64E driving through Karlsruhe, from the authors of the KITTI
+# odometry benchmark, with longer sequences.
 #
 # Read by mola_input_kitti360_dataset from KITTI360_BASE_DIR: a sequence name,
 # no topics or bags.
