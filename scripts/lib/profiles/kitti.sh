@@ -1,4 +1,7 @@
-# KITTI odometry benchmark (https://www.cvlibs.net/datasets/kitti/).
+# KITTI odometry benchmark (https://www.cvlibs.net/datasets/kitti/): a car
+# driving through Karlsruhe with a Velodyne HDL-64E at 10 Hz. 22 sequences:
+# 00-10 with public GPS/IMU ground truth, 11-21 scored on the authors' online
+# leaderboard. A reference benchmark for LiDAR odometry.
 #
 # The sequence is read by mola_input_kitti_dataset from KITTI_BASE_DIR, so
 # there are no topics or bags involved: only a two-digit sequence number.

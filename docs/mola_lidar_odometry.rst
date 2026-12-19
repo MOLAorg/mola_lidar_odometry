@@ -41,6 +41,92 @@ theoretical design.
 
 |
 
+.. _mola_lo_ros2_quickstart:
+
+LiDAR-inertial odometry on ROS 2 in three commands
+--------------------------------------------------
+
+Install the binary packages for your ROS 2 distribution, launch MOLA-LO on your
+LiDAR and IMU topics, and play a bag (or run it live on the sensor):
+
+.. code-block:: bash
+
+   sudo apt install ros-$ROS_DISTRO-mola \
+     ros-$ROS_DISTRO-mola-state-estimation \
+     ros-$ROS_DISTRO-mola-lidar-odometry
+
+   # LIO for an Ouster LiDAR with its built-in IMU, taking both sensor poses
+   # from /tf (drop the deskew and IMU arguments for LiDAR-only odometry):
+   ros2 launch mola_lidar_odometry ros2-lidar-odometry.launch.py \
+     mola_deskew_method:=MotionCompensationMethod::IMU \
+     lidar_topic_name:=/ouster/points \
+     imu_topic_name:=/ouster/imu \
+     mola_tf_base_link:=os_sensor \
+     publish_localization_following_rep105:=False \
+     use_sim_time:=true
+
+   # In another terminal, replay a recorded bag publishing /clock:
+   ros2 bag play /path/to/your/bag --clock
+
+For a live sensor, omit ``use_sim_time:=true`` and the bag. The sensor poses must be
+on ``/tf`` or ``/tf_static``, from the bag or the robot description: if they are not, see the
+"LIO usage (No /tf)" example in the :ref:`launch arguments <ros2_node_lo_docs>`.
+Next steps: all those launch arguments (2D LiDARs, namespaces, ...), the :ref:`MOLA in ROS 2 cookbook <mola_ros2_cookbook>`,
+and how to :ref:`build a map from your own bag <your_own_rosbag>`.
+
+|
+
+.. _mola_lo_published_results:
+
+Accuracy on public datasets
+---------------------------
+
+These are results of MOLA-LO with its default pipeline and **LiDAR data only** (no IMU),
+as published in :cite:`blanco2025mola_lo`, next to KISS-ICP, a widely used LiDAR odometry
+baseline run on the same data. RTE is the KITTI relative translational error;
+ATE is the absolute trajectory error (RMSE). Smaller is better.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Dataset
+     - Platform and LiDAR
+     - Metric
+     - MOLA-LO
+     - KISS-ICP
+   * - KITTI odometry, sequences 00-10
+     - Car, Velodyne HDL-64E
+     - Average RTE
+     - 0.55 %
+     - 0.55 %
+   * - KITTI odometry, sequences 11-21 (online benchmark)
+     - Car, Velodyne HDL-64E
+     - Average RTE
+     - 0.62 %
+     - 0.61 %
+   * - Newer College, 14 sequences
+     - Handheld, Ouster OS0-128 and OS1-64
+     - ATE
+     - 0.06 to 0.90 m, no divergence
+     - 0.07 to 1.78 m, diverged in 3 sequences
+   * - DARPA SubT Final Event, 4 sequences
+     - ANYmal C quadruped in caves, Velodyne VLP-16
+     - ATE
+     - 0.16 to 3.15 m, no divergence
+     - diverged in all 4 sequences
+   * - UAL campus, 3.4 km
+     - Vehicle, Velodyne VLP-16
+     - ATE
+     - 6.65 m
+     - 10.06 m
+
+On these datasets MOLA-LO took 13 to 23 ms per scan, faster than the 10 Hz sensor rate.
+The paper validates it on 85 sequences (256 km) in total: the results for more datasets
+are on their :ref:`dataset pages <supported_datasets>`, and the
+:ref:`wrappers of other methods <wrappers_3rd_party>` run them on the same inputs for comparison.
+
+|
+
 .. _mola-lo-role:
 
 Role within the MOLA ecosystem
