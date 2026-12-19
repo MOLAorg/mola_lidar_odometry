@@ -343,6 +343,9 @@ metadata" (MOLA docs page `simplemap-keyframe-metadata`), through mp2p_icp's
 (`MP2P_ICP_HAS_KEYFRAME_METADATA`). Other tools add their own keys to the same comment (e.g.
 `place`); every reader and rewriter keeps the keys it does not know. A missing `version` key is
 v1. Changing the layout of an existing key needs a version bump; adding keys does not.
+Vectors and poses are the strings `[x y z]` (`yamlVectorString()`, also for the local map
+`metadata`): MRPT 3.7+ printers quote them, older ones get them pre-quoted. Some maps (MRPT 3.7+
+without the helper) hold `'[x y z]'` inside the string: readers strip the single quotes.
 
 ## Observations attached to simplemap keyframes
 
@@ -1886,6 +1889,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | 3.3.0 | 2026-11-26 | no: humble (3.2.1), jazzy (3.1.0) |
 | `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0) |
 | `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | 3.4.0 | 2026-12-04 | no: not released yet |
+| `MRPT_VERSION >= 0x030700` (YAML printer quotes strings) | `LidarOdometry_ProcessScan.cpp` (`yamlVectorString()`) | MRPT | 3.7.0 | 2026-12-16 | no: humble (3.6.4), jazzy (3.6.2) |
 | `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | 3.3.0 | 2026-11-30 | no: humble (3.2.1), jazzy (3.1.0) |
 | `__has_include(<mola_metric_maps/VoxelStatsMap.h>)` (`MOLA_LO_TEST_HAS_VOXEL_STATS_MAP`) and `VoxelStatsMap` deriving from `mp2p_icp::MetricMapMergeCapable` (the test skips otherwise) | `test_map_frame_relevel.cpp` (`CellLayerMovesWithThePoints`) | mola_metric_maps | the release after 3.8.0 | 2026-12-11 | no: not released yet |
 
