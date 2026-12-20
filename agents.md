@@ -180,6 +180,9 @@ restates the defaults of a few variables: renaming one of them, or changing its 
   end of each sweep) back to the sweep they describe. The knob is the ROS 1
   bag reader's per-sensor `time_offset` (rosbag1 launch and the CLI's rosbag1
   input); not available for ROS 2 bags or live input.
+  `MOLA_MINIMUM_ICP_QUALITY=0.40` (default 0.50): while the drone climbs, the
+  map lacks the new heights and the paired ratio drops below 0.50 on correct
+  registrations; rejecting them stalls the pose.
 - **mcd** (Multi-Campus Dataset, day sequences) has one bag per sensor and no `/tf`: the profile
   takes a sequence directory (or the Ouster bag) and finds the IMU bag next to it. Two rigs, told
   apart by the LiDAR bag name (`MCD_RIG=atv|hhs` forces it): NTU vehicle (OS1-128 + VN100) and
