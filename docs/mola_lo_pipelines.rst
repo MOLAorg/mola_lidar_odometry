@@ -333,7 +333,9 @@ Its knobs (all optional): ``MOLA_CELLS_WEIGHT`` (scale of every pairing's inform
 ``MOLA_CELLS_MAP_INPUT_LAYER`` (``decimated_for_map``), ``MOLA_CELLS_MAP_EXTENT`` (half side of the cube of cells
 kept; if set, its value is used as given, otherwise the default is
 ``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)``, the same as the point map's), ``MOLA_CELLS_SCAN_COV_KNN``
-(20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m); see the block files for the rest.
+(20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m), ``MOLA_CELLS_LOW_SUPPORT`` (``none``; ``drop`` withholds the cells fed
+by fewer than ``MOLA_CELLS_LOW_SUPPORT_MIN_RINGS`` scan lines, default 2: a single line defines no surface normal;
+clouds without a ``ring`` field are not affected); see the block files for the rest.
 
 ``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it, as a second cov2cov
 block in the same solve. A metric cell pairing carries 10-20x the information of a GICP one, so its share is set with
