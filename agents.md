@@ -1903,7 +1903,9 @@ side `point_covs` (`FilterPointCovariances` in `observations_filter_2nd_pass`); 
 the GICP pipeline's blocks, with the map insertion gate overridden to 0.2 m / 2 deg. The shipped
 pipelines do not import any of these files.
 `lidar3d-gicp-dual-cells.yaml` keeps the GICP point map and adds the cell layer as a second
-cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25) sets its share. Two env-selected blocks:
+cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25) sets its share. In both pipelines
+`MOLA_CELLS_LOW_SUPPORT=drop` withholds cells fed by fewer than
+`MOLA_CELLS_LOW_SUPPORT_MIN_RINGS` (2) rings (default `none`). Two env-selected blocks:
 `MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between}.yaml`: keyframes only, or also
 every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_SCAN_SIDE`
 (`blocks/cells-dual-scan-{points,point_covs,keypoints}.yaml`; `point_covs` computes the covariances on
