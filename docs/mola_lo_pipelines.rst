@@ -418,7 +418,9 @@ by fewer than ``MOLA_CELLS_LOW_SUPPORT_MIN_RINGS`` scan lines, default 2: a sing
 clouds without a ``ring`` field are not affected), ``MOLA_CELLS_THIN_RINGS`` (``0``, off; ``3`` in
 ``lidar3d-gicp-dual-cells.yaml``: cells fed by fewer scan lines than this, which define no surface normal, are
 paired by their full covariance and without information along the elevation of the scan point, with an angular sigma
-``MOLA_CELLS_THIN_ELEVATION_SIGMA_DEG``, 10 deg); see the block files for the rest.
+``MOLA_CELLS_THIN_ELEVATION_SIGMA_DEG``, 10 deg; the elevation is that of the vehicle frame, so the LiDAR is assumed
+to spin around a nearly vertical axis; it needs releases of mp2p_icp and mola after 3.4.0 and 3.8.0, older ones ignore
+it); see the block files for the rest.
 
 ``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it, as a second cov2cov
 block in the same solve. A metric cell pairing carries 10-20x the information of a GICP one, so its share is set with
