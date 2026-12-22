@@ -23,7 +23,7 @@ params:
   point_time_outliers:
     enabled: ${MOLA_POINT_TIME_OUTLIERS|true}
     window_length: 50 # [scans]
-    min_window_length: 10 # [scans] nothing removed before this
+    min_window_length: 10 # [scans] before this, each scan is checked on its own
     margin_ratio: ${MOLA_POINT_TIME_OUTLIERS_MARGIN_RATIO|0.5}
     min_margin: 0.01 # [s]
 
