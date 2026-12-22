@@ -21,6 +21,10 @@ icp_settings_with_vel:
         neighbor_fallback: ${MOLA_CELLS_NEIGHBOR_FALLBACK|true}
         max_mahalanobis: ${MOLA_CELLS_MAX_MAHALANOBIS|0} # 0: off
         pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|3000}
+        # Cells fed by fewer scan lines than this define no surface normal: they are
+        # paired as Gaussians, without information along the elevation (0: off):
+        thin_cell_rings: ${MOLA_CELLS_THIN_RINGS|3}
+        thin_cell_elevation_sigma_deg: ${MOLA_CELLS_THIN_ELEVATION_SIGMA_DEG|10.0}
 
 observations_filter_2nd_pass:
   $append:

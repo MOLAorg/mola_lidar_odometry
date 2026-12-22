@@ -44,6 +44,10 @@ icp_settings_with_vel:
         # Each pairing also weighs N_ref / N_pairs, so the block's total weight
         # does not depend on how many pairings the scan side produces (0: off):
         pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|3000}
+        # Cells fed by fewer scan lines than this define no surface normal: they are
+        # paired as Gaussians, without information along the elevation (0: off):
+        thin_cell_rings: ${MOLA_CELLS_THIN_RINGS|0}
+        thin_cell_elevation_sigma_deg: ${MOLA_CELLS_THIN_ELEVATION_SIGMA_DEG|10.0}
 
   solvers:
     - class: mp2p_icp::Solver_GaussNewton
