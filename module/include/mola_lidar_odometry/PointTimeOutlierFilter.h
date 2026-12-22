@@ -54,7 +54,7 @@ namespace mola
  *  Until the window holds `min_window_length` scans, the usual range is taken
  *  from the scan being checked: the median of its distinct times, plus/minus
  *  twice their median absolute deviation (the whole range, if evenly spread), or
- *  0.1 s if larger. It is widened in the same way. With the default margins,
+ *  0.11 s if larger. It is widened in the same way. With the default margins,
  *  sweeps of up to 0.2 s never lose points, however uneven. This needs less than
  *  half of the distinct times to be wrong.
  *
@@ -103,7 +103,7 @@ public:
     double scan_min = 0;
     double scan_max = 0;
 
-    /** Accepted range [lo, hi], if the scan was checked (it has times). */
+    /** Accepted range [lo, hi], if the scan was checked (it has finite times). */
     std::optional<std::pair<double, double>> accepted;
   };
 

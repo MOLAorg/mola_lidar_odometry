@@ -56,14 +56,15 @@ void compact(BUF * buf, const std::vector<uint8_t> & keep)
 // Intervals between stamps longer than this are gaps, not the sensor period:
 constexpr double MAX_PERIOD = 2.0;  // [s]
 
-// Half of the sweep of a slow (5 Hz) sensor, the shortest half-width of
-// bulk_range(): most returns may come from a narrow sector.
-constexpr double MIN_BULK_HALF_WIDTH = 0.1;  // [s]
+// Slightly more than half of the sweep of a slow (5 Hz) sensor, the shortest
+// half-width of bulk_range(): most returns may come from a narrow sector.
+constexpr double MIN_BULK_HALF_WIDTH = 0.11;  // [s]
 
 // Time range of the bulk of one scan. Medians, so it does not move with outliers
 // while they are a minority. Repeated times count once: all the points of a lost
-// block may share one meaningless time. At least one time must not be NaN.
-std::pair<double, double> bulk_range(const std::vector<mrpt::maps::CPointsMap *> & clouds)
+// block may share one meaningless time. Empty if no time is finite.
+std::optional<std::pair<double, double>> bulk_range(
+  const std::vector<mrpt::maps::CPointsMap *> & clouds)
 {
   std::vector<float> times;
   for (const auto * pc : clouds) {
@@ -72,7 +73,10 @@ std::pair<double, double> bulk_range(const std::vector<mrpt::maps::CPointsMap *>
       continue;
     }
     std::copy_if(
-      ts->begin(), ts->end(), std::back_inserter(times), [](float t) { return !std::isnan(t); });
+      ts->begin(), ts->end(), std::back_inserter(times), [](float t) { return std::isfinite(t); });
+  }
+  if (times.empty()) {
+    return {};
   }
   std::sort(times.begin(), times.end());
   times.erase(std::unique(times.begin(), times.end()), times.end());
@@ -82,7 +86,7 @@ std::pair<double, double> bulk_range(const std::vector<mrpt::maps::CPointsMap *>
   }
   // Evenly spread times reach twice their median absolute deviation:
   const double halfWidth = std::max(MIN_BULK_HALF_WIDTH, 2.0 * median_of(times));
-  return {middle - halfWidth, middle + halfWidth};
+  return std::make_pair(middle - halfWidth, middle + halfWidth);
 }
 }  // namespace
 
@@ -171,7 +175,12 @@ PointTimeOutlierFilter::Result PointTimeOutlierFilter::apply(
 
   r.accepted = accepted_range();
   if (!r.accepted) {
-    r.accepted = widen(bulk_range(clouds));  // not enough scans yet
+    // Not enough scans yet:
+    const auto bulk = bulk_range(clouds);
+    if (!bulk) {
+      return r;
+    }
+    r.accepted = widen(*bulk);
   }
   const auto [lo, hi] = *r.accepted;
   if (tMin < lo || tMax > hi) {

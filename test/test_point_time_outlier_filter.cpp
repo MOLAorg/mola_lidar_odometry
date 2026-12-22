@@ -256,7 +256,7 @@ TEST(PointTimeOutlierFilter, NormalFirstScansPassUntouched)
       EXPECT_TRUE(r.accepted.has_value());
     }
   }
-  constexpr double span = 0.2;
+  constexpr double span = 0.205;  // a 5 Hz sensor, slightly slow
   for (const double sectorStart : {0.0, 0.99 * span}) {
     mola::PointTimeOutlierFilter f;
     auto pc = makeScan(0, span);
@@ -358,6 +358,28 @@ TEST(PointTimeOutlierFilter, NoTimesDisabledAndNaN)
     (*pc->getPointsBufferRef_float_field("t"))[3] = std::numeric_limits<float>::quiet_NaN();
     EXPECT_EQ(feeder.feed(*pc).rejected, 0U);
     EXPECT_EQ(pc->size(), N);
+  }
+}
+
+// Infinite times are outliers, and do not hide the usual range of a first scan.
+TEST(PointTimeOutlierFilter, InfiniteTimesInTheFirstScan)
+{
+  const float inf = std::numeric_limits<float>::infinity();
+  {
+    mola::PointTimeOutlierFilter f;
+    auto pc = makeScan(0, 0);  // all points with the same time
+    (*pc->getPointsBufferRef_float_field("t"))[3] = inf;
+    EXPECT_EQ(f.process({pc.get()}, 1000.0).rejected, 1U);
+    EXPECT_EQ(pc->size(), N - 1);
+  }
+  {
+    mola::PointTimeOutlierFilter f;
+    auto pc = makeScan();
+    auto & t = *pc->getPointsBufferRef_float_field("t");
+    std::fill(t.begin(), t.end(), inf);
+    const auto r = f.process({pc.get()}, 1000.0);
+    EXPECT_EQ(r.rejected, 0U);
+    EXPECT_FALSE(r.accepted.has_value());
   }
 }
 

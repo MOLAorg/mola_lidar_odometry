@@ -962,7 +962,7 @@ given, so a minority of bad scans does not move it. Margin: the largest of `marg
 scan stamps), so sensors that drop no-return points (a narrow sector, then a full sweep)
 never lose good points. Points out of it are removed with all their fields (in-place
 compaction). Before `min_window_length` (10) scans, the usual range is that of the bulk of
-the scan itself: median +- the largest of twice the MAD of its distinct times and 0.1 s
+the scan itself: median +- the largest of twice the MAD of its distinct times and 0.11 s
 (then the same margin), so sweeps of up to 0.2 s are never clipped. The local map rebuild checks
 old keyframes against a copy of the scan thread filters, taken under `state_mtx_` at each
 rebuild, without learning (`check()`), and logs at DEBUG. On by default
