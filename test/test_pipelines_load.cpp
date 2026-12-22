@@ -107,6 +107,20 @@ double mapWindow(const std::string & pipeline, const std::string & key, double o
   return expr.eval();
 }
 
+// The parameter `thin_cell_rings` of the cell matcher of a pipeline, or -1 if it
+// has no such matcher or parameter:
+int thinCellRings(const std::string & pipeline)
+{
+  const auto cfg = mola::load_yaml_file((pipelinesDir() / pipeline).string());
+  for (const auto & node : cfg["icp_settings_with_vel"]["matchers"].asSequence()) {
+    const auto m = mrpt::containers::yaml(node);
+    if (m["class"].as<std::string>() == "mp2p_icp::Matcher_VoxelCell") {
+      return m["params"].has("thin_cell_rings") ? m["params"]["thin_cell_rings"].as<int>() : -1;
+    }
+  }
+  return -1;
+}
+
 double incrementalMapWindow(double observationRadius)
 {
   return mapWindow("lidar3d-gicp.yaml", "remove_points_farther_than", observationRadius);
@@ -375,5 +389,21 @@ TEST(Pipelines, DecimationRulePerStage)
       mola::load_yaml_file((pipelinesDir() / "lidar3d-default-voxelavg.yaml").string());
     EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_map"), "DecimateMethod::VoxelAverage");
     EXPECT_EQ(decimationRuleOf(cfg, "decimated_for_icp"), "DecimateMethod::VoxelAverage");
+  }
+}
+
+TEST(Pipelines, ThinCellsDefaults)
+{
+  const std::string dual = "lidar3d-gicp-dual-cells.yaml";
+  for (const char * scanSide : {"points", "point_covs", "keypoints"}) {
+    SCOPED_TRACE(scanSide);
+    const ScopedEnv env{{"MOLA_CELLS_SCAN_SIDE", scanSide}, {"MOLA_CELLS_THIN_RINGS", nullptr}};
+    EXPECT_EQ(thinCellRings(dual), 3);
+  }
+  const ScopedEnv unset{{"MOLA_CELLS_SCAN_SIDE", nullptr}, {"MOLA_CELLS_THIN_RINGS", nullptr}};
+  EXPECT_EQ(thinCellRings("lidar3d-cells.yaml"), 0);
+  {
+    const ScopedEnv env{{"MOLA_CELLS_THIN_RINGS", "0"}};
+    EXPECT_EQ(thinCellRings(dual), 0);
   }
 }
