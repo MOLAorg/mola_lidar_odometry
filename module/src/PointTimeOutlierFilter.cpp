@@ -22,6 +22,8 @@
 #include <mrpt/core/exceptions.h>
 
 #include <algorithm>
+#include <cmath>
+#include <iterator>
 #include <limits>
 #include <string>
 
@@ -53,6 +55,35 @@ void compact(BUF * buf, const std::vector<uint8_t> & keep)
 
 // Intervals between stamps longer than this are gaps, not the sensor period:
 constexpr double MAX_PERIOD = 2.0;  // [s]
+
+// Half of the sweep of a slow (5 Hz) sensor, the shortest half-width of
+// bulk_range(): most returns may come from a narrow sector.
+constexpr double MIN_BULK_HALF_WIDTH = 0.1;  // [s]
+
+// Time range of the bulk of one scan. Medians, so it does not move with outliers
+// while they are a minority. Repeated times count once: all the points of a lost
+// block may share one meaningless time. At least one time must not be NaN.
+std::pair<double, double> bulk_range(const std::vector<mrpt::maps::CPointsMap *> & clouds)
+{
+  std::vector<float> times;
+  for (const auto * pc : clouds) {
+    const auto * ts = pc != nullptr ? pc->getPointsBufferRef_float_field("t") : nullptr;
+    if (ts == nullptr) {
+      continue;
+    }
+    std::copy_if(
+      ts->begin(), ts->end(), std::back_inserter(times), [](float t) { return !std::isnan(t); });
+  }
+  std::sort(times.begin(), times.end());
+  times.erase(std::unique(times.begin(), times.end()), times.end());
+  const float middle = times[times.size() / 2];
+  for (auto & t : times) {
+    t = std::abs(t - middle);
+  }
+  // Evenly spread times reach twice their median absolute deviation:
+  const double halfWidth = std::max(MIN_BULK_HALF_WIDTH, 2.0 * median_of(times));
+  return {middle - halfWidth, middle + halfWidth};
+}
 }  // namespace
 
 void PointTimeOutlierFilter::Parameters::validate() const
@@ -93,18 +124,23 @@ std::optional<std::pair<double, double>> PointTimeOutlierFilter::accepted_range(
   if (!usual) {
     return {};
   }
-  const auto [uMin, uMax] = *usual;
+  return widen(*usual);
+}
+
+std::pair<double, double> PointTimeOutlierFilter::widen(
+  const std::pair<double, double> & usual) const
+{
+  const auto [uMin, uMax] = usual;
   double margin = std::max(params_.min_margin, params_.margin_ratio * (uMax - uMin));
   if (!periods_.empty()) {
     std::vector<double> p(periods_.begin(), periods_.end());
     margin = std::max(margin, median_of(p));
   }
-  return std::make_pair(uMin - margin, uMax + margin);
+  return {uMin - margin, uMax + margin};
 }
 
 PointTimeOutlierFilter::Result PointTimeOutlierFilter::apply(
-  const std::vector<mrpt::maps::CPointsMap *> & clouds,
-  const std::optional<std::pair<double, double>> & accepted)
+  const std::vector<mrpt::maps::CPointsMap *> & clouds) const
 {
   Result r;
 
@@ -133,11 +169,11 @@ PointTimeOutlierFilter::Result PointTimeOutlierFilter::apply(
   r.scan_min = tMin;
   r.scan_max = tMax;
 
-  if (!accepted) {
-    return r;
+  r.accepted = accepted_range();
+  if (!r.accepted) {
+    r.accepted = widen(bulk_range(clouds));  // not enough scans yet
   }
-  r.accepted = accepted;
-  const auto [lo, hi] = *accepted;
+  const auto [lo, hi] = *r.accepted;
   if (tMin < lo || tMax > hi) {
     r.rejected = remove_outside(clouds, lo, hi);  // 2nd pass, only for scans with outliers
   }
@@ -179,7 +215,7 @@ PointTimeOutlierFilter::Result PointTimeOutlierFilter::check(
   if (!params_.enabled) {
     return {};
   }
-  return apply(clouds, accepted_range());
+  return apply(clouds);
 }
 
 PointTimeOutlierFilter::Result PointTimeOutlierFilter::process(
@@ -188,7 +224,7 @@ PointTimeOutlierFilter::Result PointTimeOutlierFilter::process(
   if (!params_.enabled) {
     return {};
   }
-  const auto r = apply(clouds, accepted_range());
+  const auto r = apply(clouds);
   if (r.points == 0) {
     return r;
   }

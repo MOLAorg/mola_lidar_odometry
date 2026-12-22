@@ -949,6 +949,9 @@ columns get `t` of up to 4 s. `MiddleIsZero` then moves the scan time (and the p
 stamp) ~1.5 s into the future, the smoother takes it as its chain tail and drops the next
 real readings as non-monotonic, its prediction runs away and the plausibility guard
 resets it; in a map-less (online geo-reference) run, {map} came back 222 m off.
+Also seen on healthy Ousters (TIERS, VBR): the columns of lost packets, and those of the
+first scan before the driver started (13 % to 97 % of it), come without returns and with one
+meaningless `t` below 2^32 ns. Hence distinct times below: such a block counts once.
 
 `observationFromRawSensor()` runs one `PointTimeOutlierFilter` per sensor label on each
 observation right after its generators: before the multi-LiDAR time shift and the
@@ -958,7 +961,9 @@ given, so a minority of bad scans does not move it. Margin: the largest of `marg
 (0.5) of its width, `min_margin` (10 ms) and the sensor period (median interval between
 scan stamps), so sensors that drop no-return points (a narrow sector, then a full sweep)
 never lose good points. Points out of it are removed with all their fields (in-place
-compaction); nothing before `min_window_length` (10) scans. The local map rebuild checks
+compaction). Before `min_window_length` (10) scans, the usual range is that of the bulk of
+the scan itself: median +- the largest of twice the MAD of its distinct times and 0.1 s
+(then the same margin), so sweeps of up to 0.2 s are never clipped. The local map rebuild checks
 old keyframes against a copy of the scan thread filters, taken under `state_mtx_` at each
 rebuild, without learning (`check()`), and logs at DEBUG. On by default
 (`MOLA_POINT_TIME_OUTLIERS`); Run totals report filtered scans and points.
@@ -970,9 +975,9 @@ median error to RTK fixed. No rejection in 27k scans of healthy data: VBR (OS0-1
 College (OS1-64), Oxford Spires (Hesai QT64), GrandTour (Hesai XT32), BotanicGarden
 (VLP-16, Livox Avia), ConSLAM (VLP-16). Cost: ~45 us per 32k-point scan, ~155 us per
 131k-point scan (an equivalent `FilterByExpression` prefilter: ~530 us per 32k points).
-Not covered: scans whose times are compressed but within the usual range, the first
-10 scans after a start or reset, and the raw observations stored in keyframes (simplemap,
-central map), which keep their original times.
+Not covered: scans whose times are compressed but within the usual range, one of the first
+10 scans after a start or reset with half or more of its distinct times wrong, and the raw
+observations stored in keyframes (simplemap, central map), which keep their original times.
 
 ## `ESTIMATED_OBSERVATION_RADIUS` is fed back through the range filter
 
