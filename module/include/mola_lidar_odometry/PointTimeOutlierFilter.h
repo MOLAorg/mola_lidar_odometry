@@ -31,12 +31,15 @@
 namespace mola
 {
 /** Drops the points of a LiDAR scan whose per-point time (the "t" field) is far
- *  outside the range that the previous scans of the same sensor had.
+ *  outside the range that the previous scans of the same sensor had or, in the
+ *  first scans, outside the range of the bulk of the scan itself.
  *
  *  Per-point times come from the sensor clock. A clock that jumps (e.g. a
  *  timing input with spurious edges) gives some columns of a scan times that
  *  are seconds away from the rest, and the scan reference time (e.g. the
- *  middle of its time range) then moves by that much.
+ *  middle of its time range) then moves by that much. Some drivers also give a
+ *  meaningless time to the points of lost packets, or to the part of the first
+ *  scan before they started.
  *
  *  The usual range is the median of the minimum and of the maximum time of the
  *  last `window_length` scans, as given (before this filter), so a minority of
@@ -46,11 +49,18 @@ namespace mola
  *  report the directions with returns (a narrow sector one moment, the whole
  *  sweep the next) never lose points of a normal sweep. A scan within that
  *  band is accepted as is; otherwise, the points out of it are removed, with all
- *  their fields. Nothing is removed until the window holds `min_window_length`
- *  scans.
+ *  their fields.
+ *
+ *  Until the window holds `min_window_length` scans, the usual range is taken
+ *  from the scan being checked: the median of its distinct times, plus/minus
+ *  twice their median absolute deviation (the whole range, if evenly spread), or
+ *  0.11 s if larger. It is widened in the same way. With the default margins,
+ *  sweeps of up to 0.2 s never lose points, however uneven. This needs less than
+ *  half of the distinct times to be wrong.
  *
  *  Cost: one pass over the time field per scan; a second one, compacting all
- *  fields in place, only for scans with outliers.
+ *  fields in place, only for scans with outliers. The first scans also need to
+ *  sort their times.
  *
  *  One instance per sensor: different sensors have different time ranges.
  *
@@ -66,7 +76,8 @@ public:
     /** Number of recent scans whose time ranges define the usual one. */
     uint32_t window_length = 50;
 
-    /** Nothing is removed until the window holds this many scans. */
+    /** Until the window holds this many scans, each one is checked against the
+     *  bulk of its own points. */
     uint32_t min_window_length = 10;
 
     /** Tolerance beyond the usual [min, max], as a fraction of its width. */
@@ -92,7 +103,7 @@ public:
     double scan_min = 0;
     double scan_max = 0;
 
-    /** Accepted range [lo, hi], if the scan was checked (warmed-up window). */
+    /** Accepted range [lo, hi], if the scan was checked (it has finite times). */
     std::optional<std::pair<double, double>> accepted;
   };
 
@@ -104,8 +115,8 @@ public:
    *  time range and stamp are added to the window afterwards. */
   Result process(const std::vector<mrpt::maps::CPointsMap *> & clouds, double stamp);
 
-  /** As process(), but against the current window only, which is left
-   *  unchanged (e.g. to re-process old scans with what was learned live). */
+  /** As process(), but leaving the window unchanged (e.g. to re-process old
+   *  scans with what was learned live). */
   [[nodiscard]] Result check(const std::vector<mrpt::maps::CPointsMap *> & clouds) const;
 
   /** The usual time range [min, max] of the window, once it is warmed up. */
@@ -137,9 +148,10 @@ private:
   std::deque<double> periods_;
   std::optional<double> last_stamp_;
 
-  [[nodiscard]] static Result apply(
-    const std::vector<mrpt::maps::CPointsMap *> & clouds,
-    const std::optional<std::pair<double, double>> & accepted);
+  [[nodiscard]] Result apply(const std::vector<mrpt::maps::CPointsMap *> & clouds) const;
+
+  /** Adds the margin to both ends of a usual range [min, max]. */
+  [[nodiscard]] std::pair<double, double> widen(const std::pair<double, double> & usual) const;
 
   /** Removes the points out of [lo, hi] from every cloud. \return removed
    *  points. */

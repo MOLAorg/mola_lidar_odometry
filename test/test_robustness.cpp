@@ -30,6 +30,7 @@
 #include <mrpt/containers/yaml.h>
 #include <mrpt/core/get_env.h>
 #include <mrpt/io/lazy_load_path.h>
+#include <mrpt/maps/CGenericPointsMap.h>
 #include <mrpt/maps/CPointsMap.h>
 #include <mrpt/maps/CSimpleMap.h>
 #include <mrpt/obs/CObservationImage.h>
@@ -165,6 +166,30 @@ mrpt::poses::CPose3D poseAt(const mrpt::poses::CPose3DInterpolator & traj, doubl
   return best.value_or(mrpt::poses::CPose3D());
 }
 
+// The same scan with per-point times: a short sweep centered at the scan stamp,
+// except for the last `numWrong` points, `jump` seconds later.
+mrpt::obs::CObservationPointCloud::Ptr withPointTimes(
+  const mrpt::obs::CObservationPointCloud::Ptr & obs, size_t numWrong, float jump)
+{
+  constexpr float kSweep = 0.01f;  // [s]
+  const auto & in = *obs->pointcloud;
+  auto pts = mrpt::maps::CGenericPointsMap::Create();
+  pts->registerField_float("t");
+  for (size_t i = 0; i < in.size(); i++) {
+    const float sweepRatio = static_cast<float>(i) / static_cast<float>(in.size() - 1);
+    float t = kSweep * (sweepRatio - 0.5f);
+    if (i + numWrong >= in.size()) {
+      t += jump;
+    }
+    mrpt::math::TPoint3Df p;
+    in.getPoint(i, p.x, p.y, p.z);
+    pts->insertPointFast(p.x, p.y, p.z);
+    pts->insertPointField_float("t", t);
+  }
+  obs->pointcloud = pts;
+  return obs;
+}
+
 mrpt::obs::CObservationPointCloud::Ptr emptyScan(double t)
 {
   auto obs = mrpt::obs::CObservationPointCloud::Create();
@@ -185,6 +210,25 @@ TEST(Robustness, EmptyFirstScanIsSkipped)
 
   f.feedScans(0, kNumScans);
   f.expectTrackedPath(kNumScans / 2);
+}
+
+// A few points with wrong times must not move the stamp of the pose of their
+// scan, including the very first ones.
+TEST(Robustness, WrongPointTimesDoNotMovePoseStamps)
+{
+  Fixture f;
+  constexpr int kScans = 6;
+  for (int i = 0; i < kScans; i++) {
+    const size_t numWrong = (i == 0 || i == 3) ? 50 : 0;
+    f.liodom->onNewObservation(
+      withPointTimes(scan(f.world, pathPose(i), scanTime(i)), numWrong, 3.0f));
+    wait_idle(*f.liodom);
+  }
+  const auto traj = f.liodom->estimatedTrajectory();
+  EXPECT_EQ(traj.size(), static_cast<size_t>(kScans));
+  for (int i = 0; i < kScans; i++) {
+    poseAt(traj, scanTime(i));  // checks that there is a pose at that time
+  }
 }
 
 // With simplemap generation disabled, not even the first scan may add a
