@@ -936,7 +936,8 @@ Scan de-skew options
   leaves less than a quarter of the sweep, e.g. by masking a sector, the problem remains.
 
   Scans that an IMU method could not de-skew, for lack of samples in its window (also with gaps in the IMU data), are
-  used as they are, and counted in the run totals reported at shutdown (``scans_without_deskew``).
+  used as they are, and counted in the run totals reported at shutdown (``scans_without_deskew``). Built against
+  ``mp2p_icp`` 3.4.0 or older there is no such total, even if there were such scans.
 
 - ``MOLA_DESKEW_TWIST_WITH_IMU_METHODS`` (Default: ``false``): If ``true``, the IMU methods apply the twist
   variables at the scan reference time instead, as in earlier versions.

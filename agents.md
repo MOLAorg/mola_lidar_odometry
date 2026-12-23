@@ -310,12 +310,13 @@ the twist variables at t=0 (`MOLA_DESKEW_TWIST_WITH_IMU_METHODS=true` restores
 that for the IMU methods too). If the velocity sample is outside the window
 (previous scan dropped, or a point-time span shorter than half the scan
 period), mp2p_icp falls back to the twist at t=0 with a throttled warning.
-The window is sized after the `raw` layer (`time_span_layer`,
-`MOLA_DESKEW_TIME_SPAN_LAYER`), not after the points that the range filter
-leaves: those may span a few ms of the sweep, and the window would then miss
-the attitude sample too, leaving the scan without de-skew. Scans left so for
-lack of samples are counted in the run totals (`scans_without_deskew`); those
-without per-point times are not.
+By default the window is sized after the `raw` layer (`time_span_layer`,
+`MOLA_DESKEW_TIME_SPAN_LAYER`; empty, or with mp2p_icp <= 3.4.0: after the input
+layer), not after the points that the range filter leaves: those may span a few
+ms of the sweep, and the window would then miss the attitude sample too, leaving
+the scan without de-skew. Scans left so for lack of samples are counted in the
+run totals (`scans_without_deskew`, only with `MP2P_ICP_HAS_DESKEW_SKIP_COUNT`);
+those without per-point times are not.
 Hence `imu_propagation` is on in the simple estimator's YAML: its
 constant-twist velocity is filtered with a time constant of seconds, too slow
 for de-skew; bridging from it was measured to be worse than applying it at t=0
