@@ -287,7 +287,7 @@ public:
     // Low-pass filter alpha for the EMA of ESTIMATED_OBSERVATION_RADIUS, and
     // the absolute floor for that estimate. Both used to be named *_sensor_*
     // before the observation-radius rename; the old YAML keys still parse.
-    double observation_radius_filter_coefficient = 0.999;
+    double observation_radius_filter_coefficient = 0.95;
     double absolute_minimum_observation_radius = 5.0;  // [m]
 
     /** Quantile of the per-point norms used as ESTIMATED_OBSERVATION_RADIUS,
@@ -356,7 +356,7 @@ public:
 
       /** If using multiple LIDARs, the maximum delay between the first
              * and last one in order to be treated as a "group". In seconds. */
-      double max_time_offset = 25e-3;
+      double max_time_offset = 0.1;
 
       void initialize(const Yaml & c, Parameters & parent);
     };
@@ -395,7 +395,7 @@ public:
 
       /** Publish updated map via mola::MapSourceBase once every N frames
              */
-      uint32_t publish_map_updates_every_n = 5;
+      uint32_t publish_map_updates_every_n = 40;
 
       /** If a mola::LocalMapCorrectionSource (e.g. a global mapper) is present
              * and keyframes are pushed to it, rebuild the local map after each
@@ -456,7 +456,7 @@ public:
 
     /** Minimum ICP "goodness" (in the range [0,1]) for a new KeyFrame to be
          * accepted during regular lidar odometry & mapping */
-    double min_icp_goodness = 0.4;
+    double min_icp_goodness = 0.5;
 
     /** Multiplies the information matrix of the pose prior handed to the ICP
          * solver. The prior contributes ONE residual against as many residuals
@@ -558,7 +558,7 @@ public:
       // --- Local map ---
       /// Show the (decimated) underlying local map used to register observations
       /// to (less dense than `show_last_deskewed_observations_decay`).
-      bool show_localmap = false;
+      bool show_localmap = true;
       float local_map_point_size = 3.0f;
       bool local_map_render_voxelmap_free_space = false;
       /// Hide points seen from behind (local map, current and deskewed
@@ -641,22 +641,22 @@ public:
     {
       bool enabled = true;
       double initial_sigma = 0.5;    // Units: [m]
-      double maximum_sigma = 3.0;    // Units: [m]
-      double min_motion = 0.10;      // Units: [m]
+      double maximum_sigma = 2.0;    // Units: [m]
+      double min_motion = 0.5;       // Units: [m]
       double max_sigma_step = 0.05;  // Units: [m]
-      double kp = 5.0;
-      double alpha = 0.99;
+      double kp = 2.0;
+      double alpha = 0.90;
       double icp_quality_controller_setpoint = 0.85;  // Range: [0,1]
 
-      // Sustained-failure recovery (opt-in).
+      // Sustained-failure recovery (on by default).
       // Updates sigma on good ICP, so a streak of bad ICPs
       // freezes sigma at its last (typically small) value. With a small
       // matcher window the system cannot recover from a perturbation that
       // exceeds 2*sigma. When enabled, sigma is multiplicatively grown
       // toward maximum_sigma after recover_after_n_bad consecutive failures.
-      bool recover_on_sustained_failure = false;
-      int recover_after_n_bad = 5;
-      double recover_growth_factor = 1.5;
+      bool recover_on_sustained_failure = true;
+      int recover_after_n_bad = 2;
+      double recover_growth_factor = 2.0;
 
       void initialize(const Yaml & c);
     };
