@@ -321,6 +321,22 @@ bool LidarOdometry::isPipelineUsingIMU_locked() const
   return *state_.isPipelinesUsingIMU;
 }
 
+uint64_t LidarOdometry::cloudsWithoutDeskew_locked() const
+{
+  uint64_t count = 0;
+#if defined(MP2P_ICP_HAS_DESKEW_SKIP_COUNT)
+  for (const auto * pipeline : {&state_.pc_deskew, &state_.pc_filter1, &state_.pc_filter2}) {
+    for (const auto & stage : *pipeline) {
+      if (const auto deskew = std::dynamic_pointer_cast<mp2p_icp_filters::FilterDeskew>(stage);
+          deskew) {
+        count += deskew->clouds_without_deskew();
+      }
+    }
+  }
+#endif
+  return count;
+}
+
 bool LidarOdometry::localMapScansAreDeskewed() const
 {
   auto lckState = mrpt::lockHelper(state_mtx_);
@@ -2060,6 +2076,7 @@ std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
   // LocalMapScanCallback consumers keep the pointer and read it later.
   mrpt::maps::CPointsMap::Ptr fullCloudForVizAndPublish;
 
+  uint64_t withoutDeskewBefore = cloudsWithoutDeskew_locked();
   applyObservationFilters(*observation, use_early_deskew, fullCloudForVizAndPublish);
 
   // A scan that left almost nothing to register, e.g. because the sensor
@@ -2078,6 +2095,7 @@ std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
         }
         state_.parameter_source.realize();
       }
+      withoutDeskewBefore = cloudsWithoutDeskew_locked();
       applyObservationFilters(*observation, use_early_deskew, fullCloudForVizAndPublish);
       state_.sparse_scan_refilters++;
 
@@ -2088,6 +2106,11 @@ std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
         params_.sparse_scan_refilter.check_layer_name.c_str(),
         params_.sparse_scan_refilter.minimum_point_count, *radius, radiusBefore);
     }
+  }
+
+  // Counted here because the warning of the filter is throttled:
+  if (cloudsWithoutDeskew_locked() > withoutDeskewBefore) {
+    state_.scans_without_deskew++;
   }
 
   // Update sensor max range from the obs map layers:

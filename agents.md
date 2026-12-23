@@ -310,6 +310,12 @@ the twist variables at t=0 (`MOLA_DESKEW_TWIST_WITH_IMU_METHODS=true` restores
 that for the IMU methods too). If the velocity sample is outside the window
 (previous scan dropped, or a point-time span shorter than half the scan
 period), mp2p_icp falls back to the twist at t=0 with a throttled warning.
+The window is sized after the `raw` layer (`time_span_layer`,
+`MOLA_DESKEW_TIME_SPAN_LAYER`), not after the points that the range filter
+leaves: those may span a few ms of the sweep, and the window would then miss
+the attitude sample too, leaving the scan without de-skew. Scans left so for
+lack of samples are counted in the run totals (`scans_without_deskew`); those
+without per-point times are not.
 Hence `imu_propagation` is on in the simple estimator's YAML: its
 constant-twist velocity is filtered with a time constant of seconds, too slow
 for de-skew; bridging from it was measured to be worse than applying it at t=0
@@ -1896,6 +1902,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `__has_include(<mola_kernel/utils/OfflineReplay.h>)` (`MOLA_LO_HAS_OFFLINE_REPLAY`) | `LidarOdometry.h`, `LidarOdometry_Main.cpp`, `mola-lidar-odometry-cli.cpp`, `test_lidar_odometry_{rawlog,rosbag2}.cpp` | mola_kernel | 3.9.0 | 2026-12-12 | no: jazzy (3.4.0) |
 | `MP2P_ICP_HAS_ESTIMATE_UP_COVARIANCE`, `MP2P_ICP_HAS_UP_REFERENCES_CHECK` | `WallUpReader.cpp`, `CMakeLists.txt` (warnings), `test_wall_up_reader.cpp` | mp2p_icp | 3.3.0 | 2026-11-26 | no: humble (3.2.1), jazzy (3.1.0) |
 | `MP2P_ICP_HAS_MEASUREMENT_INFORMATION` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` pairing information; `prior_cov_from_innovation`) | mp2p_icp | 3.2.1 | 2026-12-04 | no: jazzy (3.1.0) |
+| `MP2P_ICP_HAS_DESKEW_SKIP_COUNT` | `LidarOdometry_ProcessScan.cpp` (`scans_without_deskew` run total) | mp2p_icp | the release after 3.4.0 | 2026-12-23 | no: not released yet |
 | `MP2P_ICP_HAS_GAUSS_NEWTON_DIAGNOSTICS` | `LidarOdometry_ProcessScan.cpp` (`MOLA_LO_PRIOR_DIAG_LOG` solver columns) | mp2p_icp | 3.4.0 | 2026-12-04 | no: not released yet |
 | `MRPT_VERSION >= 0x030700` (YAML printer quotes strings) | `LidarOdometry_ProcessScan.cpp` (`yamlVectorString()`) | MRPT | 3.7.0 | 2026-12-16 | no: humble (3.6.4), jazzy (3.6.2) |
 | `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | 3.3.0 | 2026-11-30 | no: humble (3.2.1), jazzy (3.1.0) |

@@ -407,3 +407,37 @@ TEST(Pipelines, ThinCellsDefaults)
     EXPECT_EQ(thinCellRings(dual), 0);
   }
 }
+
+TEST(Pipelines, DeskewWindowFromTheWholeSweep)
+{
+  // Any de-skew whose input is not the raw cloud, which a filter may have
+  // reduced to a small part of the sweep, sizes its window after the raw one:
+  const ScopedEnv unset{{"MOLA_DESKEW_TIME_SPAN_LAYER", nullptr}};
+  size_t checked = 0;
+  for (const auto & file : shippedPipelines()) {
+    SCOPED_TRACE(file.filename().string());
+    const auto cfg = mola::load_yaml_file(file.string());
+    for (const char * pass :
+         {"observations_deskew_pass", "observations_filter_1st_pass",
+          "observations_filter_2nd_pass", "observations_filter_final_pass",
+          "observations_filter_deskew_for_visualization"}) {
+      if (!cfg.has(pass) || !cfg[pass].isSequence()) {
+        continue;
+      }
+      SCOPED_TRACE(pass);
+      for (const auto & f : cfg[pass].asSequence()) {
+        const mrpt::containers::yaml filter(f);
+        if (filter["class_name"].as<std::string>() != "mp2p_icp_filters::FilterDeskew") {
+          continue;
+        }
+        const mrpt::containers::yaml p = filter["params"];
+        if (p["input_pointcloud_layer"].as<std::string>() == "raw") {
+          continue;
+        }
+        EXPECT_EQ(p.getOrDefault<std::string>("time_span_layer", "(none)"), "raw");
+        checked++;
+      }
+    }
+  }
+  EXPECT_GT(checked, 0U);
+}
