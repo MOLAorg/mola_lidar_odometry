@@ -1778,6 +1778,9 @@ private:
     size_t stall_recoveries = 0;
     /// Scans filtered again for leaving too few points (sparse_scan_refilter):
     size_t sparse_scan_refilters = 0;
+    /// Scans that an IMU de-skew method left as they were, since it could not
+    /// reconstruct the motion (see FilterDeskew::clouds_without_deskew()):
+    size_t scans_without_deskew = 0;
     /// Scans with per-point time outliers, and points removed for that:
     size_t point_time_outlier_scans = 0;
     size_t point_time_outlier_points = 0;
@@ -2766,6 +2769,11 @@ private:
   bool isPipelineUsingIMU() const;
   /// Same as isPipelineUsingIMU(), but assumes state_mtx_ is already held by the caller.
   bool isPipelineUsingIMU_locked() const;
+
+  /// Clouds that the de-skew filters of the scan pipelines have passed through
+  /// without de-skew so far (0 if mp2p_icp does not count them).
+  /// \pre state_mtx_ is held by the caller.
+  uint64_t cloudsWithoutDeskew_locked() const;
   bool localMapScansAreDeskewed_locked() const;
   void sendLidarScanToProcessQueue(const CObservation::ConstPtr & o);
 

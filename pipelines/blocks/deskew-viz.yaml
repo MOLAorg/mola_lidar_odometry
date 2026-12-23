@@ -33,6 +33,10 @@ observations_filter_deskew_for_visualization:
       # IMU methods: take the state estimator's velocity at the instant it refers to,
       # and carry it to the sweep with the accelerometer (twist is for Linear only).
       use_twist_with_imu_methods: "${MOLA_DESKEW_TWIST_WITH_IMU_METHODS|false}"
+      # Layer whose point times size the window of IMU samples: the whole sweep, since the
+      # points left by the range filter may cover only a small part of it. If empty, the
+      # input layer.
+      time_span_layer: "${MOLA_DESKEW_TIME_SPAN_LAYER|raw}"
 
   - class_name: mp2p_icp_filters::FilterRenameLayer
     params:

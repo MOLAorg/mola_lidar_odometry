@@ -179,6 +179,13 @@ void LidarOdometry::shutdownCleanup()
         state_.sparse_scan_refilters);
     }
 
+    if (state_.scans_without_deskew > 0) {
+      MRPT_LOG_WARN_FMT(
+        "Run totals: scans_without_deskew=%zu (the IMU de-skew method could not reconstruct the "
+        "motion)",
+        state_.scans_without_deskew);
+    }
+
     if (const auto nInvalid = invalid_input_count_.load(); nInvalid > 0) {
       MRPT_LOG_WARN_FMT("Run totals: %zu observations dropped as invalid input", nInvalid);
     }

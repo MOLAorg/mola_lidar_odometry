@@ -923,9 +923,21 @@ Scan de-skew options
   It also needs ``mola_state_estimation`` newer than 3.2.0: earlier versions return their filtered
   velocity at the stamp of the last pose, even with propagation enabled, so the IMU methods would carry
   a lagged velocity. With those, set ``MOLA_DESKEW_TWIST_WITH_IMU_METHODS=true``.
-  If that velocity is not within the de-skew sample window (twice the point-time span around the
+  If that velocity is not within the de-skew sample window (twice the time span of the sweep around the
   scan reference time), e.g. after a dropped scan or with a span shorter than half the scan period,
   the twist variables are used at the scan reference time instead, with a throttled warning.
+
+- ``MOLA_DESKEW_TIME_SPAN_LAYER`` (Default: ``raw``): With the IMU methods, the layer whose per-point times size
+  the de-skew sample window. By default, the whole sweep: in a narrow place the range filter may leave only a
+  small sector of the scan, and a window sized after those points would miss the samples that the integration
+  starts from, so the scan would be used without any de-skew. An empty value sizes it after the points left, as
+  in earlier versions. Requires ``mp2p_icp`` newer than 3.4.0; ignored by earlier versions.
+  An optional user prefilter (``MOLA_LO_OBS_PREFILTER_PIPELINE_FILE``) runs before and modifies the ``raw`` layer: if it
+  leaves less than a quarter of the sweep, e.g. by masking a sector, the problem remains.
+
+  Scans that an IMU method could not de-skew, for lack of samples in its window (also with gaps in the IMU data), are
+  used as they are, and counted in the run totals reported at shutdown (``scans_without_deskew``). Built against
+  ``mp2p_icp`` 3.4.0 or older there is no such total, even if there were such scans.
 
 - ``MOLA_DESKEW_TWIST_WITH_IMU_METHODS`` (Default: ``false``): If ``true``, the IMU methods apply the twist
   variables at the scan reference time instead, as in earlier versions.
