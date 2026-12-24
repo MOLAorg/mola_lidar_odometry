@@ -21,6 +21,8 @@ icp_settings_with_vel:
         pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|0} # 0: off
         # Scale of the pairs with Gaussian cells (no plane), relative to the planes:
         gaussian_weight: ${MOLA_CELLS_GAUSSIAN_WEIGHT|0.28}
+        # The point map alone measures the overlap: far points leave most cells empty.
+        count_in_paired_ratio: ${MOLA_CELLS_COUNT_IN_PAIRED_RATIO|false}
         # Cells fed by fewer scan lines than this define no surface normal: they are
         # paired as Gaussians, without information along the elevation (0: off):
         thin_cell_rings: ${MOLA_CELLS_THIN_RINGS|3}

@@ -463,7 +463,11 @@ rawlogs) use the point map. To select it for any other input:
 A metric cell pairing carries 10-20x the information of a GICP one, so its share is set with ``MOLA_CELLS_WEIGHT``
 (default 0.25), and that of the cells without a plane, relative to it, with ``MOLA_CELLS_GAUSSIAN_WEIGHT`` (default
 0.28). By default a point whose own cell is not active stays unpaired (``MOLA_CELLS_NEIGHBOR_FALLBACK=false``) and
-each pair weighs the same however many there are (``MOLA_CELLS_PAIRS_REF=0``). Four more defaults differ from those of
+each pair weighs the same however many there are (``MOLA_CELLS_PAIRS_REF=0``). The ICP quality is that of the points
+alone (``MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false``): far from the sensor, e.g. for a drone high above the ground, the
+points are farther apart than the cells and leave most of them empty, however good the registration is. For the same
+reason, ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (1.41 m, that of a GICP pairing) bounds what a cell adds to the covariance of the
+registration along the directions that it does not observe. Four more defaults differ from those of
 ``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
 ``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10) and ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50). Two environment
 variables select its blocks:

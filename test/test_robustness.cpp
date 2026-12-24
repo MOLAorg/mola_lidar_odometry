@@ -805,12 +805,14 @@ TEST(Robustness, GyroPriorChecksTheClock)
   const auto yawRate = [&yaw](double t) { return (yaw(t + 1e-4) - yaw(t - 1e-4)) / 2e-4; };
 
   for (const double delay : {0.0, 0.1}) {
+    // Before the fixture, whose log callback writes to them until its end:
+    bool shared = false;
+    bool wrong = false;
+
     set_env("MOLA_GYRO_ROTATION_PRIOR", "true");
     Fixture f;
     ::unsetenv("MOLA_GYRO_ROTATION_PRIOR");
 
-    bool shared = false;
-    bool wrong = false;
     f.liodom->setMinLoggingLevel(mrpt::system::LVL_INFO);
     f.liodom->logging_enable_console_output = false;
     f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {

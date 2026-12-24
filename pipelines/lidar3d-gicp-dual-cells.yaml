@@ -45,6 +45,8 @@ $define:
   MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL: 50
   MOLA_GYRO_ROTATION_PRIOR: true
   MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO: 10
+  # A plane cell says nothing along its plane. The value is that of a GICP pairing:
+  MOLA_ICP_COV_MAX_PAIR_SIGMA: 1.4142
 
 params:
   pipeline_name: "GICP over a point map AND a map of surface statistics" # For display/debug only

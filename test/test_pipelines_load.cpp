@@ -326,7 +326,8 @@ TEST(Pipelines, DefaultIsTheDualMap)
     {{"MOLA_MINIMUM_ICP_QUALITY", nullptr},
      {"MOLA_GYRO_ROTATION_PRIOR", nullptr},
      {"MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO", nullptr},
-     {"MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL", nullptr}});
+     {"MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL", nullptr},
+     {"MOLA_CELLS_COUNT_IN_PAIRED_RATIO", nullptr}});
   const auto load = [](const char * name) {
     return mola::load_yaml_file((pipelinesDir() / name).string());
   };
@@ -341,6 +342,10 @@ TEST(Pipelines, DefaultIsTheDualMap)
     EXPECT_TRUE(p["gyro_rotation_prior"]["enabled"].as<bool>());
     EXPECT_DOUBLE_EQ(p["observation_radius_outlier_ratio"].as<double>(), 10.0);
     EXPECT_EQ(p["max_icp_iterations_without_motion_model"].as<int>(), 50);
+    // The ICP quality is that of the points alone:
+    const auto cells =
+      mrpt::containers::yaml(cfg["icp_settings_with_vel"]["matchers"].asSequence().at(1));
+    EXPECT_FALSE(cells["params"]["count_in_paired_ratio"].as<bool>());
   }
   // Which do not change those of the point map:
   {
