@@ -1060,7 +1060,7 @@ General options
   at the end of the session.
 
 - ``MOLA_MINIMUM_ICP_QUALITY`` (Default: ``0.25``; ``0.50`` in ``lidar3d-gicp.yaml``): Minimum quality (from ``mp2p_icp`` quality evaluators), in the
-  range [0, 1], to consider an ICP optimization valid.
+  range [0, 1], to consider an ICP optimization valid. The first registrations of a new map may need more, see the next one.
 
 - ``MOLA_MINIMUM_ICP_QUALITY_AT_START`` (Default: ``0.55`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`; ``0`` in the
   rest, i.e. the same as ``MOLA_MINIMUM_ICP_QUALITY``): The same, if larger, for the first registrations of a new map,

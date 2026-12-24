@@ -472,8 +472,9 @@ public:
     double min_icp_goodness = 0.4;
 
     /** The same, if larger, for the first registrations of a new map, until there is
-         * a motion model (or for ten poses). All the map ahead depends on them, while
-         * starting it again with the next scan costs little. 0: min_icp_goodness. */
+         * a motion model or ten poses. All the map ahead depends on them, while
+         * starting it again with the next scan costs little. 0: min_icp_goodness.
+         * If it is the very first one that fails, the trajectory begins again too. */
     double min_icp_goodness_at_start = 0;
 
     /** Minimum ICP iterations for the scans without a motion model (e.g. after a hole

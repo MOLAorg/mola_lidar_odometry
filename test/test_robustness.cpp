@@ -761,6 +761,47 @@ TEST(Robustness, QualityAtStart)
   EXPECT_GE(f.liodom->estimatedTrajectory().size(), before + 4);
 }
 
+// The same after some good registrations, but still without a motion model. The
+// keyframes of the refused maps must not stay in the simplemap: their poses miss
+// the motion of the scans refused since then.
+TEST(Robustness, RestartedStartLeavesNoKeyframes)
+{
+  constexpr int GOOD = 3;
+  constexpr int REFUSED = 8;
+
+  std::atomic_int restarts = 0;
+  Fixture f(true);
+  f.liodom->setMinLoggingLevel(mrpt::system::LVL_WARN);
+  f.liodom->logging_enable_console_output = false;
+  f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+    if (msg.find("first scans do not fit well") != std::string_view::npos) {
+      restarts++;
+    }
+  });
+  f.feedScans(0, GOOD);
+  f.liodom->params_.min_icp_goodness_at_start = 1.1;
+  f.feedScans(GOOD, REFUSED);
+  f.liodom->params_.min_icp_goodness_at_start = 0.55;
+  f.feedScans(GOOD + REFUSED, kNumScans);
+  EXPECT_GT(restarts, 0);
+  EXPECT_GE(f.liodom->estimatedTrajectory().size(), static_cast<size_t>(GOOD));
+
+  // All the keyframes are of one map: their distances are those of the path.
+  const auto sm = f.liodom->reconstructedMap();
+  ASSERT_GE(sm.size(), 2U);
+  const auto truePose = [](const mrpt::maps::CSimpleMap::Keyframe & kf) {
+    const auto t = mrpt::Clock::toDouble((*kf.sf->begin())->timestamp);
+    return pathPose(static_cast<int>(std::lround((t - scanTime(0)) / (scanTime(1) - scanTime(0)))));
+  };
+  const auto & first = sm.get(0);
+  for (size_t i = 1; i < sm.size(); i++) {
+    const auto & kf = sm.get(i);
+    EXPECT_NEAR(
+      kf.pose->getMeanVal().distanceTo(first.pose->getMeanVal()),
+      truePose(kf).distanceTo(truePose(first)), 0.05);
+  }
+}
+
 // More ICP iterations for the scans without a motion model, never fewer.
 TEST(Robustness, IterationsWithoutMotionModel)
 {

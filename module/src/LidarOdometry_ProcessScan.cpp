@@ -1337,6 +1337,17 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // How far this registration landed from the prediction it started from.
     // Computed when the diagnostic log is on, and whenever the gate below is
     // armed, since the gate is exactly a threshold on these numbers.
+    // The first registrations of a new map may need a higher quality:
+    constexpr size_t MAX_POSES_AT_START = 10;
+    const bool canRestartMap = params_.local_map_updates.enabled && !state_.map_has_been_loaded;
+    const bool isFirstRegistration = canRestartMap && state_.estimated_trajectory.size() == 1;
+    const bool isStart = canRestartMap && params_.min_icp_goodness_at_start > 0 &&
+                         !hasMotionModel &&
+                         state_.estimated_trajectory.size() <= MAX_POSES_AT_START;
+    const double minGoodness =
+      isStart ? std::max(params_.min_icp_goodness, params_.min_icp_goodness_at_start)
+              : params_.min_icp_goodness;
+
     std::ostream * rgs = regGateStream();
     const bool gateArmed = params_.max_registration_mahalanobis > 0;
     double regMahalanobis = 0;
@@ -1422,7 +1433,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
              << mrpt::format("%.5f", dRotDeg) << '\t' << mrpt::format("%.4f", maha) << '\t'
              << mrpt::format("%.4f", mahaTrans) << '\t' << mrpt::format("%.4f", impliedSpeed)
              << '\t' << mrpt::format("%.5f", predSigma) << '\t' << mrpt::format("%.5f", icpSigma)
-             << '\t' << (out.goodness >= params_.min_icp_goodness ? 1 : 0) << '\n';
+             << '\t' << (out.goodness >= minGoodness ? 1 : 0) << '\n';
       }
     }
 
@@ -1446,15 +1457,6 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // registration_gate_rejected above: they must not count as a bad ICP,
     // since that would also trip the empty-map bootstrap restart below on a
     // registration whose quality was actually fine.
-    constexpr size_t MAX_POSES_AT_START = 10;
-    const bool canRestartMap = params_.local_map_updates.enabled && !state_.map_has_been_loaded;
-    const bool isFirstRegistration = canRestartMap && state_.estimated_trajectory.size() == 1;
-    const bool isStart = canRestartMap && params_.min_icp_goodness_at_start > 0 &&
-                         !hasMotionModel &&
-                         state_.estimated_trajectory.size() <= MAX_POSES_AT_START;
-    const double minGoodness =
-      isStart ? std::max(params_.min_icp_goodness, params_.min_icp_goodness_at_start)
-              : params_.min_icp_goodness;
     bool icpQualityGood = out.goodness >= minGoodness;
 
     // This one does count as a bad ICP: over a surface that does not hold some
@@ -1686,7 +1688,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
           "[LidarOdometry] pathStep=%zu timestamp=%s goodness=%.3f minRequired=%.3f "
           "iters=%u termReason=%s isGood=%d adapt_thres_sigma=%.4f consecutive_bad=%d\n",
           state_.estimated_trajectory.size(), mrpt::system::dateTimeToString(this_obs_tim).c_str(),
-          out.goodness, params_.min_icp_goodness, out.icp_iterations,
+          out.goodness, minGoodness, out.icp_iterations,
           mrpt::typemeta::enum2str(icp_result.terminationReason).c_str(), icpIsGood ? 1 : 0,
           state_.adapt_thres_sigma, state_.consecutive_bad_icps);
       }
@@ -1909,6 +1911,13 @@ void LidarOdometry::processLidarScan(  // NOLINT
     if (state_.initial_level_check) {
       state_.initial_level_check->clear_poses();
     }
+  }
+  if (restartFromScratch || restartUnreliableStart) {
+    // Nor are the keyframes of the refused map to be kept. Nothing was loaded,
+    // so all of them are:
+    auto lckSM = mrpt::lockHelper(state_simplemap_mtx_);
+    state_.reconstructed_simplemap.clear();
+    state_.kf_decider_simplemap.reset();
   }
   if (restartFromScratch) {
     restartLocalMapFromScratch();
