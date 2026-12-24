@@ -74,6 +74,14 @@ check "kitti: the point map" "$POINTS " "$(run_profile kitti 00)"
 check "kitti: the caller's choice first" "a.yaml " \
   "$(run_profile kitti 00 MOLA_ODOMETRY_PIPELINE_YAML=/x/a.yaml)"
 check "kitti: the caller's legacy choice first" "a.yaml " "$(run_profile kitti 00 PIPELINE_YAML=/x/a.yaml)"
+check "kitti, twice: a legacy choice made after the first load" a.yaml "$(env -i PATH="$PATH" HOME="$HOME" bash -c '
+  source "$1"
+  MOLA_LO_MODE=cli
+  mola_lo_load_profile kitti 00 >/dev/null 2>&1
+  export PIPELINE_YAML=/x/a.yaml
+  mola_lo_load_profile kitti 00 >/dev/null 2>&1
+  basename "$(mola_lo_pipeline_yaml)"
+' _ "$LIB")"
 check "kitti360: the point map" "$POINTS " "$(run_profile kitti360 00)"
 check "paris-luco: the point map" "$POINTS " "$(run_profile paris-luco "")"
 check "rawlog: the point map" "$POINTS " "$(run_profile rawlog /dev/null/a.rawlog)"

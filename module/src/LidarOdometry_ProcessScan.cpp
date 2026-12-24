@@ -2698,6 +2698,7 @@ void LidarOdometry::createMissingLocalMapLayers()
     }
     auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
     if (generator->createTargetLayerIfNeeded(*state_.local_map)) {
+      state_.mark_local_map_as_updated();
       MRPT_LOG_WARN_STREAM(
         "The loaded local map has no layer '"
         << layer << "', which this pipeline uses: it starts empty. Was the map saved with another "

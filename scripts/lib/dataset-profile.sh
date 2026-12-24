@@ -128,8 +128,12 @@ mola_lo_bag_slots() {
 # For LiDAR alone: without the gyroscope, the absolute error of the dual map is
 # larger on long drives, although its relative error is lower.
 mola_lo_use_point_map() {
-  : "${MOLA_ODOMETRY_PIPELINE_YAML:=$MOLA_LO_PIPELINES_DIR/lidar3d-gicp.yaml}"
-  export MOLA_ODOMETRY_PIPELINE_YAML
+  if [ -z "${MOLA_ODOMETRY_PIPELINE_YAML:-}" ]; then
+    MOLA_ODOMETRY_PIPELINE_YAML="$MOLA_LO_PIPELINES_DIR/lidar3d-gicp.yaml"
+    # Not a choice of the caller either (see mola_lo_load_profile):
+    MOLA_LO_COPIED_PIPELINE_YAML=$MOLA_ODOMETRY_PIPELINE_YAML
+    export MOLA_ODOMETRY_PIPELINE_YAML
+  fi
 }
 
 # Gives the cells of the dual map more weight than the default pipeline does:
