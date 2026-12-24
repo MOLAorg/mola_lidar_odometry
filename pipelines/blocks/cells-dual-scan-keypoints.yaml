@@ -38,6 +38,8 @@ icp_settings_with_vel:
         # If most pairs are farther than this [sigmas], the weight of all of them falls
         # quickly: the cells do not describe what the scan sees (0: off):
         max_median_mahalanobis: ${MOLA_CELLS_MAX_MEDIAN_MAHALANOBIS|2.0}
+        # Angular error of the scan points [deg]: far ones are less certain than the cells:
+        angular_sigma_deg: ${MOLA_CELLS_ANGULAR_SIGMA_DEG|0}
         pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|0} # 0: off
         # Scale of the pairs with Gaussian cells (no plane), relative to the planes:
         gaussian_weight: ${MOLA_CELLS_GAUSSIAN_WEIGHT|0.28}

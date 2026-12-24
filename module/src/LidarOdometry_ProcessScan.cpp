@@ -2529,16 +2529,23 @@ bool LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
   }
   std::optional<mrpt::math::CMatrixDouble33> R0;
   std::optional<mrpt::math::CMatrixDouble33> R1;
+  // The same, had the gyroscope this delay:
+  std::optional<mrpt::math::CMatrixDouble33> delayedR0;
+  std::optional<mrpt::math::CMatrixDouble33> delayedR1;
   {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
     R0 = gyroAttitudeAtLocked(t0, state_.gyro_attitude);
     R1 = gyroAttitudeAtLocked(scanTime, state_.gyro_attitude);
+    if (gp.sigma_clock_delay > 0) {
+      delayedR0 = gyroAttitudeAtLocked(t0 - gp.sigma_clock_delay, state_.gyro_attitude);
+      delayedR1 = gyroAttitudeAtLocked(scanTime - gp.sigma_clock_delay, state_.gyro_attitude);
+    }
   }
   if (!R0 || !R1) {
     return false;
   }
 
-  const double sigma = mrpt::DEG2RAD(gp.sigma_deg + gp.sigma_deg_per_s * dt);
+  double sigma = mrpt::DEG2RAD(gp.sigma_deg + gp.sigma_deg_per_s * dt);
 
   // Until the clocks are checked, only what does not depend on them (at rest, or
   // in a steady turn):
@@ -2546,6 +2553,12 @@ bool LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
     gyroRotationPriorVerdict() == GyroClockCheck::Verdict::Undecided &&
     gyroRotationDependsOnClock(t0, scanTime, sigma)) {
     return false;
+  }
+  if (delayedR0 && delayedR1) {
+    const mrpt::math::CMatrixDouble33 change(
+      (R0->asEigen().transpose() * R1->asEigen()).transpose() *
+      (delayedR0->asEigen().transpose() * delayedR1->asEigen()));
+    sigma += mrpt::poses::Lie::SO<3>::log(change).norm();
   }
 
   // Rotation: last registered pose plus the gyroscope rotation since then.

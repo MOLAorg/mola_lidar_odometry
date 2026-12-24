@@ -899,7 +899,9 @@ vehicle frame, into `state_.gyro_attitude` (restarted on reading gaps), and
 `applyGyroRotationPrior()` sets the rotation of the ICP initial guess and prior
 to the last registered pose times the gyroscope rotation since then, replacing
 the rotation block of the prior information with `1/sigma^2`, sigma = `sigma_deg`
-+ `sigma_deg_per_s` * interval (uncorrected bias). Translation stays the motion
++ `sigma_deg_per_s` * interval (uncorrected bias) + the change of that rotation with a delay of `sigma_clock_delay`
+between both clocks (real sensors have some ms, under the limit of the clock check, and they matter when the rate
+changes: over a degree in an abrupt stop of a drone). Translation stays the motion
 model's. Not applied in the post-relocalization window.
 Ground robot, map-less, smoother with gyro-only preintegration: a 100 s yaw slide
 (-71 deg online) went from 27.5 m to 4.1 m max error, heading p90 42 -> 5 deg; a

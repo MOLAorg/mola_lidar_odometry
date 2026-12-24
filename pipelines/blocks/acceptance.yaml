@@ -40,6 +40,8 @@ params:
     enabled: ${MOLA_GYRO_ROTATION_PRIOR|false}
     sigma_deg: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG|0.05}
     sigma_deg_per_s: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG_PER_S|0.5}
+    # Plus what the rotation would change with this delay [s] between both clocks:
+    sigma_clock_delay: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_CLOCK_DELAY|0}
     # Check with the rotations of the scans that the LiDAR and the gyroscope share a
     # clock. If their delay exceeds the limit [s], the prior is not used. Until it is
     # known, the prior is only used where that delay does not matter: at rest or in
