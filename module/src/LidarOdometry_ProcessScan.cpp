@@ -2339,8 +2339,10 @@ bool LidarOdometry::rotatesMoreThanGyroscope(
 
   const auto & gp = params_.gyro_rotation_prior;
   if (
-    !gp.enabled || gp.max_excess_rotation_deg <= 0 || !state_.last_registered_lidar_pose ||
-    !state_.last_registered_lidar_pose_stamp) {
+    gp.max_excess_rotation_deg <= 0 || !state_.last_registered_lidar_pose ||
+    !state_.last_registered_lidar_pose_stamp ||
+    // Its readings of a turn may come long after the scan (or it is disabled):
+    gyroRotationPriorVerdict() == GyroClockCheck::Verdict::WrongClock) {
     return false;
   }
   const double t0 = *state_.last_registered_lidar_pose_stamp;

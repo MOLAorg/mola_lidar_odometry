@@ -1214,11 +1214,13 @@ ICP settings
 - ``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (Default: ``true`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`;
   ``false`` in the rest): Those same scans are registered with the first ICP matcher of the pipeline only, there the
   points. The cells need a first guess closer than their size: on a fast platform, a few wrong pairings with them would
-  hold the scan where it starts.
+  hold the scan where it starts. Not used by a pipeline that defines ``icp_settings_without_vel``.
 
 - ``MOLA_GYRO_MAX_EXCESS_ROTATION_DEG`` (Default: ``5`` [deg], with ``MOLA_GYRO_ROTATION_PRIOR`` only; ``0``: off):
   A registration that turns, since the last one, this much more than the fastest reading of the gyroscope within 1 s
-  allows is refused, whatever its quality. Over flat ground alone, the scan fits after any turn.
+  allows is refused, whatever its quality. Over flat ground alone, the scan fits after any turn. Not checked if the last
+  registration is more than 2 s old, if there are no recent readings, or once the clock of the gyroscope is found to be
+  wrong.
 
 - ``MOLA_LOCALMAP_LAYER_NAME`` (Default: ``localmap``; GICP and ICP pipelines): Name of the metric map layer used
   as the local map for ICP matching and map insertion.

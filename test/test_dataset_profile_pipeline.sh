@@ -108,6 +108,17 @@ check "the weight of a profile does not stay for the next one" "$DEFAULT " \
     mola_lo_load_profile fomo /dev/null/a.mcap >/dev/null 2>&1
     echo "$(basename "$(mola_lo_pipeline_yaml)") ${MOLA_CELLS_FEED:-}"
   ' _ "$LIB")"
+check "ntu-viral: the quality for the point map does not stay for the dual map" "0.40|$DEFAULT|" \
+  "$(env -i PATH="$PATH" HOME="$HOME" bash -c '
+    source "$1"
+    MOLA_LO_MODE=cli
+    export PIPELINE_YAML=/x/lidar3d-gicp.yaml
+    mola_lo_load_profile ntu-viral /dev/null/a.bag >/dev/null 2>&1
+    first=${MOLA_MINIMUM_ICP_QUALITY:-}
+    unset PIPELINE_YAML
+    mola_lo_load_profile ntu-viral /dev/null/a.bag >/dev/null 2>&1
+    echo "$first|$(basename "$(mola_lo_pipeline_yaml)")|${MOLA_MINIMUM_ICP_QUALITY:-}"
+  ' _ "$LIB")"
 rm -rf "$PROFILE_DIR"
 
 # MCD input parsing: the bags come first, then every other argument is

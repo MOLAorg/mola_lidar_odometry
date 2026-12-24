@@ -694,11 +694,14 @@ TEST(Robustness, LoadedMapWithoutAllTheLayers)
 // error, not a new empty map that no scan ever matches.
 TEST(Robustness, LoadedMapWithoutTheMainLayer)
 {
+  // Written from the worker thread, and outlives it:
+  std::atomic_bool reported = false;
   Fixture f;
-  bool reported = false;
   f.liodom->logging_enable_console_output = false;
   f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
-    reported = reported || msg.find("'localmap' not found") != std::string_view::npos;
+    if (msg.find("'localmap' not found") != std::string_view::npos) {
+      reported = true;
+    }
   });
 
   const std::string base = f.tmpBase + "_other";
@@ -875,8 +878,9 @@ TEST(Robustness, GyroPriorChecksTheClock)
 
   for (const double delay : {0.0, 0.1}) {
     // Before the fixture, whose log callback writes to them until its end:
-    bool shared = false;
-    bool wrong = false;
+    std::atomic_bool shared = false;
+    std::atomic_bool wrong = false;
+    std::atomic_int refused = 0;
 
     set_env("MOLA_GYRO_ROTATION_PRIOR", "true");
     Fixture f;
@@ -885,29 +889,50 @@ TEST(Robustness, GyroPriorChecksTheClock)
     f.liodom->setMinLoggingLevel(mrpt::system::LVL_INFO);
     f.liodom->logging_enable_console_output = false;
     f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
-      shared = shared || msg.find("clocks agree") != std::string_view::npos;
-      wrong = wrong || msg.find("prior NOT used") != std::string_view::npos;
+      if (msg.find("clocks agree") != std::string_view::npos) {
+        shared = true;
+      }
+      if (msg.find("prior NOT used") != std::string_view::npos) {
+        wrong = true;
+      }
+      if (msg.find("more than the gyroscope allows") != std::string_view::npos) {
+        refused++;
+      }
     });
 
     const double tStart = scanTime(0);
     int nextImu = 0;
-    for (int i = 0; i < NUM_SCANS && !shared && !wrong; i++) {
-      // The gyroscope goes ahead of the scans, as in a real recording:
+    // The gyroscope goes ahead of the scans, as in a real recording:
+    const auto feed = [&](const int i, const double scanYaw, const bool turning) {
       const double tScan = 0.1 * i;
       for (; nextImu / IMU_RATE < tScan + 0.05; nextImu++) {
         const double t = nextImu / IMU_RATE;
         auto reading = imu(kStartPose, tStart + t + delay);
-        reading->set(mrpt::obs::IMU_WX, 0);
+        reading->set(mrpt::obs::IMU_WX, 1e-3 * (nextImu % 3));
         reading->set(mrpt::obs::IMU_WY, 0);
-        reading->set(mrpt::obs::IMU_WZ, yawRate(t));
+        reading->set(mrpt::obs::IMU_WZ, turning ? yawRate(t) : 0.0);
         f.liodom->onNewObservation(reading);
       }
-      const auto pose = kStartPose + mrpt::poses::CPose3D::FromYawPitchRoll(yaw(tScan), 0, 0);
+      const auto pose = kStartPose + mrpt::poses::CPose3D::FromYawPitchRoll(scanYaw, 0, 0);
       f.liodom->onNewObservation(scan(f.world, pose, tStart + tScan));
       wait_idle(*f.liodom);
+    };
+    int i = 0;
+    for (; i < NUM_SCANS && !shared && !wrong; i++) {
+      feed(i, yaw(0.1 * i), true);
     }
     EXPECT_EQ(shared, delay == 0) << "delay: " << delay;
     EXPECT_EQ(wrong, delay != 0) << "delay: " << delay;
+
+    // At rest, and then a turn that the gyroscope has not seen: refused, unless
+    // its clock is wrong, since its readings of the turn could be yet to come.
+    const double lastYaw = yaw(0.1 * (i - 1));
+    for (int k = 0; k < 15; k++, i++) {
+      feed(i, lastYaw, false);
+    }
+    feed(i, lastYaw + mrpt::DEG2RAD(7.0), false);
+    f.liodom->onQuit();
+    EXPECT_EQ(refused > 0, delay == 0) << "delay: " << delay;
   }
 }
 
@@ -919,7 +944,7 @@ TEST(Robustness, RotationBeyondTheGyroscopeIsRefused)
   constexpr int FIRST_TURNED = 10;
 
   for (const bool gyroTurns : {false, true}) {
-    int refused = 0;
+    std::atomic_int refused = 0;
     set_env("MOLA_GYRO_ROTATION_PRIOR", "true");
     // Too weak to hold the registration by itself:
     set_env("MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG", "90");

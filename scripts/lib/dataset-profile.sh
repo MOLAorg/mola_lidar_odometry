@@ -142,14 +142,19 @@ mola_lo_use_point_map() {
 # wide places. The default is lower because, on hand-held sensors that move fast
 # close to the surfaces, that weight can pull the registration off.
 mola_lo_use_strong_cells() {
+  mola_lo_profile_settings MOLA_CELLS_FEED=between MOLA_CELLS_GAUSSIAN_WEIGHT=1 MOLA_CELLS_PAIRS_REF=3000
+}
+
+# Exports each VAR=value argument unless the caller set VAR. It is not a choice
+# of the caller either, so the next profile loaded in the same shell drops it.
+mola_lo_profile_settings() {
   local setting
   local var
-  for setting in MOLA_CELLS_FEED=between MOLA_CELLS_GAUSSIAN_WEIGHT=1 MOLA_CELLS_PAIRS_REF=3000; do
+  for setting in "$@"; do
     var=${setting%%=*}
     if [ -z "${!var:-}" ]; then
       export "${setting?}"
-      # Not a choice of the caller: the next load drops it.
-      MOLA_LO_PROFILE_CELLS="${MOLA_LO_PROFILE_CELLS:-} $setting"
+      MOLA_LO_PROFILE_SETTINGS="${MOLA_LO_PROFILE_SETTINGS:-} $setting"
     fi
   done
 }
@@ -297,13 +302,13 @@ mola_lo_load_profile() {
   MOLA_LO_COPIED_PIPELINE_YAML=""
   local setting
   local var
-  for setting in ${MOLA_LO_PROFILE_CELLS:-}; do
+  for setting in ${MOLA_LO_PROFILE_SETTINGS:-}; do
     var=${setting%%=*}
     if [ "${!var:-}" = "${setting#*=}" ]; then
       unset "$var"
     fi
   done
-  MOLA_LO_PROFILE_CELLS=""
+  MOLA_LO_PROFILE_SETTINGS=""
   if [ -z "${MOLA_ODOMETRY_PIPELINE_YAML:-}" ]; then
     local legacy_pipeline
     legacy_pipeline=$(printenv PIPELINE_YAML || true)

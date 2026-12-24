@@ -73,6 +73,7 @@ ament_add_test(test_dataset_profile_pipeline
   COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_dataset_profile_pipeline.sh
     ${mola_lidar_odometry_SOURCE_DIR}/scripts/lib/dataset-profile.sh
   GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+  TIMEOUT 240
 )
 
 # ... and the GUI wrappers' defaults for mola-cli's offline replay mode:

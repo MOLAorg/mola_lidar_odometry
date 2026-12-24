@@ -1,7 +1,7 @@
 # ROS 2 launch file
 
 from launch import LaunchDescription
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch.conditions import IfCondition
 from launch_ros.actions import Node, PushRosNamespace
 from launch.actions import (DeclareLaunchArgument, SetEnvironmentVariable,
@@ -451,8 +451,8 @@ def generate_launch_description():
 
     mola_lo_pipeline_arg = DeclareLaunchArgument(
         "mola_lo_pipeline",
-        default_value=EnvironmentVariable(
-            'MOLA_ODOMETRY_PIPELINE_YAML', default_value='../pipelines/lidar3d-default.yaml'),
+        default_value=os.environ.get('MOLA_ODOMETRY_PIPELINE_YAML') or
+        '../pipelines/lidar3d-default.yaml',
         description="The LiDAR-Odometry pipeline configuration YAML file defining the LO system. "
                     "Default: MOLA_ODOMETRY_PIPELINE_YAML from the environment, else the default "
                     "pipeline. For LiDAR alone, ../pipelines/lidar3d-gicp.yaml is recommended.")

@@ -94,8 +94,7 @@ mola_lo_profile_resolve() {
   # fewer points pair even when the registration is right.
   case "${MOLA_ODOMETRY_PIPELINE_YAML:-}" in
     *lidar3d-gicp.yaml)
-      : "${MOLA_MINIMUM_ICP_QUALITY:=0.40}"
-      export MOLA_MINIMUM_ICP_QUALITY
+      mola_lo_profile_settings MOLA_MINIMUM_ICP_QUALITY=0.40
       ;;
   esac
 

@@ -1254,7 +1254,7 @@ public:
       double max_clock_delay = 0.025;
       /// [deg] A registration that turns, since the last one, this much more than
       /// the fastest reading around those instants allows is refused, whatever
-      /// its quality (0: off). It needs no shared clock.
+      /// its quality (0: off). Not used once its clock is found to be wrong.
       double max_excess_rotation_deg = 0;
 
       void initialize(const Yaml & cfg);
