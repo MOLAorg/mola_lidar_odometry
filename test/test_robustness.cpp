@@ -748,6 +748,53 @@ mrpt::obs::CObservationGPS::Ptr nonFiniteCovarianceGnss(double t)
 }
 }  // namespace
 
+// The gyroscope rotation prior is only used in full once the rotations of the
+// scans show that both sensors share a clock, and never if they do not.
+TEST(Robustness, GyroPriorChecksTheClock)
+{
+  constexpr double IMU_RATE = 200.0;  // [Hz]
+  constexpr int NUM_SCANS = 120;
+
+  // The sensor stays in place and turns back and forth:
+  const auto yaw = [](double t) { return 0.35 * std::sin(1.9 * t) + 0.08 * std::sin(5.3 * t); };
+  const auto yawRate = [&yaw](double t) { return (yaw(t + 1e-4) - yaw(t - 1e-4)) / 2e-4; };
+
+  for (const double delay : {0.0, 0.1}) {
+    set_env("MOLA_GYRO_ROTATION_PRIOR", "true");
+    Fixture f;
+    ::unsetenv("MOLA_GYRO_ROTATION_PRIOR");
+
+    bool shared = false;
+    bool wrong = false;
+    f.liodom->setMinLoggingLevel(mrpt::system::LVL_INFO);
+    f.liodom->logging_enable_console_output = false;
+    f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+      shared = shared || msg.find("clocks agree") != std::string_view::npos;
+      wrong = wrong || msg.find("prior NOT used") != std::string_view::npos;
+    });
+
+    const double tStart = scanTime(0);
+    int nextImu = 0;
+    for (int i = 0; i < NUM_SCANS && !shared && !wrong; i++) {
+      // The gyroscope goes ahead of the scans, as in a real recording:
+      const double tScan = 0.1 * i;
+      for (; nextImu / IMU_RATE < tScan + 0.05; nextImu++) {
+        const double t = nextImu / IMU_RATE;
+        auto reading = imu(kStartPose, tStart + t + delay);
+        reading->set(mrpt::obs::IMU_WX, 0);
+        reading->set(mrpt::obs::IMU_WY, 0);
+        reading->set(mrpt::obs::IMU_WZ, yawRate(t));
+        f.liodom->onNewObservation(reading);
+      }
+      const auto pose = kStartPose + mrpt::poses::CPose3D::FromYawPitchRoll(yaw(tScan), 0, 0);
+      f.liodom->onNewObservation(scan(f.world, pose, tStart + tScan));
+      wait_idle(*f.liodom);
+    }
+    EXPECT_EQ(shared, delay == 0) << "delay: " << delay;
+    EXPECT_EQ(wrong, delay != 0) << "delay: " << delay;
+  }
+}
+
 // Malformed input (an observation of the wrong class for its sensor label, an
 // unreadable scan, non-finite readings) must be dropped and counted, not stop
 // the odometry.
