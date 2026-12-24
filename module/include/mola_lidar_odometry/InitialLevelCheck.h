@@ -81,6 +81,10 @@ public:
   /// Adds an odometry pose of the vehicle in the map frame. Times must increase.
   void add_pose(double t, const mrpt::poses::CPose3D & pose);
 
+  /// Restarts the window at the next pose. To be called if the poses to come do
+  /// not continue the motion of those already added.
+  void clear_poses() { poses_.clear(); }
+
   /// Time between the first and the last pose added [s]
   [[nodiscard]] double span() const;
 

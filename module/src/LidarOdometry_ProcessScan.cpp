@@ -1902,6 +1902,14 @@ void LidarOdometry::processLidarScan(  // NOLINT
   // If this was a bad ICP, and we just started with an empty map, re-start again.
   // Do NOT restart if a starting map was loaded (from start-up config, or via
   // a runtime map_load() service call): that would wipe the loaded map.
+  if (restartFromScratch || recoverFromStallNow || restartUnreliableStart) {
+    // The motion of the refused scans will be missing between the poses before
+    // and after:
+    auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+    if (state_.initial_level_check) {
+      state_.initial_level_check->clear_poses();
+    }
+  }
   if (restartFromScratch) {
     restartLocalMapFromScratch();
     updateLocalMap = false;

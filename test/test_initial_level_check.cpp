@@ -200,6 +200,52 @@ TEST(InitialLevelCheck, NoEstimateAcrossAGapInTheReadings)
   EXPECT_FALSE(chk.estimate().has_value());
 }
 
+// The odometry starts again after a second, where it was some scans before: the
+// step in its poses is not a motion.
+TEST(InitialLevelCheck, WindowRestartsOnDemand)
+{
+  const auto mapFromWorld = mrpt::poses::CPose3D::FromYawPitchRoll(0, mrpt::DEG2RAD(15.0), 0);
+  const auto m = acceleratingTurn();
+
+  for (const bool clear : {false, true}) {
+    mola::InitialLevelCheck chk;
+    mrpt::math::TPoint3D step(0, 0, 0);
+    int nextScan = 0;
+    for (int i = 0; i <= static_cast<int>(4.0 * IMU_RATE); i++) {
+      const double t = i / IMU_RATE;
+      const auto a = m.a(t);
+      chk.add_specific_force(
+        t, m.R(t).inverseComposePoint(mrpt::math::TPoint3D(a.x, a.y, a.z + G)));
+      if (nextScan / SCAN_RATE > t) {
+        continue;
+      }
+      const double ts = nextScan / SCAN_RATE;
+      nextScan++;
+      const auto p = m.p(ts);
+      if (nextScan == 11) {
+        const auto before = m.p(ts - 0.3);
+        step = {p.x - before.x, p.y - before.y, p.z - before.z};
+        if (clear) {
+          chk.clear_poses();
+        }
+      }
+      chk.add_pose(
+        ts, mapFromWorld + mrpt::poses::CPose3D::FromRotationAndTranslation(
+                             m.R(ts).getRotationMatrix(),
+                             mrpt::math::TVector3D(p.x - step.x, p.y - step.y, p.z - step.z)));
+    }
+    EXPECT_NEAR(chk.span(), clear ? 3.0 : 4.0, 1e-9);
+    const auto r = chk.estimate();
+    ASSERT_TRUE(r.has_value());
+    if (clear) {
+      EXPECT_NEAR(mrpt::RAD2DEG(r->tilt), 15.0, 0.02);
+      EXPECT_LT(r->residual_rms, 1e-3);
+    } else {
+      EXPECT_GT(r->residual_rms, 0.1);
+    }
+  }
+}
+
 TEST(InitialLevelCheck, WindowRestartsWhenPosesStop)
 {
   // One pose, then readings with no poses for longer than a second: the
