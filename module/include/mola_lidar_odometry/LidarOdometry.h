@@ -591,6 +591,9 @@ public:
       /// Show the (decimated) underlying local map used to register observations
       /// to (less dense than `show_last_deskewed_observations_decay`).
       bool show_localmap = false;
+      /// Layers of the local map not to be drawn, separated by commas. Drawing one
+      /// copies it, while the map cannot be updated.
+      std::string local_map_hidden_layers;
       float local_map_point_size = 3.0f;
       bool local_map_render_voxelmap_free_space = false;
       /// Hide points seen from behind (local map, current and deskewed

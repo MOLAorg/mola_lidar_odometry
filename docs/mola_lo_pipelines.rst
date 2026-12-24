@@ -1556,6 +1556,9 @@ Visualization
    - ``MOLA_GUI_SHOW_ESTIMATED_GRAVITY_VECTOR`` (Default: ``false``): Overlay the estimated gravity direction vector in the 3D view.
    - ``MOLA_GUI_BACKGROUND_GRAY_LEVEL`` (Default: ``0.3``): Background brightness for the 3D view (0=black, 1=white).
    - ``MOLA_GUI_SHOW_LOCAL_MAP`` (Default: ``true``): Whether to render the local map in the GUI.
+   - ``MOLA_GUI_LOCAL_MAP_HIDDEN_LAYERS`` (Default: the cells in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`, none in
+     the rest): Layers of the local map not to be drawn, separated by commas. Each one that is drawn is copied while the map
+     waits, some tenths of a second with a million cells.
    - ``MOLA_GUI_LOCAL_MAP_VIEW`` (Default: ``false``): Render the local map in a 3D view of its own (a
      separate, dockable window with its own camera; ImGui GUI only), in the odometry's own frame, instead of
      in the main view, where a mapper (e.g. ``mola_mapper``) draws its global map. The view also shows the

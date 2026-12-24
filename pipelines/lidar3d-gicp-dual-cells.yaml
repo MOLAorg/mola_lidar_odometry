@@ -54,6 +54,8 @@ $define:
   MOLA_OBSERVATION_RADIUS_LAYER: decimated_for_icp
   # In a long tunnel, only the farthest points tell the advance:
   MOLA_MAXIMUM_RANGE_FILTER: "1.6*ESTIMATED_OBSERVATION_RADIUS"
+  # The points already show the map, and copying the cells to draw them takes long:
+  MOLA_GUI_LOCAL_MAP_HIDDEN_LAYERS: "${MOLA_CELLS_LAYER_NAME|cells}"
   # A plane cell says nothing along its plane. The value is that of a GICP pairing:
   MOLA_ICP_COV_MAX_PAIR_SIGMA: 1.4142
 

@@ -1257,6 +1257,7 @@ void LidarOdometry::updateVisualizationLocalMap()
     auto viz = visualizer_;
     const auto * profilerPtr = &profiler_;
     auto * mapContentsMtx = &local_map_content_mtx_;
+    const auto hiddenLayers = splitCommaSeparated(params_.visualization.local_map_hidden_layers);
 
     (void)worker_viz_local_map_.enqueue([=]() {
       const ProfilerEntry tle3(*profilerPtr, "updateVisualization.update_local_map_thread");
@@ -1266,7 +1267,11 @@ void LidarOdometry::updateVisualizationLocalMap()
       {
         const ProfilerEntry tleCopy(*profilerPtr, "updateVisualization.update_local_map_copy");
         auto lckMapContents = mrpt::lockHelper(*mapContentsMtx);
-        snapshot = cheapLayerSnapshot(*localMap);
+        mp2p_icp::metric_map_t visible = *localMap;
+        for (const auto & name : hiddenLayers) {
+          visible.layers.erase(name);
+        }
+        snapshot = cheapLayerSnapshot(visible);
       }
 
       const auto glMap = snapshot.get_visualization(rp);
