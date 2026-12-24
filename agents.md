@@ -1938,7 +1938,8 @@ every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_
 `decimated_for_icp` after the GICP `observation` layer is filled from it). The cells are fed from
 `cells_keypoints_fine` in the three (`MOLA_CELLS_MAP_INPUT_LAYER`): from a sparser layer, keypoints fall in cells
 that never form.
-The cells stay out of the ICP quality (`MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false`) and their sigmas are bounded in the
+If they fit badly (median distance over `MOLA_CELLS_MAX_MEDIAN_MAHALANOBIS`, 2 sigmas; in public recordings it is 1.1 to
+1.8), their weight falls quickly. The cells stay out of the ICP quality (`MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false`) and their sigmas are bounded in the
 registration covariance (`MOLA_ICP_COV_MAX_PAIR_SIGMA`): with points farther apart than the cells (a drone at 80 m), the
 first made every registration fail and the second made the simple estimator refuse its own prediction.
 Its `$define` block sets the defaults that differ from `lidar3d-gicp.yaml` (acceptance threshold 0.25, gyroscope

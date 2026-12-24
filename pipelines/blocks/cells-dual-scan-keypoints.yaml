@@ -35,6 +35,9 @@ icp_settings_with_vel:
         information_floor: ${MOLA_CELLS_INFORMATION_FLOOR|1e-3} # [m^-2]
         neighbor_fallback: ${MOLA_CELLS_NEIGHBOR_FALLBACK|false}
         max_mahalanobis: ${MOLA_CELLS_MAX_MAHALANOBIS|0} # 0: off
+        # If most pairs are farther than this [sigmas], the weight of all of them falls
+        # quickly: the cells do not describe what the scan sees (0: off):
+        max_median_mahalanobis: ${MOLA_CELLS_MAX_MEDIAN_MAHALANOBIS|2.0}
         pairs_reference_count: ${MOLA_CELLS_PAIRS_REF|0} # 0: off
         # Scale of the pairs with Gaussian cells (no plane), relative to the planes:
         gaussian_weight: ${MOLA_CELLS_GAUSSIAN_WEIGHT|0.28}
