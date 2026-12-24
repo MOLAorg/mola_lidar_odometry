@@ -1663,6 +1663,8 @@ private:
     /// The last pose registered by a good ICP, or where the map started: the
     /// stall recovery restarts here, not at a pose that came from predictions.
     std::optional<mrpt::poses::CPose3D> last_registered_lidar_pose;
+    /// Reference time [s] of the scan of `last_registered_lidar_pose`, if any.
+    std::optional<double> last_registered_lidar_pose_stamp;
 
     /// The instant `last_lidar_pose` refers to [s], if known (the reference
     /// time of the scan it was registered or predicted for).

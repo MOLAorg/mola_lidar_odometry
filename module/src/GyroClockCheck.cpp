@@ -37,6 +37,9 @@ constexpr double CLIP_RATIO = 3.0;
 /// [rad/s] Lower bound of the clipping threshold.
 constexpr double MIN_CLIP = 2e-5;
 
+/// [rad/s] Residuals smaller than this are as good as an exact fit.
+constexpr double EXACT_FIT = 0.1 * MIN_CLIP;
+
 double median(std::vector<double> & v)
 {
   const auto mid = v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2);
@@ -57,6 +60,8 @@ mola::GyroClockCheck::GyroClockCheck(const Parameters & p) : params_(p)
   for (int i = -n; i <= n; i++) {
     delays_.push_back(i * p.delay_step);
   }
+  // Without a delay out of the shared band there is nothing to compare with:
+  ASSERT_GT_(delays_.back(), p.max_delay);
 }
 
 void mola::GyroClockCheck::add(
@@ -130,9 +135,9 @@ void mola::GyroClockCheck::evaluate()
     auto & best = std::abs(delays_[d]) <= params_.max_delay ? bestShared : bestWrong;
     best = std::min(best, sum);
   }
-  if (bestShared <= 0 || bestWrong <= 0) {
-    return;
-  }
+  const double smallestSum = static_cast<double>(n) * EXACT_FIT * EXACT_FIT;
+  bestShared = std::max(bestShared, smallestSum);
+  bestWrong = std::max(bestWrong, smallestSum);
 
   // Three axes per rotation, with a common and unknown variance:
   evidence_ =

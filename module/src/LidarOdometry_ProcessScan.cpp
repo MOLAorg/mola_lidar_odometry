@@ -1534,6 +1534,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
       state_.last_lidar_pose = out.found_pose_to_wrt_from;
       state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
       state_.last_registered_lidar_pose = state_.last_lidar_pose.mean;
+      state_.last_registered_lidar_pose_stamp = state_.last_lidar_pose_stamp;
       if (params_.prior_cov_from_innovation.enabled) {
         state_.prior_innovation_anchor = state_.last_lidar_pose;
         state_.prior_innovation_anchor_stamp = state_.last_lidar_pose_stamp;
@@ -2186,6 +2187,7 @@ void LidarOdometry::startMapAtFirstScan(
   state_.last_lidar_pose = initPose;
   state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
   state_.last_registered_lidar_pose = state_.last_lidar_pose.mean;
+  state_.last_registered_lidar_pose_stamp = state_.last_lidar_pose_stamp;
   if (params_.prior_cov_from_innovation.enabled) {
     state_.prior_innovation_anchor = initPose;
     state_.prior_innovation_anchor_stamp = state_.last_lidar_pose_stamp;
@@ -2369,6 +2371,9 @@ void LidarOdometry::updateGyroClockCheck(
   // [s] Longer intervals mix too much motion to tell the delay.
   constexpr double MAX_SCAN_INTERVAL = 0.25;
 
+  // [s] A rotation waits this long for the readings of the gyroscope.
+  constexpr double MAX_WAIT = 5.0;
+
   const auto & gp = params_.gyro_rotation_prior;
   if (!gp.enabled || !gp.check_clock) {
     return;
@@ -2385,16 +2390,23 @@ void LidarOdometry::updateGyroClockCheck(
 
   auto & pending = state_.gyro_clock_pending;
   state_.gyro_clock_last_rotation.reset();
-  if (state_.last_lidar_pose_stamp.has_value() && state_.step_counter_post_relocalization == 0) {
-    const double t0 = *state_.last_lidar_pose_stamp;
+  // Between registered poses only: a predicted one may already follow the gyroscope.
+  if (
+    state_.last_registered_lidar_pose_stamp.has_value() &&
+    state_.last_registered_lidar_pose.has_value() && state_.step_counter_post_relocalization == 0) {
+    const double t0 = *state_.last_registered_lidar_pose_stamp;
     if (scanTime > t0 && scanTime - t0 < MAX_SCAN_INTERVAL) {
       MethodState::ScanRotation s;
       s.t0 = t0;
       s.t1 = scanTime;
-      s.R = (newPose - state_.last_lidar_pose.mean).getRotationMatrix();
+      s.R = (newPose - *state_.last_registered_lidar_pose).getRotationMatrix();
       pending.push_back(s);
       state_.gyro_clock_last_rotation = s;
     }
+  }
+
+  while (!pending.empty() && pending.front().t1 < scanTime - MAX_WAIT) {
+    pending.pop_front();
   }
 
   // Each rotation waits until the gyroscope covers the largest delay:

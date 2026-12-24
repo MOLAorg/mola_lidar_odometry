@@ -109,6 +109,19 @@ TEST(GyroClockCheck, SharedClock)
   }
 }
 
+TEST(GyroClockCheck, ExactRotations)
+{
+  for (const double delay : {0.0, 0.1}) {
+    GyroClockCheck check;
+    Simulation sim;
+    sim.delay = delay;
+    sim.scan_noise = 0;
+    run(check, sim, 300);
+    EXPECT_EQ(check.verdict(), delay == 0 ? Verdict::SharedClock : Verdict::WrongClock)
+      << "delay: " << delay;
+  }
+}
+
 TEST(GyroClockCheck, WrongClock)
 {
   for (const double delay : {0.09, -0.09, 0.05, -0.15}) {
@@ -192,5 +205,10 @@ TEST(GyroClockCheck, InvalidParameters)
   EXPECT_ANY_THROW(GyroClockCheck{p});
   p = GyroClockCheck::Parameters();
   p.delay_step = 0;
+  EXPECT_ANY_THROW(GyroClockCheck{p});
+  // The step skips every delay out of the shared band:
+  p = GyroClockCheck::Parameters();
+  p.max_delay = 0.19;
+  p.delay_step = 0.06;
   EXPECT_ANY_THROW(GyroClockCheck{p});
 }
