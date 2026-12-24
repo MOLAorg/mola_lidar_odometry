@@ -476,9 +476,9 @@ registration along the directions that it does not observe. Eight more defaults 
 ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50) and ``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (``true``). Two environment
 variables select its blocks:
 
-- ``MOLA_CELLS_FEED``: ``keyframes`` (default), the cell layer gets the point map's keyframes only; ``between``, it also
-  gets a scan every 0.2 m / 2 deg between them (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``,
-  ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point map keeps its keyframe spacing.
+- ``MOLA_CELLS_FEED``: ``between`` (default), the cell layer gets the point map's keyframes and, between them, a scan
+  every 0.5 m / 10 deg (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``, ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point
+  map keeps its keyframe spacing; ``keyframes``, the keyframes only.
 - ``MOLA_CELLS_SCAN_SIDE``: ``keypoints`` (default), a scan layer of its own (``decimated_for_cells``): one point per
   1 m voxel (``MOLA_CELLS_KEYPOINT_VOXEL``), the representative closest to the voxel average, chosen among those of a
   0.25 m grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``, layer ``cells_keypoints_fine``): evenly spread points from the
@@ -488,7 +488,7 @@ variables select its blocks:
 
 These weights are low on purpose: with more, the cells can pull the registration off on hand-held sensors that move
 fast close to the surfaces. In wide places a higher weight is more accurate: the Oxford Spires, BotanicGarden, MCD and
-VBR profiles set ``MOLA_CELLS_FEED=between``, ``MOLA_CELLS_GAUSSIAN_WEIGHT=1`` and ``MOLA_CELLS_PAIRS_REF=3000``.
+VBR profiles set ``MOLA_CELLS_GAUSSIAN_WEIGHT=1`` and ``MOLA_CELLS_PAIRS_REF=3000``.
 
 It needs a mola built with ``mola::VoxelStatsMap`` (against an ``mp2p_icp`` with ``NearestCellCapable``); without it,
 the start fails rather than falling back, so mp2p_icp, mola and mola_lidar_odometry are released together.

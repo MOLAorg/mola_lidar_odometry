@@ -1932,8 +1932,8 @@ wide: with the same weight, it holds the scan where the surface is not known). I
 `MOLA_CELLS_LOW_SUPPORT_MIN_RINGS` (2) rings (default `none`), and cells fed by fewer than
 `MOLA_CELLS_THIN_RINGS` rings (3 in the dual pipeline, 0 = off in the cells one) are paired as
 Gaussians without information along the elevation. Two env-selected blocks:
-`MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between}.yaml`: keyframes only, the default, or also
-every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_SCAN_SIDE`
+`MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between}.yaml`: keyframes only, or also every
+0.5 m / 10 deg, the default, via `insert_observation_between_keyframes`) and `MOLA_CELLS_SCAN_SIDE`
 (`blocks/cells-dual-scan-{keypoints,points,point_covs}.yaml`; `keypoints`, the default, adds its own scan layer
 `decimated_for_cells`, 1 m voxels, closest to the voxel average, from the 0.25 m layer `cells_keypoints_fine` of
 `blocks/cells-dual-map-input.yaml`; `point_covs` computes the covariances on
