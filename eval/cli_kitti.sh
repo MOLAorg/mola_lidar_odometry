@@ -13,7 +13,7 @@
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 # Passed through to mola-lo-cli-kitti, which honors them:
-PIPELINE_YAML="${MOLA_PIPELINE_YAML:-$SCRIPT_DIR/../pipelines/lidar3d-default.yaml}"
+PIPELINE_YAML="${MOLA_PIPELINE_YAML:-$SCRIPT_DIR/../pipelines/lidar3d-gicp.yaml}"
 export MOLA_ODOMETRY_PIPELINE_YAML="$PIPELINE_YAML"
 export MOLA_STATE_ESTIMATOR_YAML="${MOLA_SE_YAML:-$SCRIPT_DIR/../state-estimator-params/state-estimation-simple.yaml}"
 
@@ -46,7 +46,7 @@ fi
 # CAVEAT ADDED 2026-08-21, and it is about the pipeline this script runs.
 # "A large prior is needed on seq 12" was established on `lidar3d-icp.yaml`.
 # This script exports MOLA_ODOMETRY_PIPELINE_YAML itself, defaulting to
-# `lidar3d-default.yaml` (GICP) -- overriding the ICP default that
+# `lidar3d-gicp.yaml` -- overriding the ICP default that
 # scripts/lib/profiles/kitti.sh would otherwise apply -- and on GICP that claim
 # does not hold. Measured on the sparse 2D reference for seqs 11-15, ratio of
 # estimated to reference path length and RMSE after planar alignment:

@@ -428,19 +428,15 @@ void LidarOdometry::getDiagnostics(std::vector<mola::DiagnosticStatusMsg> & stat
     s.message = "Informational";
     s.values.push_back(kv_u("num_layers", st->local_map_layer_points.size()));
 
-    // Points are only counted for points maps: "n/a" for any other layer,
-    // and for the total if there is any such layer.
-    std::optional<std::size_t> totalPoints = 0;
+    // Points are only counted for points maps: "n/a" for any other layer, and
+    // for the total if no layer is a points map.
+    std::optional<std::size_t> totalPoints;
     for (const auto & [layerName, nPoints] : st->local_map_layer_points) {
       if (nPoints) {
         s.values.push_back(kv_u("points." + layerName, *nPoints));
+        totalPoints = totalPoints.value_or(0) + *nPoints;
       } else {
         s.values.push_back({"points." + layerName, "n/a"});
-      }
-      if (totalPoints && nPoints) {
-        *totalPoints += *nPoints;
-      } else {
-        totalPoints.reset();
       }
     }
     if (totalPoints) {

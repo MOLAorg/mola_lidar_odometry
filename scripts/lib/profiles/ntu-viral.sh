@@ -89,13 +89,14 @@ mola_lo_profile_resolve() {
   : "${MOLA_MINIMUM_RANGE_FILTER_L_INFINITY:=false}"
   export MOLA_MINIMUM_RANGE_FILTER_L_INFINITY
 
-  # A 16-beam LiDAR on a climbing drone sees heights the local map does not
-  # hold yet, so fewer points pair even when the registration is right.
-  # Rejecting those scans also keeps them out of the map, and with the
-  # IMU-only prediction lasting a few seconds at most, the pose freezes.
-  # A lower acceptance threshold keeps them, and the map grows with them.
-  : "${MOLA_MINIMUM_ICP_QUALITY:=0.40}"
-  export MOLA_MINIMUM_ICP_QUALITY
+  # With the point map alone, whose acceptance threshold is higher: a 16-beam
+  # LiDAR on a climbing drone sees heights that the map does not hold yet, so
+  # fewer points pair even when the registration is right.
+  case "${MOLA_ODOMETRY_PIPELINE_YAML:-}" in
+    *lidar3d-gicp.yaml)
+      mola_lo_profile_settings MOLA_MINIMUM_ICP_QUALITY=0.40
+      ;;
+  esac
 
   mola_lo_bag_slots "$file" || return 1
   MOLA_LO_LAUNCH_FILE=lidar_odometry_from_rosbag1.yaml

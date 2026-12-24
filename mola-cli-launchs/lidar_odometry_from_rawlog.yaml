@@ -46,7 +46,7 @@ modules:
     raw_data_source: "dataset_input"
     # This includes here a whole block "params: (...)"
     # with the LIDAR-Odometry pipeline configuration:
-    params: "${MOLA_ODOMETRY_PIPELINE_YAML|../pipelines/lidar3d-default.yaml}"
+    params: "${MOLA_ODOMETRY_PIPELINE_YAML|../pipelines/lidar3d-gicp.yaml}"
 
   - name: state_estimation
     type: "${MOLA_STATE_ESTIMATOR|mola::state_estimation_simple::StateEstimationSimple}"

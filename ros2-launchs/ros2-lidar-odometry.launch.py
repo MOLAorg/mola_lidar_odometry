@@ -450,7 +450,12 @@ def generate_launch_description():
         name='MOLA_TF_MAP', value=LaunchConfiguration('mola_state_estimator_reference_frame'))
 
     mola_lo_pipeline_arg = DeclareLaunchArgument(
-        "mola_lo_pipeline", default_value="../pipelines/lidar3d-default.yaml", description="The LiDAR-Odometry pipeline configuration YAML file defining the LO system.")
+        "mola_lo_pipeline",
+        default_value=os.environ.get('MOLA_ODOMETRY_PIPELINE_YAML') or
+        '../pipelines/lidar3d-default.yaml',
+        description="The LiDAR-Odometry pipeline configuration YAML file defining the LO system. "
+                    "Default: MOLA_ODOMETRY_PIPELINE_YAML from the environment, else the default "
+                    "pipeline. For LiDAR alone, ../pipelines/lidar3d-gicp.yaml is recommended.")
     mola_lo_pipeline_env_var = SetEnvironmentVariable(
         name='MOLA_ODOMETRY_PIPELINE_YAML', value=LaunchConfiguration('mola_lo_pipeline'))
 
@@ -660,7 +665,8 @@ def generate_launch_description():
         "adaptive_decimation", default_value="False",
         description="Skip LiDAR scans while the platform moves little, and process every scan "
                     "when it turns, moves fast, or registration gets marginal. Needs an IMU and "
-                    "gyro_rotation_prior:=True: without them, every scan is processed.")
+                    "the gyroscope rotation prior, on in the default pipeline: without them, every "
+                    "scan is processed.")
     adaptive_decimation_env_var = SetEnvironmentVariable(
         name='MOLA_ADAPTIVE_DECIMATION', value=LaunchConfiguration('adaptive_decimation'))
 
@@ -669,7 +675,7 @@ def generate_launch_description():
         description="ICP rotation prior from the gyroscope (True/False). Helps where the scene "
                     "leaves a rotation unconstrained, but a gyroscope bias that no module "
                     "removes pulls the heading. Empty (default): MOLA_GYRO_ROTATION_PRIOR from "
-                    "the environment, else off.")
+                    "the environment, else what the pipeline sets (on in the default one).")
 
     def _apply_gyro_rotation_prior(context, *args, **kwargs):
         v = LaunchConfiguration('gyro_rotation_prior').perform(context).strip()

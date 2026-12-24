@@ -90,6 +90,8 @@ params:
   # If >0, the radius of a scan is at most this many times the 99.9 % quantile of
   # its point norms, so a few stray far returns do not set it (0: off):
   observation_radius_outlier_ratio: ${MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO|0}
+  # The scan layer whose points are measured (empty: the first one, by name):
+  observation_radius_layer: "${MOLA_OBSERVATION_RADIUS_LAYER|}"
 
   # The range filter follows the observation radius of recent scans, so when the
   # sensor suddenly sees only nearby surfaces, its minimum range can cut every

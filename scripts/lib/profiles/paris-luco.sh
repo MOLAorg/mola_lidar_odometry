@@ -15,6 +15,11 @@ mola_lo_profile_usage() {
 mola_lo_profile_resolve() {
   MOLA_LO_EXTRA_ARGS=("$@")
 
+  # Absolute error over the sequence, three starts of each: 5.9 m with the
+  # point map, 7.8 m with the dual one. The latter is better in plan (1.5 m
+  # against 3.5 m) and worse in height (7.5 m against 4.8 m).
+  mola_lo_use_point_map
+
   MOLA_LO_LAUNCH_FILE=lidar_odometry_from_paris_luco.yaml
   MOLA_LO_CLI_INPUT=(--input-paris-luco)
 }

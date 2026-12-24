@@ -640,6 +640,185 @@ TEST(Robustness, MapSaveWhileProcessing)
   }
 }
 
+namespace
+{
+// Map requests are served from spinOnce():
+template <typename Request>
+void whileSpinning(Fixture & f, const Request & request)
+{
+  auto result = std::async(std::launch::async, request);
+  while (result.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) {
+    f.liodom->spinOnce();
+  }
+  const auto ret = result.get();
+  EXPECT_TRUE(ret.success) << ret.error_message;
+}
+}  // namespace
+
+// A map saved with another pipeline may lack layers that this one uses: they
+// start empty, both if mapping continues and in localization-only mode.
+TEST(Robustness, LoadedMapWithoutAllTheLayers)
+{
+  const auto pipeline = mrpt::get_env<std::string>("LO_PIPELINE_YAML");
+  const auto pointsOnly = mrpt::system::extractFileDirectory(pipeline) + "/lidar3d-gicp.yaml";
+
+  std::string base;
+  {
+    set_env("LO_PIPELINE_YAML", pointsOnly);
+    Fixture f(true /*simplemap*/);
+    set_env("LO_PIPELINE_YAML", pipeline);
+    f.feedScans(0, kNumScans);
+    base = f.tmpBase + "_points";
+    whileSpinning(f, [&]() { return f.liodom->map_save(base); });
+  }
+  {
+    mp2p_icp::metric_map_t mm;
+    ASSERT_TRUE(mm.load_from_file(base + ".mm"));
+    ASSERT_EQ(mm.layers.size(), 1U);
+  }
+
+  for (const bool mapping : {true, false}) {
+    Fixture f;
+    f.liodom->params_.local_map_updates.enabled = mapping;
+    whileSpinning(f, [&]() { return f.liodom->map_load(base); });
+    f.feedScans(0, kNumScans);
+    f.expectTrackedPath(kNumScans / 2);
+
+    const auto last = f.liodom->estimatedTrajectory().rbegin()->second;
+    EXPECT_LT(mrpt::poses::CPose3D(last).distanceTo(pathPose(kNumScans - 1)), 0.05)
+      << "mapping=" << mapping;
+  }
+}
+
+// Without the main map there is nothing to register against: that must be an
+// error, not a new empty map that no scan ever matches.
+TEST(Robustness, LoadedMapWithoutTheMainLayer)
+{
+  // Written from the worker thread, and outlives it:
+  std::atomic_bool reported = false;
+  Fixture f;
+  f.liodom->logging_enable_console_output = false;
+  f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+    if (msg.find("'localmap' not found") != std::string_view::npos) {
+      reported = true;
+    }
+  });
+
+  const std::string base = f.tmpBase + "_other";
+  {
+    auto points = mrpt::maps::CSimplePointsMap::Create();
+    points->insertPoint(1.0f, 2.0f, 3.0f);
+    mp2p_icp::metric_map_t mm;
+    mm.layers["points_of_another_pipeline"] = points;
+    ASSERT_TRUE(mm.save_to_file(base + ".mm"));
+  }
+  whileSpinning(f, [&]() { return f.liodom->map_load(base); });
+  f.liodom->onNewObservation(scan(f.world, pathPose(0), scanTime(0)));
+  for (int i = 0; i < 1000 && !reported; i++) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  EXPECT_TRUE(reported);
+}
+
+// Without a motion model, the pipeline may use its first matcher only.
+TEST(Robustness, MatchersWithoutMotionModel)
+{
+  using Kind = mola::LidarOdometry::AlignKind;
+  for (const bool onlyFirst : {false, true}) {
+    set_env("MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL", onlyFirst ? "true" : "false");
+    Fixture f;
+    ::unsetenv("MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL");
+    const auto & regular = f.liodom->params_.icp.at(Kind::RegularOdometry).icp->matchers();
+    const auto & noModel = f.liodom->params_.icp.at(Kind::NoMotionModel).icp->matchers();
+    ASSERT_EQ(regular.size(), noModel.size());
+    for (size_t i = 0; i < regular.size(); i++) {
+      EXPECT_TRUE(regular[i]->enabled);
+      EXPECT_EQ(noModel[i]->enabled, i == 0 || !onlyFirst);
+    }
+    f.feedScans(0, kNumScans);
+    f.expectTrackedPath(kNumScans / 2);
+  }
+}
+
+// The first registrations of a new map may need a higher quality. If one does not
+// have it, the map starts again with the next scan.
+TEST(Robustness, QualityAtStart)
+{
+  Fixture f;
+  // Out of reach:
+  f.liodom->params_.min_icp_goodness_at_start = 1.1;
+  f.feedScans(0, 5);
+  EXPECT_LE(f.liodom->estimatedTrajectory().size(), 1U);
+
+  f.liodom->params_.min_icp_goodness_at_start = 0.55;
+  f.feedScans(5, kNumScans);
+  EXPECT_GE(f.liodom->estimatedTrajectory().size(), static_cast<size_t>(kNumScans - 6));
+
+  // Once started, it does not matter:
+  f.liodom->params_.min_icp_goodness_at_start = 1.1;
+  const auto before = f.liodom->estimatedTrajectory().size();
+  f.feedScans(5 + kNumScans, 5);
+  EXPECT_GE(f.liodom->estimatedTrajectory().size(), before + 4);
+}
+
+// The same after some good registrations, but still without a motion model. The
+// keyframes of the refused maps must not stay in the simplemap: their poses miss
+// the motion of the scans refused since then.
+TEST(Robustness, RestartedStartLeavesNoKeyframes)
+{
+  constexpr int GOOD = 3;
+  constexpr int REFUSED = 8;
+
+  std::atomic_int restarts = 0;
+  Fixture f(true);
+  f.liodom->setMinLoggingLevel(mrpt::system::LVL_WARN);
+  f.liodom->logging_enable_console_output = false;
+  f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+    if (msg.find("first scans do not fit well") != std::string_view::npos) {
+      restarts++;
+    }
+  });
+  f.feedScans(0, GOOD);
+  f.liodom->params_.min_icp_goodness_at_start = 1.1;
+  f.feedScans(GOOD, REFUSED);
+  f.liodom->params_.min_icp_goodness_at_start = 0.55;
+  f.feedScans(GOOD + REFUSED, kNumScans);
+  EXPECT_GT(restarts, 0);
+  EXPECT_GE(f.liodom->estimatedTrajectory().size(), static_cast<size_t>(GOOD));
+
+  // All the keyframes are of one map: their distances are those of the path.
+  const auto sm = f.liodom->reconstructedMap();
+  ASSERT_GE(sm.size(), 2U);
+  const auto truePose = [](const mrpt::maps::CSimpleMap::Keyframe & kf) {
+    const auto t = mrpt::Clock::toDouble((*kf.sf->begin())->timestamp);
+    return pathPose(static_cast<int>(std::lround((t - scanTime(0)) / (scanTime(1) - scanTime(0)))));
+  };
+  const auto & first = sm.get(0);
+  for (size_t i = 1; i < sm.size(); i++) {
+    const auto & kf = sm.get(i);
+    EXPECT_NEAR(
+      kf.pose->getMeanVal().distanceTo(first.pose->getMeanVal()),
+      truePose(kf).distanceTo(truePose(first)), 0.05);
+  }
+}
+
+// More ICP iterations for the scans without a motion model, never fewer.
+TEST(Robustness, IterationsWithoutMotionModel)
+{
+  using Kind = mola::LidarOdometry::AlignKind;
+  for (const char * regular : {"16", "100"}) {
+    set_env("MOLA_MAX_ICP_ITERATIONS", regular);
+    set_env("MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL", "50");
+    Fixture f;
+    ::unsetenv("MOLA_MAX_ICP_ITERATIONS");
+    ::unsetenv("MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL");
+    const uint32_t n = static_cast<uint32_t>(std::stoul(regular));
+    const auto & icp = f.liodom->params_.icp;
+    EXPECT_EQ(icp.at(Kind::RegularOdometry).icp_parameters.maxIterations, n);
+    EXPECT_EQ(icp.at(Kind::NoMotionModel).icp_parameters.maxIterations, std::max(n, 50U));
+  }
+}
+
 // Settings changed from other threads (as a GUI does) apply while the LiDAR
 // worker and the executor thread run, and their readers see consistent values.
 TEST(Robustness, SettingsChangedWhileProcessing)
@@ -760,38 +939,111 @@ TEST(Robustness, GyroPriorChecksTheClock)
   const auto yawRate = [&yaw](double t) { return (yaw(t + 1e-4) - yaw(t - 1e-4)) / 2e-4; };
 
   for (const double delay : {0.0, 0.1}) {
+    // Before the fixture, whose log callback writes to them until its end:
+    std::atomic_bool shared = false;
+    std::atomic_bool wrong = false;
+    std::atomic_int refused = 0;
+
     set_env("MOLA_GYRO_ROTATION_PRIOR", "true");
     Fixture f;
     ::unsetenv("MOLA_GYRO_ROTATION_PRIOR");
 
-    bool shared = false;
-    bool wrong = false;
     f.liodom->setMinLoggingLevel(mrpt::system::LVL_INFO);
     f.liodom->logging_enable_console_output = false;
     f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
-      shared = shared || msg.find("clocks agree") != std::string_view::npos;
-      wrong = wrong || msg.find("prior NOT used") != std::string_view::npos;
+      if (msg.find("clocks agree") != std::string_view::npos) {
+        shared = true;
+      }
+      if (msg.find("prior NOT used") != std::string_view::npos) {
+        wrong = true;
+      }
+      if (msg.find("more than the gyroscope allows") != std::string_view::npos) {
+        refused++;
+      }
     });
 
     const double tStart = scanTime(0);
     int nextImu = 0;
-    for (int i = 0; i < NUM_SCANS && !shared && !wrong; i++) {
-      // The gyroscope goes ahead of the scans, as in a real recording:
+    // The gyroscope goes ahead of the scans, as in a real recording:
+    const auto feed = [&](const int i, const double scanYaw, const bool turning) {
       const double tScan = 0.1 * i;
       for (; nextImu / IMU_RATE < tScan + 0.05; nextImu++) {
         const double t = nextImu / IMU_RATE;
         auto reading = imu(kStartPose, tStart + t + delay);
-        reading->set(mrpt::obs::IMU_WX, 0);
+        reading->set(mrpt::obs::IMU_WX, 1e-3 * (nextImu % 3));
         reading->set(mrpt::obs::IMU_WY, 0);
-        reading->set(mrpt::obs::IMU_WZ, yawRate(t));
+        reading->set(mrpt::obs::IMU_WZ, turning ? yawRate(t) : 0.0);
         f.liodom->onNewObservation(reading);
       }
-      const auto pose = kStartPose + mrpt::poses::CPose3D::FromYawPitchRoll(yaw(tScan), 0, 0);
+      const auto pose = kStartPose + mrpt::poses::CPose3D::FromYawPitchRoll(scanYaw, 0, 0);
       f.liodom->onNewObservation(scan(f.world, pose, tStart + tScan));
       wait_idle(*f.liodom);
+    };
+    int i = 0;
+    for (; i < NUM_SCANS && !shared && !wrong; i++) {
+      feed(i, yaw(0.1 * i), true);
     }
     EXPECT_EQ(shared, delay == 0) << "delay: " << delay;
     EXPECT_EQ(wrong, delay != 0) << "delay: " << delay;
+
+    // At rest, and then a turn that the gyroscope has not seen: refused, unless
+    // its clock is wrong, since its readings of the turn could be yet to come.
+    const double lastYaw = yaw(0.1 * (i - 1));
+    for (int k = 0; k < 15; k++, i++) {
+      feed(i, lastYaw, false);
+    }
+    feed(i, lastYaw + mrpt::DEG2RAD(7.0), false);
+    f.liodom->onQuit();
+    EXPECT_EQ(refused > 0, delay == 0) << "delay: " << delay;
+  }
+}
+
+// A scan that says that the sensor has turned while the gyroscope says that it is
+// still must not be registered, however well it fits.
+TEST(Robustness, RotationBeyondTheGyroscopeIsRefused)
+{
+  constexpr double IMU_RATE = 200.0;  // [Hz]
+  constexpr int FIRST_TURNED = 10;
+
+  for (const bool gyroTurns : {false, true}) {
+    std::atomic_int refused = 0;
+    set_env("MOLA_GYRO_ROTATION_PRIOR", "true");
+    // Too weak to hold the registration by itself:
+    set_env("MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG", "90");
+    Fixture f;
+    ::unsetenv("MOLA_GYRO_ROTATION_PRIOR");
+    ::unsetenv("MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG");
+    f.liodom->setMinLoggingLevel(mrpt::system::LVL_WARN);
+    f.liodom->logging_enable_console_output = false;
+    f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+      if (msg.find("more than the gyroscope allows") != std::string_view::npos) {
+        refused++;
+      }
+    });
+
+    // 7 degrees in the 0.1 s before this scan:
+    const double turn = mrpt::DEG2RAD(7.0);
+    int nextImu = 0;
+    for (int i = 0; i <= FIRST_TURNED; i++) {
+      const double tScan = 0.1 * i;
+      for (; nextImu / IMU_RATE < tScan + 0.05; nextImu++) {
+        const double t = nextImu / IMU_RATE;
+        const bool turning = gyroTurns && t > 0.1 * (FIRST_TURNED - 1) && t <= 0.1 * FIRST_TURNED;
+        auto reading = imu(kStartPose, scanTime(0) + t);
+        reading->set(mrpt::obs::IMU_WX, 1e-3 * (nextImu % 3));
+        reading->set(mrpt::obs::IMU_WY, 0);
+        reading->set(mrpt::obs::IMU_WZ, turning ? turn / 0.1 : 0.0);
+        f.liodom->onNewObservation(reading);
+      }
+      const auto pose = i < FIRST_TURNED
+                          ? kStartPose
+                          : kStartPose + mrpt::poses::CPose3D::FromYawPitchRoll(turn, 0, 0);
+      f.liodom->onNewObservation(scan(f.world, pose, scanTime(0) + tScan));
+      wait_idle(*f.liodom);
+    }
+    // The last scan may still be in process:
+    f.liodom->onQuit();
+    EXPECT_EQ(refused, gyroTurns ? 0 : 1);
   }
 }
 
@@ -973,20 +1225,24 @@ TEST(Robustness, LocalMapDiagnosticsPointsKeyframeMap)
   const auto values = localMapDiagnostics();
   ::unsetenv("MOLA_LOCALMAP_CLASS");
 
-  EXPECT_EQ(values.at("num_layers"), "1");
   EXPECT_EQ(values.at("points.localmap"), "n/a");
   EXPECT_EQ(values.at("total_points"), "n/a");
 }
 
-// The default local map is an incremental points map, whose size is known.
+// The default local map is an incremental points map, whose size is known, and
+// a map of cells, which holds no points.
 TEST(Robustness, LocalMapDiagnosticsPointsDefault)
 {
   ::unsetenv("MOLA_LOCALMAP_CLASS");
   const auto values = localMapDiagnostics();
 
-  EXPECT_EQ(values.at("num_layers"), "1");
+  // Not with a mola older than the map of cells:
+  if (const auto cells = values.find("points.cells"); cells != values.end()) {
+    EXPECT_EQ(values.at("num_layers"), "2");
+    EXPECT_EQ(cells->second, "n/a");
+  }
   EXPECT_NE(values.at("points.localmap"), "n/a");
-  EXPECT_NE(values.at("total_points"), "n/a");
+  EXPECT_EQ(values.at("total_points"), values.at("points.localmap"));
 }
 
 // Registration is lost while the motion model still predicts; once the

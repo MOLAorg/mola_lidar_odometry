@@ -104,11 +104,15 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     // left in the environment would otherwise have no effect and no feedback.
     // A custom pipeline may still read them, hence a warning only.
     {
-      const std::array<std::pair<const char *, const char *>, 2> retiredVars = {{
+      const std::array<std::pair<const char *, const char *>, 4> retiredVars = {{
         {"MOLA_CLOUD_DECIMATION_VOXEL_SIZE",
          "use MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP and MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP"},
         {"MOLA_LO_ROBUST_KERNEL_PARAM",
          "use MOLA_LO_ROBUST_KERNEL_SCALE, which is the square root of the old value"},
+        {"MOLA_MAP_MODE",
+         "set MOLA_ODOMETRY_PIPELINE_YAML to lidar3d-gicp.yaml for the point map alone"},
+        {"MOLA_ICP_POINTS",
+         "use MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP and MOLA_DECIMATE_METHOD_ICP"},
       }};
       for (const auto & [name, hint] : retiredVars) {
         if (!mrpt::get_env<std::string>(name, "").empty()) {
@@ -258,6 +262,9 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
 
     YAML_LOAD_OPT(params_, min_time_between_scans, double);
     YAML_LOAD_REQ(params_, min_icp_goodness, double);
+    YAML_LOAD_OPT(params_, min_icp_goodness_at_start, double);
+    YAML_LOAD_OPT(params_, max_icp_iterations_without_motion_model, uint32_t);
+    YAML_LOAD_OPT(params_, only_first_matcher_without_motion_model, bool);
     YAML_LOAD_OPT(params_, icp_prior_weight, double);
     YAML_LOAD_OPT(params_, max_registration_mahalanobis, double);
     // Accept the deprecated *_sensor_* keys as fallbacks before reading the new
@@ -275,6 +282,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     ASSERT_LE_(params_.observation_radius_quantile, 1.0);
     YAML_LOAD_OPT(params_, observation_radius_outlier_ratio, double);
     ASSERT_GE_(params_.observation_radius_outlier_ratio, 0.0);
+    YAML_LOAD_OPT(params_, observation_radius_layer, std::string);
     if (cfg.has("sparse_scan_refilter")) {
       params_.sparse_scan_refilter.initialize(cfg["sparse_scan_refilter"]);
     }
@@ -458,8 +466,19 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     if (c.has("icp_settings_without_vel")) {
       load_icp_set_of_params(params_.icp[AlignKind::NoMotionModel], c["icp_settings_without_vel"]);
     } else {
-      // Default: use the regular ICP settings:
-      params_.icp[AlignKind::NoMotionModel] = params_.icp[AlignKind::RegularOdometry];
+      // Default: use the regular ICP settings, maybe with more iterations and
+      // without the secondary matchers:
+      auto & icpCase = params_.icp[AlignKind::NoMotionModel];
+      icpCase = params_.icp[AlignKind::RegularOdometry];
+      if (params_.only_first_matcher_without_motion_model) {
+        load_icp_set_of_params(icpCase, c["icp_settings_with_vel"]);
+        auto & matchers = icpCase.icp->matchers();
+        for (size_t i = 1; i < matchers.size(); i++) {
+          matchers[i]->enabled = false;
+        }
+      }
+      icpCase.icp_parameters.maxIterations = std::max(
+        icpCase.icp_parameters.maxIterations, params_.max_icp_iterations_without_motion_model);
     }
 
     // Own ICP pipeline instance for the initial pose global search:

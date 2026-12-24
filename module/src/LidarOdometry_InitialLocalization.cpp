@@ -658,8 +658,14 @@ void LidarOdometry::doGlobalSearchForInitialPose(
     // the map below the prior:
     const auto R = mrpt::poses::CPose3D::FromYawPitchRoll(0, p.pitch, p.roll).getRotationMatrix();
     const auto zScan = ground_height(observation, {0, 0}, gs.z_from_map_radius, R);
-    const auto zMap = ground_height(
-      *state_.local_map, {p.x, p.y}, gs.z_from_map_radius, mrpt::math::CMatrixDouble33::Identity());
+    // Some layers build their view as points on demand, also from the threads
+    // that show or publish the map:
+    const auto zMap = [&]() {
+      auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
+      return ground_height(
+        *state_.local_map, {p.x, p.y}, gs.z_from_map_radius,
+        mrpt::math::CMatrixDouble33::Identity());
+    }();
     if (zScan && zMap) {
       lat.z = *zMap - *zScan;
       MRPT_LOG_DEBUG_FMT("Global search: z=%.2f from the map (prior z=%.2f)", lat.z, p.z);

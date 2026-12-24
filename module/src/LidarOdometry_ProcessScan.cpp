@@ -57,6 +57,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <ostream>
@@ -903,6 +904,8 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   // A stall long enough restarts the local map at the current pose:
   bool recoverFromStallNow = false;
+  // The same for a map in its first scans, which do not fit well enough:
+  bool restartUnreliableStart = false;
 
   // Whether this scan's keyframe will be pushed to a central-map backend
   // (e.g. mola_mapper_3d), at the same sparsity as the self-written simplemap
@@ -917,6 +920,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   // First time we cannot do ICP since we need at least two pointclouds:
   ASSERT_(state_.local_map);
+  createMissingLocalMapLayers();
 
   // A pending global search for the initial pose. Its scan is not registered
   // afterwards, even if localized: the search may take long, and the next scan
@@ -1333,6 +1337,17 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // How far this registration landed from the prediction it started from.
     // Computed when the diagnostic log is on, and whenever the gate below is
     // armed, since the gate is exactly a threshold on these numbers.
+    // The first registrations of a new map may need a higher quality:
+    constexpr size_t MAX_POSES_AT_START = 10;
+    const bool canRestartMap = params_.local_map_updates.enabled && !state_.map_has_been_loaded;
+    const bool isFirstRegistration = canRestartMap && state_.estimated_trajectory.size() == 1;
+    const bool isStart = canRestartMap && params_.min_icp_goodness_at_start > 0 &&
+                         !hasMotionModel &&
+                         state_.estimated_trajectory.size() <= MAX_POSES_AT_START;
+    const double minGoodness =
+      isStart ? std::max(params_.min_icp_goodness, params_.min_icp_goodness_at_start)
+              : params_.min_icp_goodness;
+
     std::ostream * rgs = regGateStream();
     const bool gateArmed = params_.max_registration_mahalanobis > 0;
     double regMahalanobis = 0;
@@ -1418,7 +1433,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
              << mrpt::format("%.5f", dRotDeg) << '\t' << mrpt::format("%.4f", maha) << '\t'
              << mrpt::format("%.4f", mahaTrans) << '\t' << mrpt::format("%.4f", impliedSpeed)
              << '\t' << mrpt::format("%.5f", predSigma) << '\t' << mrpt::format("%.5f", icpSigma)
-             << '\t' << (out.goodness >= params_.min_icp_goodness ? 1 : 0) << '\n';
+             << '\t' << (out.goodness >= minGoodness ? 1 : 0) << '\n';
       }
     }
 
@@ -1442,7 +1457,19 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // registration_gate_rejected above: they must not count as a bad ICP,
     // since that would also trip the empty-map bootstrap restart below on a
     // registration whose quality was actually fine.
-    const bool icpQualityGood = out.goodness >= params_.min_icp_goodness;
+    bool icpQualityGood = out.goodness >= minGoodness;
+
+    // This one does count as a bad ICP: over a surface that does not hold some
+    // rotation (e.g. flat ground), the pairings fit whatever the pose is.
+    if (
+      icpQualityGood && rotatesMoreThanGyroscope(
+                          out.found_pose_to_wrt_from.mean, mrpt::Clock::toDouble(scan_ref_time))) {
+      icpQualityGood = false;
+      state_.registration_gyro_rejected++;
+      MRPT_LOG_WARN_FMT(
+        "Registration refused: it turns more than the gyroscope allows, ICP quality %.3f.",
+        out.goodness);
+    }
     const bool icpIsGood = icpQualityGood && registrationPlausible;
 
     if (std::ostream * pds = priorDiagStream(); pds != nullptr) {
@@ -1500,8 +1527,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
         mrpt::Clock::toDouble(this_obs_tim), out.goodness, params_.adaptive_decimation);
     }
 
-    restartFromScratch = !icpQualityGood && state_.estimated_trajectory.size() == 1 &&
-                         params_.local_map_updates.enabled && !state_.map_has_been_loaded;
+    restartFromScratch = !icpQualityGood && isFirstRegistration;
 
     // A registration that is not accepted, either for its low quality or for
     // being refused, must still advance the pose. Freezing it leaves a hole
@@ -1521,8 +1547,9 @@ void LidarOdometry::processLidarScan(  // NOLINT
     }
     recoverFromStallNow =
       params_.stall_recovery.enabled &&
-      state_.consecutive_stalled_scans >= params_.stall_recovery.after_n_scans &&
-      params_.local_map_updates.enabled && !state_.map_has_been_loaded;
+      state_.consecutive_stalled_scans >= params_.stall_recovery.after_n_scans && canRestartMap;
+    // Nor is a map worth keeping whose first scans do not fit together:
+    restartUnreliableStart = !icpQualityGood && isStart && !restartFromScratch;
 
     if (icpIsGood && params_.prior_cov_from_innovation.enabled && in.prior.has_value()) {
       updatePriorInnovationStats(in, icp_result, mrpt::Clock::toDouble(scan_ref_time));
@@ -1661,7 +1688,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
           "[LidarOdometry] pathStep=%zu timestamp=%s goodness=%.3f minRequired=%.3f "
           "iters=%u termReason=%s isGood=%d adapt_thres_sigma=%.4f consecutive_bad=%d\n",
           state_.estimated_trajectory.size(), mrpt::system::dateTimeToString(this_obs_tim).c_str(),
-          out.goodness, params_.min_icp_goodness, out.icp_iterations,
+          out.goodness, minGoodness, out.icp_iterations,
           mrpt::typemeta::enum2str(icp_result.terminationReason).c_str(), icpIsGood ? 1 : 0,
           state_.adapt_thres_sigma, state_.consecutive_bad_icps);
       }
@@ -1877,14 +1904,36 @@ void LidarOdometry::processLidarScan(  // NOLINT
   // If this was a bad ICP, and we just started with an empty map, re-start again.
   // Do NOT restart if a starting map was loaded (from start-up config, or via
   // a runtime map_load() service call): that would wipe the loaded map.
+  if (restartFromScratch || recoverFromStallNow || restartUnreliableStart) {
+    // The motion of the refused scans will be missing between the poses before
+    // and after:
+    auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+    if (state_.initial_level_check) {
+      state_.initial_level_check->clear_poses();
+    }
+  }
+  if (restartFromScratch || restartUnreliableStart) {
+    // Nor are the keyframes of the refused map to be kept. Nothing was loaded,
+    // so all of them are:
+    auto lckSM = mrpt::lockHelper(state_simplemap_mtx_);
+    state_.reconstructed_simplemap.clear();
+    state_.kf_decider_simplemap.reset();
+  }
   if (restartFromScratch) {
     restartLocalMapFromScratch();
     updateLocalMap = false;
     updateBetweenKeyframes = false;
   }
 
-  if (recoverFromStallNow) {
-    recoverFromStall();
+  if (recoverFromStallNow || restartUnreliableStart) {
+    if (recoverFromStallNow) {
+      recoverFromStall();
+    } else {
+      MRPT_LOG_WARN_FMT(
+        "The first scans do not fit well (ICP quality %.3f), re-starting the local map",
+        state_.last_icp_quality);
+      restartLocalMapAtLastPose();
+    }
     updateLocalMap = false;
     updateBetweenKeyframes = false;
     updateSimpleMap = false;
@@ -2316,6 +2365,52 @@ GyroClockCheck::Verdict LidarOdometry::gyroRotationPriorVerdict() const
                                              : GyroClockCheck::Verdict::Undecided;
 }
 
+bool LidarOdometry::rotatesMoreThanGyroscope(
+  const mrpt::poses::CPose3D & newPose, const double scanTime) const
+{
+  // [s] The readings considered around the interval, for any likely delay
+  // between both clocks.
+  constexpr double MARGIN = 1.0;
+
+  const auto & gp = params_.gyro_rotation_prior;
+  if (
+    gp.max_excess_rotation_deg <= 0 || !state_.last_registered_lidar_pose ||
+    !state_.last_registered_lidar_pose_stamp ||
+    // Its readings of a turn may come long after the scan (or it is disabled):
+    gyroRotationPriorVerdict() == GyroClockCheck::Verdict::WrongClock) {
+    return false;
+  }
+  const double t0 = *state_.last_registered_lidar_pose_stamp;
+  const double dt = scanTime - t0;
+  if (dt <= 0 || dt > gp.max_interval) {
+    return false;
+  }
+
+  double slowest = std::numeric_limits<double>::max();
+  double fastest = 0;
+  {
+    auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+    const auto & buf = state_.gyro_attitude;
+    if (buf.empty() || buf.front().stamp > t0 || buf.back().stamp < scanTime - gp.max_reading_gap) {
+      return false;
+    }
+    for (const auto & s : buf) {
+      if (s.stamp >= t0 - MARGIN && s.stamp <= scanTime + MARGIN) {
+        slowest = std::min(slowest, s.w.norm());
+        fastest = std::max(fastest, s.w.norm());
+      }
+    }
+  }
+  // Without any noise, it is not a working gyroscope:
+  if (slowest >= fastest) {
+    return false;
+  }
+
+  const auto R = (newPose - *state_.last_registered_lidar_pose).getRotationMatrix();
+  return mrpt::poses::Lie::SO<3>::log(R).norm() >
+         fastest * dt + mrpt::DEG2RAD(gp.max_excess_rotation_deg);
+}
+
 bool LidarOdometry::gyroRotationDependsOnClock(
   const double t0, const double t1, const double tolerance) const
 {
@@ -2653,7 +2748,13 @@ void LidarOdometry::recoverFromStall()
     "Registration stalled for %u scans without a usable prediction: restarting the local map "
     "at the last %s pose and resetting the state estimator",
     state_.consecutive_stalled_scans, atLastPose ? "output" : "registered");
+  restartLocalMapAtLastPose();
+  state_.stall_recoveries++;
+}
 
+void LidarOdometry::restartLocalMapAtLastPose()
+{
+  const bool atLastPose = params_.stall_recovery.restart_at_last_pose;
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
   invalidateLocalMapRebuild();
 #endif
@@ -2681,7 +2782,31 @@ void LidarOdometry::recoverFromStall()
   state_.adapt_thres_sigma = 0;
   state_.consecutive_bad_icps = 0;
   state_.consecutive_stalled_scans = 0;
-  state_.stall_recoveries++;
+}
+
+void LidarOdometry::createMissingLocalMapLayers()
+{
+  // An empty map gets all its layers with its first scan.
+  if (state_.local_map->empty()) {
+    return;
+  }
+  // The first one is the main map: without it there is nothing to register
+  // against, and that has to be an error.
+  for (size_t i = 1; i < state_.local_map_generators.size(); i++) {
+    const auto & generator = state_.local_map_generators[i];
+    const auto & layer = generator->params.target_layer;
+    if (state_.local_map->layers.count(layer) != 0) {
+      continue;
+    }
+    auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
+    if (generator->createTargetLayerIfNeeded(*state_.local_map)) {
+      state_.mark_local_map_as_updated();
+      MRPT_LOG_WARN_STREAM(
+        "The loaded local map has no layer '"
+        << layer << "', which this pipeline uses: it starts empty. Was the map saved with another "
+        << "pipeline?");
+    }
+  }
 }
 
 void LidarOdometry::insertScanIntoLocalMap(

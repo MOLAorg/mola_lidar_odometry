@@ -39,6 +39,8 @@ params:
     background_color_gray_level: "${MOLA_GUI_BACKGROUND_GRAY_LEVEL|0.3}"
 
     show_localmap: ${MOLA_GUI_SHOW_LOCAL_MAP|true}
+    # Layers not to be drawn, separated by commas:
+    local_map_hidden_layers: "${MOLA_GUI_LOCAL_MAP_HIDDEN_LAYERS|}"
     local_map_point_size: 1
     # Draw the local map in a 3D view of its own (a separate window; ImGui GUI
     # only), in this odometry's own frame, instead of in the main view, where

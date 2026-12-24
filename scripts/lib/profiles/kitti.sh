@@ -40,16 +40,20 @@ mola_lo_profile_resolve() {
   : "${MOLA_INITIAL_VX:=20.0}"
   export MOLA_INITIAL_VX
 
-  # No pipeline override: KITTI runs the shipped default, like every other
-  # dataset here.
-  #
+  # The point map alone. Over 00-10, three starts of each, the dual map of the
+  # default pipeline has a lower relative translation error (0.908 % against
+  # 0.925 %) but a higher mean absolute error: 1.71 m against 1.67 m with the
+  # simple state estimator, 1.69 m against 1.58 m with the smoother. Sequences
+  # 02, 08, 09 and 10 are worse, 03 and 05 better.
+  mola_lo_use_point_map
+
   # This profile used to select the point-to-point pipeline
   # (lidar3d-icp.yaml), on a measurement over 00-10 that it wins the KITTI
   # devkit's relative metric on 8 of 11 sequences. That result still
   # reproduces -- relative translation error is 3.8 % lower on average, better
   # on 8 of 11 -- but it prices only local registration. Scored on absolute
-  # trajectory error over the same 11 sequences, the default cov-to-cov
-  # pipeline wins 9 of 11, with a mean of 1.65 m against 2.72 m and a median
+  # trajectory error over the same 11 sequences, the point map with
+  # cov-to-cov pairings wins 9 of 11, with a mean of 1.65 m against 2.72 m and a median
   # of 1.07 m against 1.93 m. Three sequences are not close: 06 is 0.45 m
   # against 4.78 m, 01 is 2.02 against 4.09, and 09 is 1.07 against 1.93.
   #

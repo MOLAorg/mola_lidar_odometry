@@ -316,6 +316,12 @@ public:
      * returns thin out gradually keep their farthest one. 0: off. */
     double observation_radius_outlier_ratio = 0.0;
 
+    /** The scan layer whose points define the radius. Empty, or for a scan
+     * without it: the first one with points, by name. To be set if a pipeline
+     * adds layers that sort before the one that its parameters were tuned for:
+     * the denser a layer, the farther its farthest point. */
+    std::string observation_radius_layer;
+
     /** Cap on how many points are sampled to evaluate
      * `observation_radius_quantile`. The quantile needs a distribution, not
      * every point; a strided sample of a few thousand from a 60k-point scan
@@ -465,6 +471,25 @@ public:
          * accepted during regular lidar odometry & mapping */
     double min_icp_goodness = 0.4;
 
+    /** The same, if larger, for the first registrations of a new map, until there is
+         * a motion model or ten poses. All the map ahead depends on them, while
+         * starting it again with the next scan costs little. 0: min_icp_goodness.
+         * If it is the very first one that fails, the trajectory begins again too. */
+    double min_icp_goodness_at_start = 0;
+
+    /** Minimum ICP iterations for the scans without a motion model (e.g. after a hole
+         * in the recording), whose first guess may be far away. 0: the same as
+         * in the rest of scans. Not used if `icp_settings_without_vel` is
+         * defined, which has its own number. */
+    uint32_t max_icp_iterations_without_motion_model = 0;
+
+    /** For the scans without a motion model, use the first ICP matcher only.
+         * For pipelines whose other matchers need a first guess closer than the
+         * motion between two scans, e.g. those against the cells of a map: a few
+         * wrong pairings with a high weight would hold the scan where it starts.
+         * Not used if `icp_settings_without_vel` is defined. */
+    bool only_first_matcher_without_motion_model = false;
+
     /** Multiplies the information matrix of the pose prior handed to the ICP
          * solver. The prior contributes ONE residual against as many residuals
          * as there are pairings, so at unit weight it acts as a tie-breaker
@@ -566,6 +591,9 @@ public:
       /// Show the (decimated) underlying local map used to register observations
       /// to (less dense than `show_last_deskewed_observations_decay`).
       bool show_localmap = false;
+      /// Layers of the local map not to be drawn, separated by commas. Drawing one
+      /// copies it, while the map cannot be updated.
+      std::string local_map_hidden_layers;
       float local_map_point_size = 3.0f;
       bool local_map_render_voxelmap_free_space = false;
       /// Hide points seen from behind (local map, current and deskewed
@@ -1239,6 +1267,10 @@ public:
       bool check_clock = true;
       /// [s] Largest delay between both taken as a shared clock.
       double max_clock_delay = 0.025;
+      /// [deg] A registration that turns, since the last one, this much more than
+      /// the fastest reading around those instants allows is refused, whatever
+      /// its quality (0: off). Not used once its clock is found to be wrong.
+      double max_excess_rotation_deg = 0;
 
       void initialize(const Yaml & cfg);
     };
@@ -1804,6 +1836,7 @@ private:
     size_t registration_no_motion_model = 0;
     size_t registration_icp_rejected = 0;
     size_t registration_gate_rejected = 0;
+    size_t registration_gyro_rejected = 0;
     size_t motion_model_implausible = 0;
     size_t stall_recoveries = 0;
     /// Scans filtered again for leaving too few points (sparse_scan_refilter):
@@ -2546,6 +2579,11 @@ private:
    * by the last scan (or they do not cover it). Caller holds state_mtx_. */
   bool gyroRotationDependsOnClock(double t0, double t1, double tolerance) const;
 
+  /** GyroRotationPrior::max_excess_rotation_deg: whether this new pose turns more
+   * than the gyroscope allows since the last registered one. False if its readings
+   * do not cover that interval. Caller holds state_mtx_. */
+  bool rotatesMoreThanGyroscope(const mrpt::poses::CPose3D & newPose, double scanTime) const;
+
   /** GyroRotationPrior::check_clock: feeds the check with the rotation from the
    * last registered pose to this new one. Caller holds state_mtx_. */
   void updateGyroClockCheck(const mrpt::poses::CPose3D & newPose, double scanTime);
@@ -2570,6 +2608,7 @@ private:
   /// Restarts the local map at the current pose and resets the state
   /// estimator, keeping the trajectory. Caller must hold state_mtx_.
   void recoverFromStall();
+  void restartLocalMapAtLastPose();
 
   /// Resets the state estimator's motion but keeps its frames (where the
   /// estimator overrides reset_motion(); otherwise, a full reset). Caller must
@@ -2583,6 +2622,11 @@ private:
 
   /// The plausibility check starts over: settling time, no previous speed.
   void restartPlausibilityCheck();
+
+  /// Creates, empty, the layers of `localmap_generator` that a loaded map does
+  /// not have (e.g. saved with another pipeline), except the first one, the
+  /// main map. Caller must hold state_mtx_.
+  void createMissingLocalMapLayers();
 
   /// Merges the observation layers into the local map with `pipeline`
   /// (obs2map_merge for a keyframe), creating it from the raw observations if
