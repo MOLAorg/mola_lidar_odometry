@@ -34,6 +34,12 @@ params:
     enabled: ${MOLA_GYRO_ROTATION_PRIOR|false}
     sigma_deg: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG|0.05}
     sigma_deg_per_s: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG_PER_S|0.5}
+    # Check with the rotations of the scans that the LiDAR and the gyroscope share a
+    # clock. If their delay exceeds the limit [s], the prior is not used. Until it is
+    # known, the prior is only used where that delay does not matter: at rest or in
+    # a steady turn.
+    check_clock: ${MOLA_GYRO_ROTATION_PRIOR_CHECK_CLOCK|true}
+    max_clock_delay: ${MOLA_GYRO_ROTATION_PRIOR_MAX_CLOCK_DELAY|0.025}
 
   # Covariance of the ICP prior from the statistics of the prior-free innovation
   # (the registration without the prior's pull, minus the prediction), instead

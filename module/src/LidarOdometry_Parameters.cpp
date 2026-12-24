@@ -186,6 +186,8 @@ void LidarOdometry::Parameters::GyroRotationPrior::initialize(const Yaml & cfg)
   YAML_LOAD_OPT(sigma_deg_per_s, double);
   YAML_LOAD_OPT(max_reading_gap, double);
   YAML_LOAD_OPT(max_interval, double);
+  YAML_LOAD_OPT(check_clock, bool);
+  YAML_LOAD_OPT(max_clock_delay, double);
 
   ASSERTMSG_(
     sigma_deg > 0, mrpt::format("gyro_rotation_prior: sigma_deg (%f) must be > 0", sigma_deg));
@@ -198,6 +200,12 @@ void LidarOdometry::Parameters::GyroRotationPrior::initialize(const Yaml & cfg)
   ASSERTMSG_(
     max_interval > 0,
     mrpt::format("gyro_rotation_prior: max_interval (%f) must be > 0", max_interval));
+  const double searchRange = GyroClockCheck::Parameters().search_range;
+  ASSERTMSG_(
+    max_clock_delay > 0 && max_clock_delay < searchRange,
+    mrpt::format(
+      "gyro_rotation_prior: max_clock_delay (%f) must be in (0, %.02f)", max_clock_delay,
+      searchRange));
 }
 
 void LidarOdometry::Parameters::AdaptiveDecimation::initialize(const Yaml & cfg)
