@@ -59,8 +59,8 @@ mola_lo_profile_usage() {
 #     the accelerometer) up to 12x, and left the easy car recordings unchanged.
 #   - The dual map of the default pipeline, against the point map alone, on fast
 #     drone flights: a third to a half of the error at closed loops, half of it at
-#     landing. It still leaves a few scans up to 1 m off along the track while
-#     braking, which the point map does not.
+#     landing. It still leaves a few scans off, up to a bit over 1 m, where the
+#     drone turns abruptly, which the point map does not.
 #   - MOLA_MINIMUM_ICP_QUALITY=0.2: ICP quality is the fraction of points that
 #     found a pairing, i.e. scan-to-map overlap. With a narrow azimuth window,
 #     a correct registration right after a fast rotation overlaps a young map
