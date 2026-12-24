@@ -23,6 +23,7 @@
 #include <mrpt/core/get_env.h>
 #include <mrpt/expr/CRuntimeCompiledExpression.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -327,7 +328,8 @@ TEST(Pipelines, DefaultIsTheDualMap)
      {"MOLA_GYRO_ROTATION_PRIOR", nullptr},
      {"MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO", nullptr},
      {"MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL", nullptr},
-     {"MOLA_CELLS_COUNT_IN_PAIRED_RATIO", nullptr}});
+     {"MOLA_CELLS_COUNT_IN_PAIRED_RATIO", nullptr},
+     {"MOLA_ICP_COV_MAX_PAIR_SIGMA", nullptr}});
   const auto load = [](const char * name) {
     return mola::load_yaml_file((pipelinesDir() / name).string());
   };
@@ -346,6 +348,8 @@ TEST(Pipelines, DefaultIsTheDualMap)
     const auto cells =
       mrpt::containers::yaml(cfg["icp_settings_with_vel"]["matchers"].asSequence().at(1));
     EXPECT_FALSE(cells["params"]["count_in_paired_ratio"].as<bool>());
+    const auto & cov = cfg["icp_settings_with_vel"]["params"]["covariance"];
+    EXPECT_NEAR(cov["max_pair_sigma"].as<double>(), std::sqrt(2.0), 1e-3);
   }
   // Which do not change those of the point map:
   {

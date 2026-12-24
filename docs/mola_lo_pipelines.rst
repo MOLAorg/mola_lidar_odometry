@@ -97,7 +97,7 @@ shipped launch files and :ref:`default 3D pipeline <mola_3d_dual_pipeline>`, unl
        ``mola::KeyframePointCloudMap`` uses ``MOLA_LOCAL_MAP_MAX_SIZE`` instead.
        See :ref:`details <mola_lo_incremental_map_params>`.
    * - ``MOLA_MINIMUM_ICP_QUALITY``
-     - ``0.25`` (``0.50`` in the GICP pipeline without cells)
+     - ``0.25`` (``0.50`` in ``lidar3d-gicp.yaml`` and ``lidar3d-cells.yaml``)
      - Minimum ICP quality, in [0, 1], to accept a registration. A rejected scan is not added to the
        map, and the pose follows the motion model prediction, if any.
        See :ref:`mola_lo_pipeline_general_options`.
@@ -453,7 +453,8 @@ vertical and the heading.
 
 With the **LiDAR alone** it depends on the place: over 12 sequences run without their IMU, its error was clearly lower on
 three and clearly higher on five, and higher on long drives. The profiles for LiDAR alone (KITTI, KITTI-360, Paris-LuCo and
-rawlogs) use the point map. To select it for any other input:
+rawlogs) use the point map. To select it for any other input (with the ROS 2 launch file, also
+``mola_lo_pipeline:=../pipelines/lidar3d-gicp.yaml``):
 
 .. code-block:: bash
 
@@ -488,7 +489,8 @@ VBR profiles set ``MOLA_CELLS_FEED=between``, ``MOLA_CELLS_GAUSSIAN_WEIGHT=1`` a
 
 It needs a mola built with ``mola::VoxelStatsMap`` (against an ``mp2p_icp`` with ``NearestCellCapable``); without it,
 the start fails rather than falling back, so mp2p_icp, mola and mola_lidar_odometry are released together.
-``mp2p_icp`` <= 3.4.0 ignores ``MOLA_CELLS_GAUSSIAN_WEIGHT``.
+``mp2p_icp`` <= 3.4.0 ignores ``MOLA_CELLS_GAUSSIAN_WEIGHT``, ``MOLA_CELLS_COUNT_IN_PAIRED_RATIO`` and
+``MOLA_ICP_COV_MAX_PAIR_SIGMA``: the result is less accurate, and high above the ground it does not work.
 
 .. dropdown:: YAML listing
     :icon: code-review
@@ -620,7 +622,9 @@ pipeline file, not the current directory.
 **Deriving a new pipeline.** To change more than one block, write a new pipeline file that imports a shipped one and
 overrides what it needs, as ``lidar3d-gicp-single-filter.yaml``, ``lidar3d-gicp-dual-tsdf.yaml`` or
 ``lidar3d-icp-blend.yaml`` do. Copying a pipeline file to another directory no longer works on its own,
-since its blocks are referenced by relative paths: import it instead.
+since its blocks are referenced by relative paths: import it instead. Import ``lidar3d-gicp.yaml`` rather than
+``lidar3d-default.yaml`` if you replace the filters of the first pass: the cells of the latter need the scan layer
+``cells_keypoints_fine``, which that pass makes.
 
 .. dropdown:: YAML listings of all blocks
     :icon: code-review

@@ -465,7 +465,7 @@ public:
          * accepted during regular lidar odometry & mapping */
     double min_icp_goodness = 0.4;
 
-    /** ICP iterations for the scans without a motion model (e.g. after a hole
+    /** Minimum ICP iterations for the scans without a motion model (e.g. after a hole
          * in the recording), whose first guess may be far away. 0: the same as
          * in the rest of scans. Not used if `icp_settings_without_vel` is
          * defined, which has its own number. */
@@ -2601,7 +2601,8 @@ private:
   void restartPlausibilityCheck();
 
   /// Creates, empty, the layers of `localmap_generator` that a loaded map does
-  /// not have (e.g. saved with another pipeline). Caller must hold state_mtx_.
+  /// not have (e.g. saved with another pipeline), except the first one, the
+  /// main map. Caller must hold state_mtx_.
   void createMissingLocalMapLayers();
 
   /// Merges the observation layers into the local map with `pipeline`

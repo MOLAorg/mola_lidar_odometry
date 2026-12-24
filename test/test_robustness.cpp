@@ -640,20 +640,25 @@ TEST(Robustness, MapSaveWhileProcessing)
   }
 }
 
+namespace
+{
+// Map requests are served from spinOnce():
+template <typename Request>
+void whileSpinning(Fixture & f, const Request & request)
+{
+  auto result = std::async(std::launch::async, request);
+  while (result.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) {
+    f.liodom->spinOnce();
+  }
+  const auto ret = result.get();
+  EXPECT_TRUE(ret.success) << ret.error_message;
+}
+}  // namespace
+
 // A map saved with another pipeline may lack layers that this one uses: they
 // start empty, both if mapping continues and in localization-only mode.
 TEST(Robustness, LoadedMapWithoutAllTheLayers)
 {
-  // Requests are served from spinOnce():
-  const auto whileSpinning = [](Fixture & f, const auto & request) {
-    auto result = std::async(std::launch::async, request);
-    while (result.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) {
-      f.liodom->spinOnce();
-    }
-    const auto ret = result.get();
-    EXPECT_TRUE(ret.success) << ret.error_message;
-  };
-
   const auto pipeline = mrpt::get_env<std::string>("LO_PIPELINE_YAML");
   const auto pointsOnly = mrpt::system::extractFileDirectory(pipeline) + "/lidar3d-gicp.yaml";
 
@@ -682,6 +687,50 @@ TEST(Robustness, LoadedMapWithoutAllTheLayers)
     const auto last = f.liodom->estimatedTrajectory().rbegin()->second;
     EXPECT_LT(mrpt::poses::CPose3D(last).distanceTo(pathPose(kNumScans - 1)), 0.05)
       << "mapping=" << mapping;
+  }
+}
+
+// Without the main map there is nothing to register against: that must be an
+// error, not a new empty map that no scan ever matches.
+TEST(Robustness, LoadedMapWithoutTheMainLayer)
+{
+  Fixture f;
+  bool reported = false;
+  f.liodom->logging_enable_console_output = false;
+  f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+    reported = reported || msg.find("'localmap' not found") != std::string_view::npos;
+  });
+
+  const std::string base = f.tmpBase + "_other";
+  {
+    auto points = mrpt::maps::CSimplePointsMap::Create();
+    points->insertPoint(1.0f, 2.0f, 3.0f);
+    mp2p_icp::metric_map_t mm;
+    mm.layers["points_of_another_pipeline"] = points;
+    ASSERT_TRUE(mm.save_to_file(base + ".mm"));
+  }
+  whileSpinning(f, [&]() { return f.liodom->map_load(base); });
+  f.liodom->onNewObservation(scan(f.world, pathPose(0), scanTime(0)));
+  for (int i = 0; i < 1000 && !reported; i++) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  EXPECT_TRUE(reported);
+}
+
+// More ICP iterations for the scans without a motion model, never fewer.
+TEST(Robustness, IterationsWithoutMotionModel)
+{
+  using Kind = mola::LidarOdometry::AlignKind;
+  for (const char * regular : {"16", "100"}) {
+    set_env("MOLA_MAX_ICP_ITERATIONS", regular);
+    set_env("MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL", "50");
+    Fixture f;
+    ::unsetenv("MOLA_MAX_ICP_ITERATIONS");
+    ::unsetenv("MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL");
+    const uint32_t n = static_cast<uint32_t>(std::stoul(regular));
+    const auto & icp = f.liodom->params_.icp;
+    EXPECT_EQ(icp.at(Kind::RegularOdometry).icp_parameters.maxIterations, n);
+    EXPECT_EQ(icp.at(Kind::NoMotionModel).icp_parameters.maxIterations, std::max(n, 50U));
   }
 }
 
@@ -865,8 +914,8 @@ TEST(Robustness, RotationBeyondTheGyroscopeIsRefused)
       }
     });
 
-    // 12 degrees in the 0.1 s before this scan:
-    const double turn = mrpt::DEG2RAD(12.0);
+    // 7 degrees in the 0.1 s before this scan:
+    const double turn = mrpt::DEG2RAD(7.0);
     int nextImu = 0;
     for (int i = 0; i <= FIRST_TURNED; i++) {
       const double tScan = 0.1 * i;
@@ -885,6 +934,8 @@ TEST(Robustness, RotationBeyondTheGyroscopeIsRefused)
       f.liodom->onNewObservation(scan(f.world, pose, scanTime(0) + tScan));
       wait_idle(*f.liodom);
     }
+    // The last scan may still be in process:
+    f.liodom->onQuit();
     EXPECT_EQ(refused, gyroTurns ? 0 : 1);
   }
 }

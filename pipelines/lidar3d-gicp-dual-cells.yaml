@@ -39,7 +39,8 @@ $import:
 
 # Defaults that differ from those of lidar3d-gicp.yaml. Environment variables win.
 $define:
-  # A new place has no cells yet, and a scan that is not accepted never forms them:
+  # A scan in a new place overlaps little with the map, and if it is not accepted
+  # the map never grows there:
   MOLA_MINIMUM_ICP_QUALITY: 0.25
   # The first guess is far away after a hole in the recording:
   MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL: 50

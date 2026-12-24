@@ -142,10 +142,16 @@ mola_lo_use_point_map() {
 # wide places. The default is lower because, on hand-held sensors that move fast
 # close to the surfaces, that weight can pull the registration off.
 mola_lo_use_strong_cells() {
-  : "${MOLA_CELLS_FEED:=between}"
-  : "${MOLA_CELLS_GAUSSIAN_WEIGHT:=1}"
-  : "${MOLA_CELLS_PAIRS_REF:=3000}"
-  export MOLA_CELLS_FEED MOLA_CELLS_GAUSSIAN_WEIGHT MOLA_CELLS_PAIRS_REF
+  local setting
+  local var
+  for setting in MOLA_CELLS_FEED=between MOLA_CELLS_GAUSSIAN_WEIGHT=1 MOLA_CELLS_PAIRS_REF=3000; do
+    var=${setting%%=*}
+    if [ -z "${!var:-}" ]; then
+      export "${setting?}"
+      # Not a choice of the caller: the next load drops it.
+      MOLA_LO_PROFILE_CELLS="${MOLA_LO_PROFILE_CELLS:-} $setting"
+    fi
+  done
 }
 
 # Selects the mola_state_estimation_smoother instead of the default simple
@@ -289,6 +295,15 @@ mola_lo_load_profile() {
     unset MOLA_ODOMETRY_PIPELINE_YAML
   fi
   MOLA_LO_COPIED_PIPELINE_YAML=""
+  local setting
+  local var
+  for setting in ${MOLA_LO_PROFILE_CELLS:-}; do
+    var=${setting%%=*}
+    if [ "${!var:-}" = "${setting#*=}" ]; then
+      unset "$var"
+    fi
+  done
+  MOLA_LO_PROFILE_CELLS=""
   if [ -z "${MOLA_ODOMETRY_PIPELINE_YAML:-}" ]; then
     local legacy_pipeline
     legacy_pipeline=$(printenv PIPELINE_YAML || true)

@@ -157,17 +157,26 @@ endif()
 # its corrections, on synthetic data generated on the fly: no dataset needed.
 # ------------------------------------------------------------------------------
 if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
-  ament_add_gtest(test_local_map_rebuild test_local_map_rebuild.cpp
-    TIMEOUT 600
-    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
-    ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
-    ENV MOLA_PROFILER=false
-  )
-  target_link_libraries(test_local_map_rebuild
-    mrpt::mrpt_obs
-    mola::mola_state_estimation_simple
-    mola::mola_lidar_odometry
-  )
+  # With the default pipeline, and with the map of points alone, whose layers can
+  # change their frame of reference:
+  foreach(suffix "" _points)
+    set(TARGET_NAME test_local_map_rebuild${suffix})
+    set(PIPELINE ${DEFAULT_PIPELINE_YAML})
+    if(suffix)
+      set(PIPELINE ${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml)
+    endif()
+    ament_add_gtest(${TARGET_NAME} test_local_map_rebuild.cpp
+      TIMEOUT 600
+      ENV LO_PIPELINE_YAML=${PIPELINE}
+      ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
+      ENV MOLA_PROFILER=false
+    )
+    target_link_libraries(${TARGET_NAME}
+      mrpt::mrpt_obs
+      mola::mola_state_estimation_simple
+      mola::mola_lidar_odometry
+    )
+  endforeach()
 endif()
 
 # Test: initial localization from a poor GNSS (with or without IMU), with the

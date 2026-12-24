@@ -52,8 +52,8 @@ mola_lo_profile_resolve() {
   # devkit's relative metric on 8 of 11 sequences. That result still
   # reproduces -- relative translation error is 3.8 % lower on average, better
   # on 8 of 11 -- but it prices only local registration. Scored on absolute
-  # trajectory error over the same 11 sequences, the default cov-to-cov
-  # pipeline wins 9 of 11, with a mean of 1.65 m against 2.72 m and a median
+  # trajectory error over the same 11 sequences, the point map with
+  # cov-to-cov pairings wins 9 of 11, with a mean of 1.65 m against 2.72 m and a median
   # of 1.07 m against 1.93 m. Three sequences are not close: 06 is 0.45 m
   # against 4.78 m, 01 is 2.02 against 4.09, and 09 is 1.07 against 1.93.
   #

@@ -2748,7 +2748,10 @@ void LidarOdometry::createMissingLocalMapLayers()
   if (state_.local_map->empty()) {
     return;
   }
-  for (const auto & generator : state_.local_map_generators) {
+  // The first one is the main map: without it there is nothing to register
+  // against, and that has to be an error.
+  for (size_t i = 1; i < state_.local_map_generators.size(); i++) {
+    const auto & generator = state_.local_map_generators[i];
     const auto & layer = generator->params.target_layer;
     if (state_.local_map->layers.count(layer) != 0) {
       continue;

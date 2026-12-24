@@ -203,7 +203,7 @@ see :ref:`supported_datasets`.
 ------------------------------
 
 - ``MOLA_ODOMETRY_PIPELINE_YAML`` (Default: the installed ``lidar3d-default.yaml``,
-  which is a symlink to :ref:`lidar3d-gicp.yaml <mola_3d_gicp_pipeline>`): set it to
+  which is a symlink to :ref:`lidar3d-gicp-dual-cells.yaml <mola_3d_dual_pipeline>`): set it to
   override the default pipeline and experiment with custom MOLA-LO systems described
   through a modified YAML file. See :ref:`the available pipelines <mola_icp_pipelines_summary>`.
   For example, to use the 3D-NDT pipeline:

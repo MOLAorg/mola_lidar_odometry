@@ -104,11 +104,15 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     // left in the environment would otherwise have no effect and no feedback.
     // A custom pipeline may still read them, hence a warning only.
     {
-      const std::array<std::pair<const char *, const char *>, 2> retiredVars = {{
+      const std::array<std::pair<const char *, const char *>, 4> retiredVars = {{
         {"MOLA_CLOUD_DECIMATION_VOXEL_SIZE",
          "use MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP and MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP"},
         {"MOLA_LO_ROBUST_KERNEL_PARAM",
          "use MOLA_LO_ROBUST_KERNEL_SCALE, which is the square root of the old value"},
+        {"MOLA_MAP_MODE",
+         "set MOLA_ODOMETRY_PIPELINE_YAML to lidar3d-gicp.yaml for the point map alone"},
+        {"MOLA_ICP_POINTS",
+         "use MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP and MOLA_DECIMATE_METHOD_ICP"},
       }};
       for (const auto & [name, hint] : retiredVars) {
         if (!mrpt::get_env<std::string>(name, "").empty()) {
@@ -462,9 +466,8 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
       // Default: use the regular ICP settings, maybe with more iterations:
       auto & icpCase = params_.icp[AlignKind::NoMotionModel];
       icpCase = params_.icp[AlignKind::RegularOdometry];
-      if (params_.max_icp_iterations_without_motion_model > 0) {
-        icpCase.icp_parameters.maxIterations = params_.max_icp_iterations_without_motion_model;
-      }
+      icpCase.icp_parameters.maxIterations = std::max(
+        icpCase.icp_parameters.maxIterations, params_.max_icp_iterations_without_motion_model);
     }
 
     // Own ICP pipeline instance for the initial pose global search:

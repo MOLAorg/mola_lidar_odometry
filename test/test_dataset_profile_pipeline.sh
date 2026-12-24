@@ -66,7 +66,7 @@ run_profile() {
     source "$1"
     MOLA_LO_MODE=cli
     mola_lo_load_profile "$2" "$3" >/dev/null 2>&1
-    echo "$(basename "$(mola_lo_pipeline_yaml)") ${MOLA_CELLS_FEED:-}"
+    echo "$(basename "$(mola_lo_pipeline_yaml)") $(printenv MOLA_CELLS_FEED MOLA_CELLS_GAUSSIAN_WEIGHT MOLA_CELLS_PAIRS_REF | paste -sd" ")"
   ' _ "$LIB" "$profile" "$input"
 }
 POINTS=lidar3d-gicp.yaml
@@ -85,10 +85,30 @@ check "kitti, twice: a legacy choice made after the first load" a.yaml "$(env -i
 check "kitti360: the point map" "$POINTS " "$(run_profile kitti360 00)"
 check "paris-luco: the point map" "$POINTS " "$(run_profile paris-luco "")"
 check "rawlog: the point map" "$POINTS " "$(run_profile rawlog /dev/null/a.rawlog)"
-check "botanicgarden: more weight for the cells" "$DEFAULT between" \
+STRONG="$DEFAULT between 1 3000"
+PROFILE_DIR=$(mktemp -d)
+mkdir -p "$PROFILE_DIR/seq/raw/ros2bag/part_0"
+touch "$PROFILE_DIR/seq/raw/ros2bag/part_0/metadata.yaml" "$PROFILE_DIR/seq_lio.bag" \
+  "$PROFILE_DIR/seq_os1_64.bag" "$PROFILE_DIR/seq_vn200.bag" "$PROFILE_DIR/a.osf"
+check "botanicgarden: more weight for the cells" "$STRONG" \
   "$(run_profile botanicgarden /dev/null/a.bag)"
-check "botanicgarden: the caller's choice first" "$DEFAULT keyframes" \
+check "botanicgarden: the caller's choice first" "$DEFAULT keyframes 1 3000" \
   "$(run_profile botanicgarden /dev/null/a.bag MOLA_CELLS_FEED=keyframes)"
+check "oxford-spires: more weight for the cells" "$STRONG" "$(run_profile oxford-spires "$PROFILE_DIR/seq")"
+check "vbr: more weight for the cells" "$STRONG" "$(run_profile vbr "$PROFILE_DIR/seq_lio.bag")"
+check "mcd: more weight for the cells" "$STRONG" "$(run_profile mcd "$PROFILE_DIR/seq_os1_64.bag")"
+check "ouster: the default" "$DEFAULT " "$(run_profile ouster "$PROFILE_DIR/a.osf")"
+check "ouster rev8: the point map" "$POINTS " \
+  "$(run_profile ouster "$PROFILE_DIR/a.osf" OUSTER_VARIANT=rev8)"
+check "the weight of a profile does not stay for the next one" "$DEFAULT " \
+  "$(env -i PATH="$PATH" HOME="$HOME" bash -c '
+    source "$1"
+    MOLA_LO_MODE=cli
+    mola_lo_load_profile botanicgarden /dev/null/a.bag >/dev/null 2>&1
+    mola_lo_load_profile fomo /dev/null/a.mcap >/dev/null 2>&1
+    echo "$(basename "$(mola_lo_pipeline_yaml)") ${MOLA_CELLS_FEED:-}"
+  ' _ "$LIB")"
+rm -rf "$PROFILE_DIR"
 
 # MCD input parsing: the bags come first, then every other argument is
 # forwarded as is, even an option value that ends in .bag.
