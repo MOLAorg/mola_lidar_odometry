@@ -922,6 +922,21 @@ disagreement instead was tried and dropped: a sliding window only bounds the
 drift rate, longer ones need the gyro bias first, and without a gyro-aware
 estimator the kept prediction has a wheel-odometry heading.
 
+**Clock check** (`check_clock`, on by default; `GyroClockCheck.h`). With an uncorrected delay between the
+LiDAR and the IMU (some tens of ms) the prior pulls each scan to the rotation of another moment and breaks
+runs that work without it. So each registered scan rotation is compared with the gyroscope moved by -200 to
++200 ms. When the evidence favors a delay within `max_clock_delay` (25 ms), usually in the first seconds of
+motion, the prior goes on in full; if it favors a larger one, a warning tells the delay and the prior is not
+used. Until then it is only used where the clock does not matter (`gyroRotationDependsOnClock()`): when the
+rotation would change by less than its sigma with any delay of up to 1 s, i.e. at rest or in a steady turn,
+and the last scan agrees (a gyroscope that lags still reads zero when the motion has already started).
+The first scans count for the accuracy of the whole run, also at rest. The check
+integrates the raw gyroscope (the bias that an estimator removes changes while running, which looks like a
+delay) and only counts scans where the angular velocity changes enough to tell the delays apart. The verdict
+is final, because registrations that follow the gyroscope no longer show the delay: a clock that drifts
+after the start is not detected. `adaptive_decimation` skips no scans until the verdict. Reported at shutdown
+(`Run totals: gyro_clock=shared|wrong|undecided`).
+
 ## ICP prior covariance from the prior-free innovation (`prior_cov_from_innovation`)
 
 Off by default (`pipelines/blocks/acceptance.yaml`). By default the ICP prior's
@@ -1788,6 +1803,7 @@ pipeline YAML, not read directly in C++.)
 | `MOLA_ICP_PRIOR_WEIGHT` | double | 1.0 (no change) | `pipelines/lidar3d-gicp.yaml` | Multiplies the information matrix of the pose prior handed to the ICP solver. The prior is one residual against as many residuals as there are pairings, so at unit weight it breaks ties rather than constraining anything. Raise it where the motion source is worth more than a single point pairing |
 | `MOLA_MAX_REGISTRATION_MAHALANOBIS` | double | 0 (off) | `pipelines/lidar3d-gicp.yaml` | Largest distance, in sigmas of the state estimator's predicted pose covariance, that a registration may sit from that prediction and still be accepted. Only meaningful if the estimator reports an honest covariance: a filter whose covariance is dominated by a constant floor can make the statistic poorly reflect the actual prediction error. A rejection here does not count as a bad ICP, so it cannot trigger the sustained-failure recovery path |
 | `MOLA_GYRO_ROTATION_PRIOR` / `_SIGMA_DEG` / `_SIGMA_DEG_PER_S` | bool / double / double | false / 0.05 / 0.5 | `pipelines/blocks/acceptance.yaml` | ICP prior rotation from the last registered pose and the gyroscope (see "Gyroscope rotation prior for ICP") |
+| `MOLA_GYRO_ROTATION_PRIOR_CHECK_CLOCK` / `_MAX_CLOCK_DELAY` | bool / double | true / 0.025 | `pipelines/blocks/acceptance.yaml` | Use the prior only if the LiDAR and gyroscope stamps agree within this many seconds, measured online (same section) |
 | `MOLA_LO_REG_GATE_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path to a TSV dump, one row per scan: correction, predicted and ICP sigmas, and the Mahalanobis statistic, for choosing the threshold above from data. Same idiom as `MOLA_LO_MAP_GATE_LOG` |
 | `MOLA_LO_PRIOR_DIAG_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path (`%p` = process id) to a CSV dump, one row per registration: prior and pairing information, solver chi-square, prior residual, registration covariance |
 | `MOLA_DIAG_REG_COV_SCALE` | double | 1 (no change) | `module/src/LidarOdometry_ProcessScan.cpp` | Diagnostic knob: scales the solver's registration covariance handed downstream (state estimator, last pose); a learned covariance is not scaled. Must be finite and > 0 |

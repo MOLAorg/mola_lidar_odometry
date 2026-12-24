@@ -753,7 +753,11 @@ void LidarOdometry::consumePendingImu(const double upToTime)
 
     // 4) Gyroscope attitude, for the ICP rotation prior:
     if (params_.gyro_rotation_prior.enabled) {
-      integrateGyroAttitude(imu);
+      integrateGyroAttitude(imu, state_.gyro_attitude);
+      if (params_.gyro_rotation_prior.check_clock) {
+        // Raw readings: their bias is constant, that of the source is not.
+        integrateGyroAttitude(raw, state_.raw_gyro_attitude);
+      }
     }
 
     // 4b) Rotation since the last processed scan, for adaptive decimation:
@@ -777,7 +781,8 @@ void LidarOdometry::consumePendingImu(const double upToTime)
   }
 }
 
-void LidarOdometry::integrateGyroAttitude(const mrpt::obs::CObservationIMU & imu)
+void LidarOdometry::integrateGyroAttitude(
+  const mrpt::obs::CObservationIMU & imu, std::deque<MethodState::GyroAttitude> & buf) const
 {
   using mrpt::obs::IMU_WX;
   using mrpt::obs::IMU_WY;
@@ -787,7 +792,6 @@ void LidarOdometry::integrateGyroAttitude(const mrpt::obs::CObservationIMU & imu
     return;
   }
   const auto & gp = params_.gyro_rotation_prior;
-  auto & buf = state_.gyro_attitude;
   const double t = mrpt::Clock::toDouble(imu.timestamp);
   if (!buf.empty() && t <= buf.back().stamp) {
     return;

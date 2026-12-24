@@ -6,6 +6,9 @@ target_link_libraries(test_icp_prior mola::mola_lidar_odometry)
 ament_add_gtest(test_prior_innovation test_prior_innovation.cpp)
 target_link_libraries(test_prior_innovation mola::mola_lidar_odometry)
 
+ament_add_gtest(test_gyro_clock_check test_gyro_clock_check.cpp)
+target_link_libraries(test_gyro_clock_check mola::mola_lidar_odometry)
+
 ament_add_gtest(test_gravity_leveler test_gravity_leveler.cpp)
 target_link_libraries(test_gravity_leveler mola::mola_lidar_odometry)
 

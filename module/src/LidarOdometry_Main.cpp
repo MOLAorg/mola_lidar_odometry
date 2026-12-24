@@ -146,6 +146,16 @@ void LidarOdometry::shutdownCleanup()
         state_.registration_icp_rejected, pctRejected);
     }
 
+    if (const auto & check = state_.gyro_clock_check; check.has_value()) {
+      const auto verdict = check->verdict();
+      const char * text = verdict == GyroClockCheck::Verdict::SharedClock  ? "shared"
+                          : verdict == GyroClockCheck::Verdict::WrongClock ? "wrong"
+                                                                           : "undecided";
+      MRPT_LOG_INFO_FMT(
+        "Run totals: gyro_clock=%s gyro_clock_delay=%+.3f s evidence=%.1f", text,
+        check->best_delay(), check->evidence());
+    }
+
 #if defined(MOLA_LO_HAS_IMU_BIAS_SOURCE)
     {
       auto lckImu = mrpt::lockHelper(imu_state_mtx_);

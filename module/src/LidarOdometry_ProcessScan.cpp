@@ -807,7 +807,10 @@ void LidarOdometry::processLidarScan(  // NOLINT
   }
 
   // Adaptive decimation, driven by the motion since the last processed scan:
-  if (params_.adaptive_decimation.enabled && adaptiveDecimationSkips(*obs, imuCoverageEndTime)) {
+  if (
+    params_.adaptive_decimation.enabled &&
+    gyroRotationPriorVerdict() == GyroClockCheck::Verdict::SharedClock &&
+    adaptiveDecimationSkips(*obs, imuCoverageEndTime)) {
     return;
   }
 
@@ -1085,8 +1088,8 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
     // Rotation since the last registered pose, from the gyroscope:
     if (
-      params_.gyro_rotation_prior.enabled && state_.last_lidar_pose_stamp.has_value() &&
-      state_.step_counter_post_relocalization == 0) {
+      gyroRotationPriorVerdict() != GyroClockCheck::Verdict::WrongClock &&
+      state_.last_lidar_pose_stamp.has_value() && state_.step_counter_post_relocalization == 0) {
       diagGyroPrior = applyGyroRotationPrior(in, mrpt::Clock::toDouble(scan_ref_time));
     }
 
@@ -1526,6 +1529,8 @@ void LidarOdometry::processLidarScan(  // NOLINT
     }
 
     if (icpIsGood) {
+      updateGyroClockCheck(out.found_pose_to_wrt_from.mean, mrpt::Clock::toDouble(scan_ref_time));
+
       state_.last_lidar_pose = out.found_pose_to_wrt_from;
       state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
       state_.last_registered_lidar_pose = state_.last_lidar_pose.mean;
@@ -2221,9 +2226,9 @@ void LidarOdometry::restartLocalMapFromScratch()
   MRPT_LOG_WARN("Bad first ICP, re-starting from scratch with a new local map");
 }
 
-std::optional<mrpt::math::CMatrixDouble33> LidarOdometry::gyroAttitudeAtLocked(const double t) const
+std::optional<mrpt::math::CMatrixDouble33> LidarOdometry::gyroAttitudeAtLocked(
+  const double t, const std::deque<MethodState::GyroAttitude> & buf) const
 {
-  const auto & buf = state_.gyro_attitude;
   if (
     buf.empty() || t < buf.front().stamp ||
     t > buf.back().stamp + params_.gyro_rotation_prior.max_reading_gap) {
@@ -2296,6 +2301,152 @@ void LidarOdometry::updatePriorInnovationStats(
 #endif
 }
 
+GyroClockCheck::Verdict LidarOdometry::gyroRotationPriorVerdict() const
+{
+  const auto & gp = params_.gyro_rotation_prior;
+  if (!gp.enabled) {
+    return GyroClockCheck::Verdict::WrongClock;
+  }
+  if (!gp.check_clock) {
+    return GyroClockCheck::Verdict::SharedClock;
+  }
+  return state_.gyro_clock_check.has_value() ? state_.gyro_clock_check->verdict()
+                                             : GyroClockCheck::Verdict::Undecided;
+}
+
+bool LidarOdometry::gyroRotationDependsOnClock(
+  const double t0, const double t1, const double tolerance) const
+{
+  // [s] Delays up to this one between both clocks, and step between them.
+  constexpr double MAX_DELAY = 1.0;
+  constexpr double DELAY_STEP = 0.02;
+
+  auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+  const auto & buf = state_.raw_gyro_attitude;
+
+  // A gyroscope that lags does not show yet a motion that has just started, but
+  // the last scan does:
+  {
+    const auto & last = state_.gyro_clock_last_rotation;
+    if (!last) {
+      return true;
+    }
+    const auto R0 = gyroAttitudeAtLocked(last->t0, state_.gyro_attitude);
+    const auto R1 = gyroAttitudeAtLocked(last->t1, state_.gyro_attitude);
+    if (!R0 || !R1) {
+      return true;
+    }
+    const mrpt::math::CMatrixDouble33 error(
+      R1->asEigen().transpose() * R0->asEigen() * last->R.asEigen());
+    if (mrpt::poses::Lie::SO<3>::log(error).norm() > 2 * tolerance) {
+      return true;
+    }
+  }
+
+  std::optional<mrpt::math::CMatrixDouble33> atStamps;
+  for (int i = 0; i * DELAY_STEP <= MAX_DELAY; i++) {
+    const auto R0 = gyroAttitudeAtLocked(t0 - i * DELAY_STEP, buf);
+    const auto R1 = gyroAttitudeAtLocked(t1 - i * DELAY_STEP, buf);
+    if (!R0 || !R1) {
+      return true;
+    }
+    const mrpt::math::CMatrixDouble33 R(R0->asEigen().transpose() * R1->asEigen());
+    if (!atStamps) {
+      atStamps = R;
+      continue;
+    }
+    const mrpt::math::CMatrixDouble33 change(atStamps->asEigen().transpose() * R.asEigen());
+    if (mrpt::poses::Lie::SO<3>::log(change).norm() > tolerance) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void LidarOdometry::updateGyroClockCheck(
+  const mrpt::poses::CPose3D & newPose, const double scanTime)
+{
+  // [s] Longer intervals mix too much motion to tell the delay.
+  constexpr double MAX_SCAN_INTERVAL = 0.25;
+
+  const auto & gp = params_.gyro_rotation_prior;
+  if (!gp.enabled || !gp.check_clock) {
+    return;
+  }
+  if (!state_.gyro_clock_check.has_value()) {
+    GyroClockCheck::Parameters p;
+    p.max_delay = gp.max_clock_delay;
+    state_.gyro_clock_check.emplace(p);
+  }
+  auto & check = *state_.gyro_clock_check;
+  if (check.verdict() != GyroClockCheck::Verdict::Undecided) {
+    return;
+  }
+
+  auto & pending = state_.gyro_clock_pending;
+  state_.gyro_clock_last_rotation.reset();
+  if (state_.last_lidar_pose_stamp.has_value() && state_.step_counter_post_relocalization == 0) {
+    const double t0 = *state_.last_lidar_pose_stamp;
+    if (scanTime > t0 && scanTime - t0 < MAX_SCAN_INTERVAL) {
+      MethodState::ScanRotation s;
+      s.t0 = t0;
+      s.t1 = scanTime;
+      s.R = (newPose - state_.last_lidar_pose.mean).getRotationMatrix();
+      pending.push_back(s);
+      state_.gyro_clock_last_rotation = s;
+    }
+  }
+
+  // Each rotation waits until the gyroscope covers the largest delay:
+  const auto & delays = check.delays();
+  std::vector<Eigen::Vector3d> gyro(delays.size());
+  while (!pending.empty()) {
+    const auto s = pending.front();
+    bool covered = true;
+    {
+      auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+      const auto & buf = state_.raw_gyro_attitude;
+      if (buf.empty() || buf.back().stamp < s.t1 + delays.back()) {
+        break;
+      }
+      for (size_t i = 0; i < delays.size() && covered; i++) {
+        const auto R0 = gyroAttitudeAtLocked(s.t0 + delays[i], buf);
+        const auto R1 = gyroAttitudeAtLocked(s.t1 + delays[i], buf);
+        if (!R0 || !R1) {
+          covered = false;
+          continue;
+        }
+        gyro[i] = mrpt::poses::Lie::SO<3>::log(
+                    mrpt::math::CMatrixDouble33(R0->asEigen().transpose() * R1->asEigen()))
+                    .asEigen();
+      }
+    }
+    pending.pop_front();
+    if (covered) {
+      check.add(mrpt::poses::Lie::SO<3>::log(s.R).asEigen(), gyro, s.t1 - s.t0);
+    }
+  }
+
+  if (check.verdict() == GyroClockCheck::Verdict::Undecided) {
+    return;
+  }
+  pending.clear();
+  if (check.verdict() == GyroClockCheck::Verdict::SharedClock) {
+    MRPT_LOG_INFO_FMT(
+      "Gyroscope rotation prior: the LiDAR and gyroscope clocks agree within %.0f ms (best "
+      "delay: %+.0f ms). In full use from now on.",
+      1e3 * gp.max_clock_delay, 1e3 * check.best_delay());
+  } else {
+    const double delay = check.best_delay();
+    const bool atLimit = std::abs(delay) > check.delays().back() - 1e-3;
+    MRPT_LOG_WARN_FMT(
+      "Gyroscope rotation prior NOT used: the gyroscope and LiDAR stamps disagree by %s %+.0f ms. "
+      "Scans are also de-skewed with the wrong part of the IMU signal: correct the stamps of one "
+      "of the two sensors.",
+      atLimit ? "at least" : "about", 1e3 * delay);
+  }
+}
+
 bool LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime)
 {
   const auto & gp = params_.gyro_rotation_prior;
@@ -2308,10 +2459,20 @@ bool LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
   std::optional<mrpt::math::CMatrixDouble33> R1;
   {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-    R0 = gyroAttitudeAtLocked(t0);
-    R1 = gyroAttitudeAtLocked(scanTime);
+    R0 = gyroAttitudeAtLocked(t0, state_.gyro_attitude);
+    R1 = gyroAttitudeAtLocked(scanTime, state_.gyro_attitude);
   }
   if (!R0 || !R1) {
+    return false;
+  }
+
+  const double sigma = mrpt::DEG2RAD(gp.sigma_deg + gp.sigma_deg_per_s * dt);
+
+  // Until the clocks are checked, only what does not depend on them (at rest, or
+  // in a steady turn):
+  if (
+    gyroRotationPriorVerdict() == GyroClockCheck::Verdict::Undecided &&
+    gyroRotationDependsOnClock(t0, scanTime, sigma)) {
     return false;
   }
 
@@ -2334,7 +2495,6 @@ bool LidarOdometry::applyGyroRotationPrior(ICP_Input & in, const double scanTime
 
   // Rotation block of the information, in the SE(3) tangent of the mean
   // (indices 3-5, see IcpPrior.h), replaced by the gyroscope's:
-  const double sigma = mrpt::DEG2RAD(gp.sigma_deg + gp.sigma_deg_per_s * dt);
   for (int i = 0; i < 6; i++) {
     for (int j = 3; j < 6; j++) {
       in.prior->cov_inv(i, j) = 0;

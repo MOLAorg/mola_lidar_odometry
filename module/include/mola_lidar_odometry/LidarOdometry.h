@@ -53,6 +53,7 @@
 #include <mola_imu_preintegration/ImuInitialCalibrator.h>
 #include <mola_imu_preintegration/MapGravityEstimator.h>
 #include <mola_lidar_odometry/AdaptiveDecimation.h>
+#include <mola_lidar_odometry/GyroClockCheck.h>
 #include <mola_lidar_odometry/ImuScanSync.h>
 #include <mola_lidar_odometry/InitialLevelCheck.h>
 #include <mola_lidar_odometry/KeyframeAttachments.h>
@@ -1232,6 +1233,12 @@ public:
       double max_reading_gap = 0.1;
       /// [s] Longest interval since the last registered pose to use it.
       double max_interval = 2.0;
+      /// Check that the LiDAR and the gyroscope share a clock (GyroClockCheck.h):
+      /// if not, the prior is not used. Until it is known, it is only used where
+      /// the delay between both does not matter: at rest or in a steady turn.
+      bool check_clock = true;
+      /// [s] Largest delay between both taken as a shared clock.
+      double max_clock_delay = 0.025;
 
       void initialize(const Yaml & cfg);
     };
@@ -1763,6 +1770,21 @@ private:
     /// Recent integrated gyroscope attitudes (Parameters::gyro_rotation_prior),
     /// cleared on a gap. Protected by imu_state_mtx_.
     std::deque<GyroAttitude> gyro_attitude;
+    /// The same without removing the bias, for GyroRotationPrior::check_clock.
+    std::deque<GyroAttitude> raw_gyro_attitude;
+
+    /// Rotation between two registered scans, not compared with the gyroscope yet.
+    struct ScanRotation
+    {
+      double t0 = 0;                  ///< [s]
+      double t1 = 0;                  ///< [s]
+      mrpt::math::CMatrixDouble33 R;  ///< in the vehicle frame at `t0`
+    };
+    /// GyroRotationPrior::check_clock. Only used by the LiDAR worker, with
+    /// state_mtx_ held.
+    std::optional<GyroClockCheck> gyro_clock_check;
+    std::deque<ScanRotation> gyro_clock_pending;
+    std::optional<ScanRotation> gyro_clock_last_rotation;
 
     /// Parameters::adaptive_decimation: motion since the last processed scan.
     /// Only used by the LiDAR worker, with state_mtx_ held.
@@ -2501,15 +2523,30 @@ private:
   /// with the IMU. Caller must hold state_mtx_.
   bool motionModelIsPlausible(double scanTime, double predictedSpeed);
 
-  /** Gyroscope attitude at `t` (MethodState::gyro_attitude), or nothing if the
-   * readings do not cover it. Caller holds imu_state_mtx_. */
-  std::optional<mrpt::math::CMatrixDouble33> gyroAttitudeAtLocked(double t) const;
+  /** Gyroscope attitude at `t`, or nothing if the readings do not cover it.
+   * Caller holds imu_state_mtx_. */
+  std::optional<mrpt::math::CMatrixDouble33> gyroAttitudeAtLocked(
+    double t, const std::deque<MethodState::GyroAttitude> & buf) const;
 
   /** Parameters::gyro_rotation_prior: sets the rotation of the ICP
    * initial guess and prior from the last registered pose and the gyroscope.
    * Returns false (and changes nothing) when the interval or the gyroscope
    * readings do not allow it. Caller holds state_mtx_. */
   bool applyGyroRotationPrior(ICP_Input & in, double scanTime);
+
+  /** Whether the gyroscope can be used in the ICP prior: WrongClock if it cannot
+   * (or Parameters::gyro_rotation_prior is disabled), Undecided if its clock is
+   * not checked yet. Caller holds state_mtx_. */
+  GyroClockCheck::Verdict gyroRotationPriorVerdict() const;
+
+  /** Whether the gyroscope rotation between two instants would change by more than
+   * `tolerance` [rad] if its clock had some delay, judging by its readings so far and
+   * by the last scan (or they do not cover it). Caller holds state_mtx_. */
+  bool gyroRotationDependsOnClock(double t0, double t1, double tolerance) const;
+
+  /** GyroRotationPrior::check_clock: feeds the check with the rotation from the
+   * last registered pose to this new one. Caller holds state_mtx_. */
+  void updateGyroClockCheck(const mrpt::poses::CPose3D & newPose, double scanTime);
 
   /** Parameters::prior_cov_from_innovation: the information of the ICP prior
    * (solver tangent at `priorMean`) from the prior-free innovation statistics,
@@ -2523,9 +2560,10 @@ private:
   void updatePriorInnovationStats(
     const ICP_Input & in, const mp2p_icp::Results & icpResult, double scanTime);
 
-  /** Integrates one (bias corrected) gyroscope reading into
-   * MethodState::gyro_attitude. Caller holds imu_state_mtx_. */
-  void integrateGyroAttitude(const mrpt::obs::CObservationIMU & imu);
+  /** Integrates one gyroscope reading into a buffer of attitudes. Caller holds
+   * imu_state_mtx_. */
+  void integrateGyroAttitude(
+    const mrpt::obs::CObservationIMU & imu, std::deque<MethodState::GyroAttitude> & buf) const;
 
   /// Restarts the local map at the current pose and resets the state
   /// estimator, keeping the trajectory. Caller must hold state_mtx_.

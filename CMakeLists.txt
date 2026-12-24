@@ -65,6 +65,7 @@ find_package(mola_relocalization REQUIRED)
 set(LIB_SRCS
   module/src/AdaptiveDecimation.cpp
   module/src/GravityLeveler.cpp
+  module/src/GyroClockCheck.cpp
   module/src/IcpPrior.cpp
   module/src/InitialLevelCheck.cpp
   module/src/KeyframeAttachments.cpp
@@ -94,6 +95,7 @@ set(LIB_SRCS
 set(LIB_PUBLIC_HDRS
   module/include/mola_lidar_odometry/AdaptiveDecimation.h
   module/include/mola_lidar_odometry/GravityLeveler.h
+  module/include/mola_lidar_odometry/GyroClockCheck.h
   module/include/mola_lidar_odometry/IcpPrior.h
   module/include/mola_lidar_odometry/InitialLevelCheck.h
   module/include/mola_lidar_odometry/KeyframeAttachments.h
