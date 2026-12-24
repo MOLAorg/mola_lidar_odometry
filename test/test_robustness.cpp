@@ -717,6 +717,26 @@ TEST(Robustness, LoadedMapWithoutTheMainLayer)
   EXPECT_TRUE(reported);
 }
 
+// Without a motion model, the pipeline may use its first matcher only.
+TEST(Robustness, MatchersWithoutMotionModel)
+{
+  using Kind = mola::LidarOdometry::AlignKind;
+  for (const bool onlyFirst : {false, true}) {
+    set_env("MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL", onlyFirst ? "true" : "false");
+    Fixture f;
+    ::unsetenv("MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL");
+    const auto & regular = f.liodom->params_.icp.at(Kind::RegularOdometry).icp->matchers();
+    const auto & noModel = f.liodom->params_.icp.at(Kind::NoMotionModel).icp->matchers();
+    ASSERT_EQ(regular.size(), noModel.size());
+    for (size_t i = 0; i < regular.size(); i++) {
+      EXPECT_TRUE(regular[i]->enabled);
+      EXPECT_EQ(noModel[i]->enabled, i == 0 || !onlyFirst);
+    }
+    f.feedScans(0, kNumScans);
+    f.expectTrackedPath(kNumScans / 2);
+  }
+}
+
 // More ICP iterations for the scans without a motion model, never fewer.
 TEST(Robustness, IterationsWithoutMotionModel)
 {

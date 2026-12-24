@@ -263,6 +263,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     YAML_LOAD_OPT(params_, min_time_between_scans, double);
     YAML_LOAD_REQ(params_, min_icp_goodness, double);
     YAML_LOAD_OPT(params_, max_icp_iterations_without_motion_model, uint32_t);
+    YAML_LOAD_OPT(params_, only_first_matcher_without_motion_model, bool);
     YAML_LOAD_OPT(params_, icp_prior_weight, double);
     YAML_LOAD_OPT(params_, max_registration_mahalanobis, double);
     // Accept the deprecated *_sensor_* keys as fallbacks before reading the new
@@ -463,9 +464,17 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     if (c.has("icp_settings_without_vel")) {
       load_icp_set_of_params(params_.icp[AlignKind::NoMotionModel], c["icp_settings_without_vel"]);
     } else {
-      // Default: use the regular ICP settings, maybe with more iterations:
+      // Default: use the regular ICP settings, maybe with more iterations and
+      // without the secondary matchers:
       auto & icpCase = params_.icp[AlignKind::NoMotionModel];
       icpCase = params_.icp[AlignKind::RegularOdometry];
+      if (params_.only_first_matcher_without_motion_model) {
+        load_icp_set_of_params(icpCase, c["icp_settings_with_vel"]);
+        auto & matchers = icpCase.icp->matchers();
+        for (size_t i = 1; i < matchers.size(); i++) {
+          matchers[i]->enabled = false;
+        }
+      }
       icpCase.icp_parameters.maxIterations = std::max(
         icpCase.icp_parameters.maxIterations, params_.max_icp_iterations_without_motion_model);
     }

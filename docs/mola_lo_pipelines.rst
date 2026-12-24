@@ -468,9 +468,10 @@ each pair weighs the same however many there are (``MOLA_CELLS_PAIRS_REF=0``). T
 alone (``MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false``): far from the sensor, e.g. for a drone high above the ground, the
 points are farther apart than the cells and leave most of them empty, however good the registration is. For the same
 reason, ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (1.41 m, that of a GICP pairing) bounds what a cell adds to the covariance of the
-registration along the directions that it does not observe. Four more defaults differ from those of
+registration along the directions that it does not observe. Five more defaults differ from those of
 ``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
-``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10) and ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50). Two environment
+``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10), ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50) and
+``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (``true``). Two environment
 variables select its blocks:
 
 - ``MOLA_CELLS_FEED``: ``keyframes`` (default), the cell layer gets the point map's keyframes only; ``between``, it also
@@ -1207,6 +1208,15 @@ ICP settings
 - ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (Default: ``50`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`; ``0`` in the
   rest, i.e. the same number): The same for the scans without a motion model, e.g. after a hole in the recording, whose
   first guess may be far away. Not used by a pipeline that defines ``icp_settings_without_vel``.
+
+- ``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (Default: ``true`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`;
+  ``false`` in the rest): Those same scans are registered with the first ICP matcher of the pipeline only, there the
+  points. The cells need a first guess closer than their size: on a fast platform, a few wrong pairings with them would
+  hold the scan where it starts.
+
+- ``MOLA_GYRO_MAX_EXCESS_ROTATION_DEG`` (Default: ``5`` [deg], with ``MOLA_GYRO_ROTATION_PRIOR`` only; ``0``: off):
+  A registration that turns, since the last one, this much more than the fastest reading of the gyroscope within 1 s
+  allows is refused, whatever its quality. Over flat ground alone, the scan fits after any turn.
 
 - ``MOLA_LOCALMAP_LAYER_NAME`` (Default: ``localmap``; GICP and ICP pipelines): Name of the metric map layer used
   as the local map for ICP matching and map insertion.

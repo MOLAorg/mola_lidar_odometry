@@ -471,6 +471,13 @@ public:
          * defined, which has its own number. */
     uint32_t max_icp_iterations_without_motion_model = 0;
 
+    /** For the scans without a motion model, use the first ICP matcher only.
+         * For pipelines whose other matchers need a first guess closer than the
+         * motion between two scans, e.g. those against the cells of a map: a few
+         * wrong pairings with a high weight would hold the scan where it starts.
+         * Not used if `icp_settings_without_vel` is defined. */
+    bool only_first_matcher_without_motion_model = false;
+
     /** Multiplies the information matrix of the pose prior handed to the ICP
          * solver. The prior contributes ONE residual against as many residuals
          * as there are pairings, so at unit weight it acts as a tie-breaker

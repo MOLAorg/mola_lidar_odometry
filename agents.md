@@ -1942,7 +1942,7 @@ The cells stay out of the ICP quality (`MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false`)
 registration covariance (`MOLA_ICP_COV_MAX_PAIR_SIGMA`): with points farther apart than the cells (a drone at 80 m), the
 first made every registration fail and the second made the simple estimator refuse its own prediction.
 Its `$define` block sets the defaults that differ from `lidar3d-gicp.yaml` (acceptance threshold 0.25, gyroscope
-rotation prior, stray-return limit, 50 ICP iterations without a motion model). Two helpers of
+rotation prior, stray-return limit, and without a motion model, 50 ICP iterations with the points only). Two helpers of
 `dataset-profile.sh` depart from it, only where measured: `mola_lo_use_point_map` (LiDAR alone: KITTI, KITTI-360,
 Paris-LuCo, rawlog; and Ouster Rev8, whose defaults were measured with it) and `mola_lo_use_strong_cells`
 (Oxford Spires, BotanicGarden, MCD, VBR: cells fed between keyframes too, at full weight). To compare maps on one
