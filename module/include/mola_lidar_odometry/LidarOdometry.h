@@ -1245,6 +1245,10 @@ public:
       bool check_clock = true;
       /// [s] Largest delay between both taken as a shared clock.
       double max_clock_delay = 0.025;
+      /// [deg] A registration that turns, since the last one, this much more than
+      /// the fastest reading around those instants allows is refused, whatever
+      /// its quality (0: off). It needs no shared clock.
+      double max_excess_rotation_deg = 0;
 
       void initialize(const Yaml & cfg);
     };
@@ -1810,6 +1814,7 @@ private:
     size_t registration_no_motion_model = 0;
     size_t registration_icp_rejected = 0;
     size_t registration_gate_rejected = 0;
+    size_t registration_gyro_rejected = 0;
     size_t motion_model_implausible = 0;
     size_t stall_recoveries = 0;
     /// Scans filtered again for leaving too few points (sparse_scan_refilter):
@@ -2551,6 +2556,11 @@ private:
    * `tolerance` [rad] if its clock had some delay, judging by its readings so far and
    * by the last scan (or they do not cover it). Caller holds state_mtx_. */
   bool gyroRotationDependsOnClock(double t0, double t1, double tolerance) const;
+
+  /** GyroRotationPrior::max_excess_rotation_deg: whether this new pose turns more
+   * than the gyroscope allows since the last registered one. False if its readings
+   * do not cover that interval. Caller holds state_mtx_. */
+  bool rotatesMoreThanGyroscope(const mrpt::poses::CPose3D & newPose, double scanTime) const;
 
   /** GyroRotationPrior::check_clock: feeds the check with the rotation from the
    * last registered pose to this new one. Caller holds state_mtx_. */

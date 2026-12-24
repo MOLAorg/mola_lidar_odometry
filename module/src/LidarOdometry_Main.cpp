@@ -183,6 +183,12 @@ void LidarOdometry::shutdownCleanup()
         state_.motion_model_implausible, state_.stall_recoveries);
     }
 
+    if (state_.registration_gyro_rejected > 0) {
+      MRPT_LOG_WARN_FMT(
+        "Run totals: refused_by_gyroscope=%zu (registrations that turn more than its readings)",
+        state_.registration_gyro_rejected);
+    }
+
     if (state_.sparse_scan_refilters > 0) {
       MRPT_LOG_WARN_FMT(
         "Run totals: sparse_scan_refilters=%zu (scans filtered again with their own radius)",

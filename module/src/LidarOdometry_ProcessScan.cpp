@@ -57,6 +57,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <ostream>
@@ -1443,7 +1444,19 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // registration_gate_rejected above: they must not count as a bad ICP,
     // since that would also trip the empty-map bootstrap restart below on a
     // registration whose quality was actually fine.
-    const bool icpQualityGood = out.goodness >= params_.min_icp_goodness;
+    bool icpQualityGood = out.goodness >= params_.min_icp_goodness;
+
+    // This one does count as a bad ICP: over a surface that does not hold some
+    // rotation (e.g. flat ground), the pairings fit whatever the pose is.
+    if (
+      icpQualityGood && rotatesMoreThanGyroscope(
+                          out.found_pose_to_wrt_from.mean, mrpt::Clock::toDouble(scan_ref_time))) {
+      icpQualityGood = false;
+      state_.registration_gyro_rejected++;
+      MRPT_LOG_WARN_FMT(
+        "Registration refused: it turns more than the gyroscope allows, ICP quality %.3f.",
+        out.goodness);
+    }
     const bool icpIsGood = icpQualityGood && registrationPlausible;
 
     if (std::ostream * pds = priorDiagStream(); pds != nullptr) {
@@ -2315,6 +2328,50 @@ GyroClockCheck::Verdict LidarOdometry::gyroRotationPriorVerdict() const
   }
   return state_.gyro_clock_check.has_value() ? state_.gyro_clock_check->verdict()
                                              : GyroClockCheck::Verdict::Undecided;
+}
+
+bool LidarOdometry::rotatesMoreThanGyroscope(
+  const mrpt::poses::CPose3D & newPose, const double scanTime) const
+{
+  // [s] The readings considered around the interval, for any likely delay
+  // between both clocks.
+  constexpr double MARGIN = 1.0;
+
+  const auto & gp = params_.gyro_rotation_prior;
+  if (
+    !gp.enabled || gp.max_excess_rotation_deg <= 0 || !state_.last_registered_lidar_pose ||
+    !state_.last_registered_lidar_pose_stamp) {
+    return false;
+  }
+  const double t0 = *state_.last_registered_lidar_pose_stamp;
+  const double dt = scanTime - t0;
+  if (dt <= 0 || dt > gp.max_interval) {
+    return false;
+  }
+
+  double slowest = std::numeric_limits<double>::max();
+  double fastest = 0;
+  {
+    auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+    const auto & buf = state_.gyro_attitude;
+    if (buf.empty() || buf.front().stamp > t0 || buf.back().stamp < scanTime - gp.max_reading_gap) {
+      return false;
+    }
+    for (const auto & s : buf) {
+      if (s.stamp >= t0 - MARGIN && s.stamp <= scanTime + MARGIN) {
+        slowest = std::min(slowest, s.w.norm());
+        fastest = std::max(fastest, s.w.norm());
+      }
+    }
+  }
+  // Without any noise, it is not a working gyroscope:
+  if (slowest >= fastest) {
+    return false;
+  }
+
+  const auto R = (newPose - *state_.last_registered_lidar_pose).getRotationMatrix();
+  return mrpt::poses::Lie::SO<3>::log(R).norm() >
+         fastest * dt + mrpt::DEG2RAD(gp.max_excess_rotation_deg);
 }
 
 bool LidarOdometry::gyroRotationDependsOnClock(

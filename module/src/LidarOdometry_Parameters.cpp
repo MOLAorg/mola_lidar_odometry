@@ -188,6 +188,7 @@ void LidarOdometry::Parameters::GyroRotationPrior::initialize(const Yaml & cfg)
   YAML_LOAD_OPT(max_interval, double);
   YAML_LOAD_OPT(check_clock, bool);
   YAML_LOAD_OPT(max_clock_delay, double);
+  YAML_LOAD_OPT(max_excess_rotation_deg, double);
 
   ASSERTMSG_(
     sigma_deg > 0, mrpt::format("gyro_rotation_prior: sigma_deg (%f) must be > 0", sigma_deg));

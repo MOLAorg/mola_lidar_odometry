@@ -842,6 +842,53 @@ TEST(Robustness, GyroPriorChecksTheClock)
   }
 }
 
+// A scan that says that the sensor has turned while the gyroscope says that it is
+// still must not be registered, however well it fits.
+TEST(Robustness, RotationBeyondTheGyroscopeIsRefused)
+{
+  constexpr double IMU_RATE = 200.0;  // [Hz]
+  constexpr int FIRST_TURNED = 10;
+
+  for (const bool gyroTurns : {false, true}) {
+    int refused = 0;
+    set_env("MOLA_GYRO_ROTATION_PRIOR", "true");
+    // Too weak to hold the registration by itself:
+    set_env("MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG", "90");
+    Fixture f;
+    ::unsetenv("MOLA_GYRO_ROTATION_PRIOR");
+    ::unsetenv("MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG");
+    f.liodom->setMinLoggingLevel(mrpt::system::LVL_WARN);
+    f.liodom->logging_enable_console_output = false;
+    f.liodom->logRegisterCallback([&](std::string_view msg, auto, auto, auto) {
+      if (msg.find("more than the gyroscope allows") != std::string_view::npos) {
+        refused++;
+      }
+    });
+
+    // 12 degrees in the 0.1 s before this scan:
+    const double turn = mrpt::DEG2RAD(12.0);
+    int nextImu = 0;
+    for (int i = 0; i <= FIRST_TURNED; i++) {
+      const double tScan = 0.1 * i;
+      for (; nextImu / IMU_RATE < tScan + 0.05; nextImu++) {
+        const double t = nextImu / IMU_RATE;
+        const bool turning = gyroTurns && t > 0.1 * (FIRST_TURNED - 1) && t <= 0.1 * FIRST_TURNED;
+        auto reading = imu(kStartPose, scanTime(0) + t);
+        reading->set(mrpt::obs::IMU_WX, 1e-3 * (nextImu % 3));
+        reading->set(mrpt::obs::IMU_WY, 0);
+        reading->set(mrpt::obs::IMU_WZ, turning ? turn / 0.1 : 0.0);
+        f.liodom->onNewObservation(reading);
+      }
+      const auto pose = i < FIRST_TURNED
+                          ? kStartPose
+                          : kStartPose + mrpt::poses::CPose3D::FromYawPitchRoll(turn, 0, 0);
+      f.liodom->onNewObservation(scan(f.world, pose, scanTime(0) + tScan));
+      wait_idle(*f.liodom);
+    }
+    EXPECT_EQ(refused, gyroTurns ? 0 : 1);
+  }
+}
+
 // Malformed input (an observation of the wrong class for its sensor label, an
 // unreadable scan, non-finite readings) must be dropped and counted, not stop
 // the odometry.

@@ -44,6 +44,9 @@ params:
     # a steady turn.
     check_clock: ${MOLA_GYRO_ROTATION_PRIOR_CHECK_CLOCK|true}
     max_clock_delay: ${MOLA_GYRO_ROTATION_PRIOR_MAX_CLOCK_DELAY|0.025}
+    # Registrations that turn this much more [deg] than the gyroscope allows, whatever
+    # its clock, are refused (0: off):
+    max_excess_rotation_deg: ${MOLA_GYRO_MAX_EXCESS_ROTATION_DEG|5.0}
 
   # Covariance of the ICP prior from the statistics of the prior-free innovation
   # (the registration without the prior's pull, minus the prediction), instead
