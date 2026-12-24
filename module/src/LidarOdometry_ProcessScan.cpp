@@ -917,6 +917,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   // First time we cannot do ICP since we need at least two pointclouds:
   ASSERT_(state_.local_map);
+  createMissingLocalMapLayers();
 
   // A pending global search for the initial pose. Its scan is not registered
   // afterwards, even if localized: the search may take long, and the next scan
@@ -2682,6 +2683,27 @@ void LidarOdometry::recoverFromStall()
   state_.consecutive_bad_icps = 0;
   state_.consecutive_stalled_scans = 0;
   state_.stall_recoveries++;
+}
+
+void LidarOdometry::createMissingLocalMapLayers()
+{
+  // An empty map gets all its layers with its first scan.
+  if (state_.local_map->empty()) {
+    return;
+  }
+  for (const auto & generator : state_.local_map_generators) {
+    const auto & layer = generator->params.target_layer;
+    if (state_.local_map->layers.count(layer) != 0) {
+      continue;
+    }
+    auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
+    if (generator->createTargetLayerIfNeeded(*state_.local_map)) {
+      MRPT_LOG_WARN_STREAM(
+        "The loaded local map has no layer '"
+        << layer << "', which this pipeline uses: it starts empty. Was the map saved with another "
+        << "pipeline?");
+    }
+  }
 }
 
 void LidarOdometry::insertScanIntoLocalMap(

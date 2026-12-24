@@ -6,6 +6,10 @@
 # =====================================================================================
 
 params:
+  # ICP iterations for the scans without a motion model, whose first guess may be
+  # far away (0: as in the rest). Unused if "icp_settings_without_vel" is defined:
+  max_icp_iterations_without_motion_model: ${MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL|0}
+
   # Minimum ICP quality to insert it into the map:
   min_icp_goodness: ${MOLA_MINIMUM_ICP_QUALITY|0.50}
 
@@ -28,8 +32,8 @@ params:
   # gyroscope rotation since then (sigma: deg + deg/s * interval), instead of the
   # motion model's absolute pose uncertainty. Constrains the rotations the scene
   # does not (e.g. yaw with few distinctive structures). Inert without an IMU.
-  # Off by default: with an uncorrected gyroscope bias of a few tenths of deg/s
-  # it pulls the heading and can bend the whole trajectory.
+  # A delay between the clocks of both sensors bends the whole trajectory: hence
+  # check_clock.
   gyro_rotation_prior:
     enabled: ${MOLA_GYRO_ROTATION_PRIOR|false}
     sigma_deg: ${MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG|0.05}

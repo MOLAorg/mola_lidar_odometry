@@ -465,6 +465,12 @@ public:
          * accepted during regular lidar odometry & mapping */
     double min_icp_goodness = 0.4;
 
+    /** ICP iterations for the scans without a motion model (e.g. after a hole
+         * in the recording), whose first guess may be far away. 0: the same as
+         * in the rest of scans. Not used if `icp_settings_without_vel` is
+         * defined, which has its own number. */
+    uint32_t max_icp_iterations_without_motion_model = 0;
+
     /** Multiplies the information matrix of the pose prior handed to the ICP
          * solver. The prior contributes ONE residual against as many residuals
          * as there are pairings, so at unit weight it acts as a tie-breaker
@@ -2583,6 +2589,10 @@ private:
 
   /// The plausibility check starts over: settling time, no previous speed.
   void restartPlausibilityCheck();
+
+  /// Creates, empty, the layers of `localmap_generator` that a loaded map does
+  /// not have (e.g. saved with another pipeline). Caller must hold state_mtx_.
+  void createMissingLocalMapLayers();
 
   /// Merges the observation layers into the local map with `pipeline`
   /// (obs2map_merge for a keyframe), creating it from the raw observations if

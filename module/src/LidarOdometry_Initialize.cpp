@@ -258,6 +258,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
 
     YAML_LOAD_OPT(params_, min_time_between_scans, double);
     YAML_LOAD_REQ(params_, min_icp_goodness, double);
+    YAML_LOAD_OPT(params_, max_icp_iterations_without_motion_model, uint32_t);
     YAML_LOAD_OPT(params_, icp_prior_weight, double);
     YAML_LOAD_OPT(params_, max_registration_mahalanobis, double);
     // Accept the deprecated *_sensor_* keys as fallbacks before reading the new
@@ -458,8 +459,12 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     if (c.has("icp_settings_without_vel")) {
       load_icp_set_of_params(params_.icp[AlignKind::NoMotionModel], c["icp_settings_without_vel"]);
     } else {
-      // Default: use the regular ICP settings:
-      params_.icp[AlignKind::NoMotionModel] = params_.icp[AlignKind::RegularOdometry];
+      // Default: use the regular ICP settings, maybe with more iterations:
+      auto & icpCase = params_.icp[AlignKind::NoMotionModel];
+      icpCase = params_.icp[AlignKind::RegularOdometry];
+      if (params_.max_icp_iterations_without_motion_model > 0) {
+        icpCase.icp_parameters.maxIterations = params_.max_icp_iterations_without_motion_model;
+      }
     }
 
     // Own ICP pipeline instance for the initial pose global search:
