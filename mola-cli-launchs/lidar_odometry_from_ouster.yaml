@@ -95,6 +95,8 @@ modules:
 
       lidar_sensor_label: "${MOLA_LIDAR_NAME|lidar}"
       imu_sensor_label: "${MOLA_IMU_NAME|imu}"
+      # How late the readings of the built-in IMU are with respect to the points [s]:
+      imu_delay: ${OUSTER_IMU_DELAY|0}
 
       # Pose of the Ouster sensor housing on the vehicle frame (base_link → os_sensor).
       # Factory-calibrated lidar↔sensor and imu↔sensor intrinsic transforms are

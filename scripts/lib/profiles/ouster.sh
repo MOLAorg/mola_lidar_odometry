@@ -52,17 +52,25 @@ mola_lo_profile_usage() {
 #     prediction hold that direction. Validated with ground truth on Oxford
 #     Spires (APE 0.065 -> 0.062 m and 0.312 -> 0.268 m, simple estimator);
 #     with the constant-twist prediction, strong priors broke tracking instead.
-#   - MOLA_MINIMUM_ICP_QUALITY=0.3: ICP quality is the fraction of points that
+#     Over six Rev8 recordings (4 drone, 2 car; one drone flight held out from
+#     tuning), this and a lower acceptance threshold took the drone flights from
+#     losing track (85% of scans rejected on the held-out one) to 0.4-7% rejected
+#     over the whole flight, cut drone jitter (scan-to-scan velocity change vs.
+#     the accelerometer) up to 12x, and left the easy car recordings unchanged.
+#   - The dual map of the default pipeline, against the point map alone, on fast
+#     drone flights: a third to a half of the error at closed loops, half of it at
+#     landing. It still leaves a few scans up to 1 m off along the track while
+#     braking, which the point map does not.
+#   - MOLA_MINIMUM_ICP_QUALITY=0.2: ICP quality is the fraction of points that
 #     found a pairing, i.e. scan-to-map overlap. With a narrow azimuth window,
 #     a correct registration right after a fast rotation overlaps a young map
-#     by only ~40%; the default 0.5 rejects it, and since rejected scans never
-#     extend the map, odometry is lost for good. Still needed with inertial
-#     propagation: without it, every drone flight lost track.
-#     Over six Rev8 recordings (4 drone, 2 car; one drone flight held out from
-#     tuning), the pair took the drone flights from losing track (85% of scans
-#     rejected on the held-out one) to 0.4-7% rejected over the whole flight,
-#     cut drone jitter (scan-to-scan velocity change vs. the accelerometer)
-#     up to 12x, and left the easy car recordings unchanged.
+#     by little, 21 % in the hardest turn; refusing it loses the odometry, since
+#     rejected scans never extend the map. The start asks for more, see
+#     MOLA_MINIMUM_ICP_QUALITY_AT_START.
+#   - OUSTER_IMU_DELAY=0.0065: the gyroscope of these sensors is 5 to 6.8 ms late
+#     with respect to the points, in five recordings of six (the other one hardly
+#     turns). Where the rate changes abruptly, that bends the de-skewed scan by
+#     over a third of a degree.
 #   - GUI colors from the per-point RGB of "-RGB" models, for the live clouds,
 #     the local map and the sensor preview. Set OUSTER_GUI_COLOR_BY_RGB=false
 #     for sensors without RGB, to get the intensity colormaps back.
@@ -90,9 +98,8 @@ mola_lo_ouster_rev8_defaults() {
   : "${MOLA_DESKEW_METHOD:=MotionCompensationMethod::IMU}"
   : "${MOLA_LO_INITIAL_LOCALIZATION_METHOD:=InitLocalization::PitchAndRollFromIMU}"
   : "${MOLA_LOCALMAP_CLASS:=mola::IncrementalPointCloud}"
-  # These defaults were measured with the point map alone:
-  mola_lo_use_point_map
-  : "${MOLA_MINIMUM_ICP_QUALITY:=0.3}"
+  : "${OUSTER_IMU_DELAY:=0.0065}"
+  : "${MOLA_MINIMUM_ICP_QUALITY:=0.2}"
   : "${MOLA_NAVSTATE_IMU_PROPAGATION:=true}"
   if [ "$MOLA_NAVSTATE_IMU_PROPAGATION" = true ]; then
     if mola_lo_simple_estimator_has_imu_propagation; then
@@ -103,7 +110,7 @@ mola_lo_ouster_rev8_defaults() {
         "tracked poorly. Update mola_state_estimation." >&2
     fi
   fi
-  export OUSTER_DECIMATE_COLUMNS MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD \
+  export OUSTER_DECIMATE_COLUMNS OUSTER_IMU_DELAY MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD \
     MOLA_LOCALMAP_CLASS MOLA_MINIMUM_ICP_QUALITY MOLA_NAVSTATE_IMU_PROPAGATION \
     MOLA_ICP_PRIOR_WEIGHT
 

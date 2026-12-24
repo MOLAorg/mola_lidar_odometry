@@ -98,7 +98,7 @@ check "oxford-spires: more weight for the cells" "$STRONG" "$(run_profile oxford
 check "vbr: more weight for the cells" "$STRONG" "$(run_profile vbr "$PROFILE_DIR/seq_lio.bag")"
 check "mcd: more weight for the cells" "$STRONG" "$(run_profile mcd "$PROFILE_DIR/seq_os1_64.bag")"
 check "ouster: the default" "$DEFAULT " "$(run_profile ouster "$PROFILE_DIR/a.osf")"
-check "ouster rev8: the point map" "$POINTS " \
+check "ouster rev8: the default" "$DEFAULT " \
   "$(run_profile ouster "$PROFILE_DIR/a.osf" OUSTER_VARIANT=rev8)"
 check "the weight of a profile does not stay for the next one" "$DEFAULT " \
   "$(env -i PATH="$PATH" HOME="$HOME" bash -c '

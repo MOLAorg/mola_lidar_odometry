@@ -236,7 +236,7 @@ restates the defaults of a few variables: renaming one of them, or changing its 
   (`OUSTER_VARIANT=rev8`) adds measured real-time LIO defaults for Rev8
   4096-column sensors, chiefly `OUSTER_DECIMATE_COLUMNS=4` (decimation at the
   source, before the per-point conversion), the `mola::IncrementalPointCloud`
-  local map, `MOLA_MINIMUM_ICP_QUALITY=0.3` (ICP quality is scan-to-map
+  local map, `OUSTER_IMU_DELAY=0.0065` (gyroscope late with respect to the points), `MOLA_MINIMUM_ICP_QUALITY=0.2` (ICP quality is scan-to-map
   overlap, not correctness; narrow FOV), inertial motion prediction
   (`MOLA_NAVSTATE_IMU_PROPAGATION=true`, simple estimator) with
   `MOLA_ICP_PRIOR_WEIGHT=30` (only sensible with that prediction), and GUI coloring by
@@ -1946,7 +1946,7 @@ first made every registration fail and the second made the simple estimator refu
 Its `$define` block sets the defaults that differ from `lidar3d-gicp.yaml` (acceptance threshold 0.25, gyroscope
 rotation prior, stray-return limit, and without a motion model, 50 ICP iterations with the points only). Two helpers of
 `dataset-profile.sh` depart from it, only where measured: `mola_lo_use_point_map` (LiDAR alone: KITTI, KITTI-360,
-Paris-LuCo, rawlog; and Ouster Rev8, whose defaults were measured with it) and `mola_lo_use_strong_cells`
+Paris-LuCo, rawlog) and `mola_lo_use_strong_cells`
 (Oxford Spires, BotanicGarden, MCD, VBR: cells fed between keyframes too, at full weight). To compare maps on one
 dataset, force `MOLA_ODOMETRY_PIPELINE_YAML`.
 There is deliberately no fallback when the installed mola lacks `VoxelStatsMap`: the run fails
