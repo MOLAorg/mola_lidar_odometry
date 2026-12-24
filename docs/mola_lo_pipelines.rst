@@ -847,9 +847,7 @@ Sensor inputs: LiDAR
   ICP pose prior rotation from the gyroscope:
   the last registered pose rotated by the gyroscope rotation since then, with sigma
   ``MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG`` (Default: ``0.05`` [deg]) plus
-  ``MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG_PER_S`` (Default: ``0.5`` [deg/s]) times the interval, plus what that
-  rotation would change with a delay of ``MOLA_GYRO_ROTATION_PRIOR_SIGMA_CLOCK_DELAY`` (Default: ``0`` [s])
-  between both clocks: nothing in a steady turn, and over a degree if the rate changes fast. It
+  ``MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG_PER_S`` (Default: ``0.5`` [deg/s]) times the interval. It
   constrains rotations the scene does not (e.g. yaw with few distinctive structures in view), and
   is inert without an IMU. It uses the gyroscope bias of an IMU bias source when one is active
   (e.g. the smoother with IMU preintegration, by default in versions with

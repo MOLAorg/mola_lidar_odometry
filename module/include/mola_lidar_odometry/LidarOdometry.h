@@ -1248,10 +1248,6 @@ public:
       bool enabled = false;
       double sigma_deg = 0.05;
       double sigma_deg_per_s = 0.5;
-      /// [s] Added to the sigma: what the rotation would change with this delay
-      /// between both clocks. It is little in a steady turn, and a lot when the
-      /// rate changes. The clock check does not correct delays under its limit.
-      double sigma_clock_delay = 0;
       /// [s] A larger gap between gyroscope readings restarts the integration.
       double max_reading_gap = 0.1;
       /// [s] Longest interval since the last registered pose to use it.
