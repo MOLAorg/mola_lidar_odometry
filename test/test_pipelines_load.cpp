@@ -327,6 +327,7 @@ TEST(Pipelines, DefaultIsTheDualMap)
     {{"MOLA_MINIMUM_ICP_QUALITY", nullptr},
      {"MOLA_GYRO_ROTATION_PRIOR", nullptr},
      {"MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO", nullptr},
+     {"MOLA_OBSERVATION_RADIUS_LAYER", nullptr},
      {"MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL", nullptr},
      {"MOLA_CELLS_COUNT_IN_PAIRED_RATIO", nullptr},
      {"MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL", nullptr},
@@ -346,6 +347,7 @@ TEST(Pipelines, DefaultIsTheDualMap)
     EXPECT_DOUBLE_EQ(p["observation_radius_outlier_ratio"].as<double>(), 10.0);
     EXPECT_EQ(p["max_icp_iterations_without_motion_model"].as<int>(), 50);
     EXPECT_TRUE(p["only_first_matcher_without_motion_model"].as<bool>());
+    EXPECT_EQ(p["observation_radius_layer"].as<std::string>(), "decimated_for_icp");
     // The ICP quality is that of the points alone:
     const auto cells =
       mrpt::containers::yaml(cfg["icp_settings_with_vel"]["matchers"].asSequence().at(1));

@@ -402,7 +402,13 @@ bool LidarOdometry::doUpdateEstimatedObservationRadius(const mp2p_icp::metric_ma
     return false;  // doInitializeEstimatedObservationRadius() has not succeeded yet
   }
 
+  const auto & wanted = params_.observation_radius_layer;
+  const bool onlyWanted = !wanted.empty() && m.layers.count(wanted) != 0;
+
   for (const auto & [layerName, layer] : m.layers) {
+    if (onlyWanted && layerName != wanted) {
+      continue;
+    }
     auto pts = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer);
     if (!pts || pts->empty()) {
       continue;

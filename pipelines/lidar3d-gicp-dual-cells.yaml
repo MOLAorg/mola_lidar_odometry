@@ -48,6 +48,8 @@ $define:
   MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL: true
   MOLA_GYRO_ROTATION_PRIOR: true
   MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO: 10
+  # That of the point map alone. The layers for the cells are denser:
+  MOLA_OBSERVATION_RADIUS_LAYER: decimated_for_icp
   # A plane cell says nothing along its plane. The value is that of a GICP pairing:
   MOLA_ICP_COV_MAX_PAIR_SIGMA: 1.4142
 

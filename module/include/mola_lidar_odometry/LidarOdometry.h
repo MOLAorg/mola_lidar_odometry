@@ -316,6 +316,12 @@ public:
      * returns thin out gradually keep their farthest one. 0: off. */
     double observation_radius_outlier_ratio = 0.0;
 
+    /** The scan layer whose points define the radius. Empty, or for a scan
+     * without it: the first one with points, by name. To be set if a pipeline
+     * adds layers that sort before the one that its parameters were tuned for:
+     * the denser a layer, the farther its farthest point. */
+    std::string observation_radius_layer;
+
     /** Cap on how many points are sampled to evaluate
      * `observation_radius_quantile`. The quantile needs a distribution, not
      * every point; a strided sample of a few thousand from a 60k-point scan

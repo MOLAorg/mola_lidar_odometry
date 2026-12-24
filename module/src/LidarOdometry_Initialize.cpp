@@ -281,6 +281,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     ASSERT_LE_(params_.observation_radius_quantile, 1.0);
     YAML_LOAD_OPT(params_, observation_radius_outlier_ratio, double);
     ASSERT_GE_(params_.observation_radius_outlier_ratio, 0.0);
+    YAML_LOAD_OPT(params_, observation_radius_layer, std::string);
     if (cfg.has("sparse_scan_refilter")) {
       params_.sparse_scan_refilter.initialize(cfg["sparse_scan_refilter"]);
     }

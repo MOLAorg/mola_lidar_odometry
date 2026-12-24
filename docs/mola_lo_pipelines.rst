@@ -470,10 +470,10 @@ points are farther apart than the cells and leave most of them empty, however go
 distance of a scan to its cells is over ``MOLA_CELLS_MAX_MEDIAN_MAHALANOBIS`` (2) sigmas, which is rare, their weight falls
 with the fourth power of the excess, and the points decide. For the same
 reason, ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (1.41 m, that of a GICP pairing) bounds what a cell adds to the covariance of the
-registration along the directions that it does not observe. Five more defaults differ from those of
+registration along the directions that it does not observe. Six more defaults differ from those of
 ``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
-``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10), ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50) and
-``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (``true``). Two environment
+``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10), ``MOLA_OBSERVATION_RADIUS_LAYER`` (``decimated_for_icp``),
+``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50) and ``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (``true``). Two environment
 variables select its blocks:
 
 - ``MOLA_CELLS_FEED``: ``keyframes`` (default), the cell layer gets the point map's keyframes only; ``between``, it also
@@ -889,6 +889,10 @@ Sensor inputs: LiDAR
 - ``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (Default: ``10`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`,
   ``0``, off, in the rest): The radius of a scan is at most this many times the 99.9 % quantile of the ranges of its
   points, so a few stray returns hundreds of meters away do not enlarge every parameter that depends on it.
+
+- ``MOLA_OBSERVATION_RADIUS_LAYER`` (Default: ``decimated_for_icp`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`,
+  empty in the rest): The layer of the filtered scan whose points define the observation radius. Empty: the first one with
+  points, by name.
 
 - ``MOLA_MINIMUM_RANGE_FILTER`` (Default: 3% of the estimated observation radius): Minimum range
   (L-infinity cube around ``base_link``) for 3D points used by ICP; intended to cut out points coming from
