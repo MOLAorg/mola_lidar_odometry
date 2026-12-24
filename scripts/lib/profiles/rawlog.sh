@@ -17,6 +17,9 @@ mola_lo_profile_resolve() {
   MOLA_INPUT_RAWLOG="$file"
   export MOLA_INPUT_RAWLOG
 
+  # Rawlogs are read as LiDAR alone:
+  mola_lo_use_point_map
+
   MOLA_LO_LAUNCH_FILE=lidar_odometry_from_rawlog.yaml
   MOLA_LO_CLI_INPUT=(--input-rawlog "$file")
 }

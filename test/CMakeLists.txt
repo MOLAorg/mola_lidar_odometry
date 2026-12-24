@@ -90,6 +90,15 @@ find_package(mola_metric_maps)
 find_package(mola_input_rosbag2)
 find_package(mola_state_estimation_simple)
 
+# The default pipeline needs mola::VoxelStatsMap. With an older mola, the tests
+# run the pipeline of the point map alone.
+set(DEFAULT_PIPELINE_YAML ${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-default.yaml)
+if(mola_metric_maps_FOUND AND mola_metric_maps_VERSION VERSION_LESS 3.8.0)
+  set(DEFAULT_PIPELINE_YAML ${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml)
+  # The tests that start a launch file, which has its own default:
+  set(LAUNCH_PIPELINE_ENV MOLA_ODOMETRY_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML})
+endif()
+
 # The re-level of the dual-layer local map, whose cell layer is a
 # mola::VoxelStatsMap (the test is compiled out without it):
 if(mola_metric_maps_FOUND)
@@ -102,7 +111,7 @@ endif()
 # ------------------------------------------------------------------------------
 if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
   ament_add_gtest(test_relocalization_request test_relocalization_request.cpp
-    ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-default.yaml
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
     ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
     ENV MOLA_PROFILER=false
   )
@@ -117,7 +126,7 @@ endif()
 # ------------------------------------------------------------------------------
 if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
   ament_add_gtest(test_module_lifetime test_module_lifetime.cpp
-    ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-default.yaml
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
     ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
     ENV MOLA_PROFILER=false
   )
@@ -133,7 +142,7 @@ endif()
 if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
   ament_add_gtest(test_robustness test_robustness.cpp
     TIMEOUT 600
-    ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-default.yaml
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
     ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
     ENV MOLA_PROFILER=false
   )
@@ -150,7 +159,7 @@ endif()
 if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
   ament_add_gtest(test_local_map_rebuild test_local_map_rebuild.cpp
     TIMEOUT 600
-    ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-default.yaml
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
     ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
     ENV MOLA_PROFILER=false
   )
@@ -179,7 +188,7 @@ if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND AND
     NO_DEFAULT_PATH)
   ament_add_gtest(test_initial_global_search test_initial_global_search.cpp
     TIMEOUT 900
-    ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-default.yaml
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
     ENV LO_STATE_ESTIM_SIMPLE_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
     ENV LO_STATE_ESTIM_SMOOTHER_YAML=${SMOOTHER_PARAMS_YAML}
     ENV MOLA_PROFILER=false
@@ -213,7 +222,6 @@ endif()
 #message(STATUS "mola_test_datasets : ${mola_test_datasets_DIR}")
 #message(STATUS "mola_metric_maps   : ${mola_metric_maps_DIR}")
 
-set(DEFAULT_PIPELINE_YAML ${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-default.yaml)
 set(DEFAULT_STATE_ESTIMATOR_YAML ${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml)
 
 # Test: from rawlog file, using KITTI fragment
@@ -330,6 +338,7 @@ function(mola_lo_add_cli_test NAME LAUNCH REFERENCE)
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO
     # The module under test, found before any other installed copy of it:
     ENV MOLA_MODULES_LIB_PATH=$<TARGET_FILE_DIR:mola_lidar_odometry>
+      ${LAUNCH_PIPELINE_ENV}
       ${ARG_ENV}
   )
 endfunction()
@@ -365,6 +374,7 @@ if(launch_testing_ament_cmake_FOUND AND EXISTS ${RSLIDAR_DATASET_FILE})
   add_launch_test(test_ros2_local_map_publishing.py
     TARGET test_ros2_local_map_publishing
     TIMEOUT 400
+    ENV ${LAUNCH_PIPELINE_ENV}
     ARGS "rosbag:=${RSLIDAR_DATASET_FILE}"
   )
 endif()

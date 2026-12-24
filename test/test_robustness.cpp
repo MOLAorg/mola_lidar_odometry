@@ -640,6 +640,51 @@ TEST(Robustness, MapSaveWhileProcessing)
   }
 }
 
+// A map saved with another pipeline may lack layers that this one uses: they
+// start empty, both if mapping continues and in localization-only mode.
+TEST(Robustness, LoadedMapWithoutAllTheLayers)
+{
+  // Requests are served from spinOnce():
+  const auto whileSpinning = [](Fixture & f, const auto & request) {
+    auto result = std::async(std::launch::async, request);
+    while (result.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) {
+      f.liodom->spinOnce();
+    }
+    const auto ret = result.get();
+    EXPECT_TRUE(ret.success) << ret.error_message;
+  };
+
+  const auto pipeline = mrpt::get_env<std::string>("LO_PIPELINE_YAML");
+  const auto pointsOnly = mrpt::system::extractFileDirectory(pipeline) + "/lidar3d-gicp.yaml";
+
+  std::string base;
+  {
+    set_env("LO_PIPELINE_YAML", pointsOnly);
+    Fixture f(true /*simplemap*/);
+    set_env("LO_PIPELINE_YAML", pipeline);
+    f.feedScans(0, kNumScans);
+    base = f.tmpBase + "_points";
+    whileSpinning(f, [&]() { return f.liodom->map_save(base); });
+  }
+  {
+    mp2p_icp::metric_map_t mm;
+    ASSERT_TRUE(mm.load_from_file(base + ".mm"));
+    ASSERT_EQ(mm.layers.size(), 1U);
+  }
+
+  for (const bool mapping : {true, false}) {
+    Fixture f;
+    f.liodom->params_.local_map_updates.enabled = mapping;
+    whileSpinning(f, [&]() { return f.liodom->map_load(base); });
+    f.feedScans(0, kNumScans);
+    f.expectTrackedPath(kNumScans / 2);
+
+    const auto last = f.liodom->estimatedTrajectory().rbegin()->second;
+    EXPECT_LT(mrpt::poses::CPose3D(last).distanceTo(pathPose(kNumScans - 1)), 0.05)
+      << "mapping=" << mapping;
+  }
+}
+
 // Settings changed from other threads (as a GUI does) apply while the LiDAR
 // worker and the executor thread run, and their readers see consistent values.
 TEST(Robustness, SettingsChangedWhileProcessing)
@@ -973,20 +1018,24 @@ TEST(Robustness, LocalMapDiagnosticsPointsKeyframeMap)
   const auto values = localMapDiagnostics();
   ::unsetenv("MOLA_LOCALMAP_CLASS");
 
-  EXPECT_EQ(values.at("num_layers"), "1");
   EXPECT_EQ(values.at("points.localmap"), "n/a");
   EXPECT_EQ(values.at("total_points"), "n/a");
 }
 
-// The default local map is an incremental points map, whose size is known.
+// The default local map is an incremental points map, whose size is known, and
+// a map of cells, which holds no points.
 TEST(Robustness, LocalMapDiagnosticsPointsDefault)
 {
   ::unsetenv("MOLA_LOCALMAP_CLASS");
   const auto values = localMapDiagnostics();
 
-  EXPECT_EQ(values.at("num_layers"), "1");
+  // Not with a mola older than the map of cells:
+  if (const auto cells = values.find("points.cells"); cells != values.end()) {
+    EXPECT_EQ(values.at("num_layers"), "2");
+    EXPECT_EQ(cells->second, "n/a");
+  }
   EXPECT_NE(values.at("points.localmap"), "n/a");
-  EXPECT_NE(values.at("total_points"), "n/a");
+  EXPECT_EQ(values.at("total_points"), values.at("points.localmap"));
 }
 
 // Registration is lost while the motion model still predicts; once the

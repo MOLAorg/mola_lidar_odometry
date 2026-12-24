@@ -180,17 +180,13 @@ restates the defaults of a few variables: renaming one of them, or changing its 
   end of each sweep) back to the sweep they describe. The knob is the ROS 1
   bag reader's per-sensor `time_offset` (rosbag1 launch and the CLI's rosbag1
   input); not available for ROS 2 bags or live input.
-  `MOLA_MINIMUM_ICP_QUALITY=0.40` (default 0.50): while the drone climbs, the
-  map lacks the new heights and the paired ratio drops below 0.50 on correct
-  registrations; rejecting them stalls the pose.
 - **mcd** (Multi-Campus Dataset, day sequences) has one bag per sensor and no `/tf`: the profile
   takes a sequence directory (or the Ouster bag) and finds the IMU bag next to it. Two rigs, told
   apart by the LiDAR bag name (`MCD_RIG=atv|hhs` forces it): NTU vehicle (OS1-128 + VN100) and
   KTH/TUHH hand-held (OS1-64 + VN200). base_link is the LiDAR (`os_sensor`); the IMU pose is the
   dataset's T_lidar_imu. `MOLA_LIDAR_TIME_OFFSET=-0.1` (clouds stamped at the end of the sweep).
   The VectorNav orientation output is z-down: neither used for leveling nor fused
-  (`MOLA_IMU_ATTITUDE_SIGMA=0`). Dual-cells map by default (`MOLA_MAP_MODE=default` for the point
-  map).
+  (`MOLA_IMU_ATTITUDE_SIGMA=0`).
 - **vbr** (Vision Benchmark in Rome) takes a sequence directory (preferring a
   merged `*_lio.bag`, else the upstream `<seq>_NN.bag` chunks) or bag files.
   No `/tf` in the bags: every pose is fixed from `vbr_calib.yaml`, identical
@@ -897,8 +893,8 @@ the map frame (centimeters to meters, degrees), so it is one tie-breaking
 residual against thousands of pairings. Where the scene does not constrain a
 rotation (yaw with few distinctive structures in view) ICP slides, and the slide
 enters the local map, which then agrees with the next wrong registrations. With
-`gyro_rotation_prior.enabled` (`pipelines/blocks/acceptance.yaml`, off by
-default; inert without IMU readings), `consumePendingImu()` integrates the bias-corrected gyroscope, in the
+`gyro_rotation_prior.enabled` (`pipelines/blocks/acceptance.yaml`; on in the
+dual map pipeline, the default one, off in the rest; inert without IMU readings), `consumePendingImu()` integrates the bias-corrected gyroscope, in the
 vehicle frame, into `state_.gyro_attitude` (restarted on reading gaps), and
 `applyGyroRotationPrior()` sets the rotation of the ICP initial guess and prior
 to the last registered pose times the gyroscope rotation since then, replacing
@@ -910,13 +906,14 @@ Ground robot, map-less, smoother with gyro-only preintegration: a 100 s yaw slid
 run without degeneracy unchanged. Default-on check: Oxford Spires 13 sequences x 3
 starts APE geomean 0.98-0.99 (simple and smoother; it also removed one divergent
 run), GrandTour 10 missions neutral (0.998 / 1.004).
-Back to OFF by default after an A/B on 37 IMU sequences (same build, prior on / off, two start
+It was OFF by default everywhere until the clock check below, after an A/B on 37 IMU sequences (same build, prior on / off, two start
 offsets): hand-held in a large building x0.42-0.67 APE (smoother), Oxford and GrandTour neutral,
 a few sequences worse (up to x1.8), and a private hand-held rig (MEMS gyro bias ~0.7 deg/s at
 rest, no bias source) broken on 8/8 sequences (x6 to x1400 APE; maps with doubled walls,
 1.2-2.7x the occupied voxels). Raising `sigma_deg_per_s` to 5 removes most of the
 harm but also most of the gains. The prior uses raw readings unless an IMU bias source is active
 (at the time, only the smoother's `imu_bias_tracking`, off by default); turning that on did not fix the rig.
+Its cause was a delay between the stamps of its two sensors, not the bias: with it corrected, the prior helps there too.
 Refusing whole registrations on a LIO vs gyro
 disagreement instead was tried and dropped: a sliding window only bounds the
 drift rate, longer ones need the gyro bias first, and without a gyro-aware
@@ -1373,17 +1370,11 @@ at about +21% per scan.
 `blocks/observations-gicp.yaml` sets the ICP stage's rule from
 `MOLA_DECIMATE_METHOD_ICP`, whose `$define` default is `MOLA_DECIMATE_METHOD`, so
 setting only the latter still changes both stages (and
-`lidar3d-default-voxelavg.yaml` still does). The Oxford Spires and FoMo
-profiles set the ICP stage to one point per 1 m voxel, closest to the voxel
-average when `MOLA_ICP_POINTS=keypoints`; the map stage is unchanged.
-`MOLA_ICP_POINTS=default` restores their previous ICP layer exactly. Its profile
-default depends on the map mode: `keypoints` with `MOLA_MAP_MODE=default`, but
-`default` with `MOLA_MAP_MODE=dual-cells`, the profile default (the measured
-dual cells setup keeps the previous ICP layer). Keep both selectors working:
-benchmark rows that force the defaults use them. Not a pipeline
-default: the same ICP layer breaks the GrandTour stair and arc missions. KITTI
-keeps its layer: with the LiDAR-only smoother, keypoint layers coarser than 1 m
-slip at a sharp turn exit on one sequence, with no voxel size at a safe margin. A pipeline that
+`lidar3d-default-voxelavg.yaml` still does). One point per 1 m voxel, closest to
+the voxel average, was tried for the ICP stage of the point map: better on Oxford
+Spires and FoMo, but it breaks the GrandTour stair and arc missions, and on KITTI
+layers coarser than 1 m slip at a sharp turn exit on one sequence. The dual map
+gives those points to the cells instead, and the GICP stage keeps its own. A pipeline that
 folds both stages into one filter (`lidar3d-gicp-single-filter.yaml`) has a
 single rule and ignores `MOLA_DECIMATE_METHOD_ICP`.
 
@@ -1802,7 +1793,7 @@ pipeline YAML, not read directly in C++.)
 | `MOLA_LO_DEBUG_ICP_QUALITY` | bool | false | `module/src/LidarOdometry_ProcessScan.cpp` | Trace ICP quality metrics per scan |
 | `MOLA_ICP_PRIOR_WEIGHT` | double | 1.0 (no change) | `pipelines/lidar3d-gicp.yaml` | Multiplies the information matrix of the pose prior handed to the ICP solver. The prior is one residual against as many residuals as there are pairings, so at unit weight it breaks ties rather than constraining anything. Raise it where the motion source is worth more than a single point pairing |
 | `MOLA_MAX_REGISTRATION_MAHALANOBIS` | double | 0 (off) | `pipelines/lidar3d-gicp.yaml` | Largest distance, in sigmas of the state estimator's predicted pose covariance, that a registration may sit from that prediction and still be accepted. Only meaningful if the estimator reports an honest covariance: a filter whose covariance is dominated by a constant floor can make the statistic poorly reflect the actual prediction error. A rejection here does not count as a bad ICP, so it cannot trigger the sustained-failure recovery path |
-| `MOLA_GYRO_ROTATION_PRIOR` / `_SIGMA_DEG` / `_SIGMA_DEG_PER_S` | bool / double / double | false / 0.05 / 0.5 | `pipelines/blocks/acceptance.yaml` | ICP prior rotation from the last registered pose and the gyroscope (see "Gyroscope rotation prior for ICP") |
+| `MOLA_GYRO_ROTATION_PRIOR` / `_SIGMA_DEG` / `_SIGMA_DEG_PER_S` | bool / double / double | false (dual map: true) / 0.05 / 0.5 | `pipelines/blocks/acceptance.yaml` | ICP prior rotation from the last registered pose and the gyroscope (see "Gyroscope rotation prior for ICP") |
 | `MOLA_GYRO_ROTATION_PRIOR_CHECK_CLOCK` / `_MAX_CLOCK_DELAY` | bool / double | true / 0.025 | `pipelines/blocks/acceptance.yaml` | Use the prior only if the LiDAR and gyroscope stamps agree within this many seconds, measured online (same section) |
 | `MOLA_LO_REG_GATE_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path to a TSV dump, one row per scan: correction, predicted and ICP sigmas, and the Mahalanobis statistic, for choosing the threshold above from data. Same idiom as `MOLA_LO_MAP_GATE_LOG` |
 | `MOLA_LO_PRIOR_DIAG_LOG` | string | (empty = off) | `module/src/LidarOdometry_ProcessScan.cpp` | Path (`%p` = process id) to a CSV dump, one row per registration: prior and pairing information, solver chi-square, prior residual, registration covariance |
@@ -1924,30 +1915,37 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `MRPT_VERSION >= 0x030700` (YAML printer quotes strings) | `LidarOdometry_ProcessScan.cpp` (`yamlVectorString()`) | MRPT | 3.7.0 | 2026-12-16 | no: humble (3.6.4), jazzy (3.6.2) |
 | `__has_include(<mp2p_icp/keyframe_metadata.h>)`, `MP2P_ICP_HAS_KEYFRAME_METADATA` | `LidarOdometry_{ProcessScan,LocalMapRebuild}.cpp`, `SimplemapLeveling.cpp` | mp2p_icp | 3.3.0 | 2026-11-30 | no: humble (3.2.1), jazzy (3.1.0) |
 | `__has_include(<mola_metric_maps/VoxelStatsMap.h>)` (`MOLA_LO_TEST_HAS_VOXEL_STATS_MAP`) and `VoxelStatsMap` deriving from `mp2p_icp::MetricMapMergeCapable` (the test skips otherwise) | `test_map_frame_relevel.cpp` (`CellLayerMovesWithThePoints`) | mola_metric_maps | the release after 3.8.0 | 2026-12-11 | no: not released yet |
+| `mola_metric_maps_VERSION VERSION_LESS 3.8.0` (the tests then run `lidar3d-gicp.yaml` instead of the default pipeline) | `test/CMakeLists.txt` | mola_metric_maps | 3.8.0 | 2026-12-12 | no: humble (3.6.0) |
 
-## Cells pipeline (`lidar3d-cells.yaml`, experimental)
+## Cells pipelines: the default dual map, and `lidar3d-cells.yaml` (experimental)
 
 Local map `mola::VoxelStatsMap` (layer `cells`) matched by `mp2p_icp::Matcher_VoxelCell`, scan
 side `point_covs` (`FilterPointCovariances` in `observations_filter_2nd_pass`); everything else is
-the GICP pipeline's blocks, with the map insertion gate overridden to 0.2 m / 2 deg. The shipped
-pipelines do not import any of these files.
-`lidar3d-gicp-dual-cells.yaml` keeps the GICP point map and adds the cell layer as a second
-cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25) sets its share. In both pipelines
+the GICP pipeline's blocks, with the map insertion gate overridden to 0.2 m / 2 deg.
+`lidar3d-gicp-dual-cells.yaml`, which **`lidar3d-default.yaml` points to**, keeps the GICP point map and
+adds the cell layer as a second cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25) sets its share, and
+`MOLA_CELLS_GAUSSIAN_WEIGHT` (0.28) that of the cells without a plane relative to it (a planeless cell is
+wide: with the same weight, it holds the scan where the surface is not known). In both pipelines
 `MOLA_CELLS_LOW_SUPPORT=drop` withholds cells fed by fewer than
 `MOLA_CELLS_LOW_SUPPORT_MIN_RINGS` (2) rings (default `none`), and cells fed by fewer than
 `MOLA_CELLS_THIN_RINGS` rings (3 in the dual pipeline, 0 = off in the cells one) are paired as
 Gaussians without information along the elevation. Two env-selected blocks:
-`MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between}.yaml`: keyframes only, or also
+`MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between}.yaml`: keyframes only, the default, or also
 every 0.2 m / 2 deg via `insert_observation_between_keyframes`) and `MOLA_CELLS_SCAN_SIDE`
-(`blocks/cells-dual-scan-{points,point_covs,keypoints}.yaml`; `point_covs` computes the covariances on
-`decimated_for_icp` after the GICP `observation` layer is filled from it; `keypoints` adds its own scan layer
-`decimated_for_cells`, 1 m voxels, closest to the voxel average, from a 0.25 m layer `cells_keypoints_fine`, which
-`MOLA_CELLS_MAP_INPUT_LAYER` can also select as the cells' map input).
-The Oxford Spires, FoMo and GrandTour profiles run it by default (`MOLA_MAP_MODE=dual-cells`:
-feed `between`, no neighbor fallback, `keypoints`, map input `cells_keypoints_fine`; there
-`MOLA_ICP_POINTS` defaults to `default`). `MOLA_MAP_MODE=default` restores the single point map
-pipeline exactly; like `MOLA_ICP_POINTS`, keep it working (benchmark rows force the defaults).
+(`blocks/cells-dual-scan-{keypoints,points,point_covs}.yaml`; `keypoints`, the default, adds its own scan layer
+`decimated_for_cells`, 1 m voxels, closest to the voxel average, from the 0.25 m layer `cells_keypoints_fine` of
+`blocks/cells-dual-map-input.yaml`; `point_covs` computes the covariances on
+`decimated_for_icp` after the GICP `observation` layer is filled from it). The cells are fed from
+`cells_keypoints_fine` in the three (`MOLA_CELLS_MAP_INPUT_LAYER`): from a sparser layer, keypoints fall in cells
+that never form.
+Its `$define` block sets the defaults that differ from `lidar3d-gicp.yaml` (acceptance threshold 0.25, gyroscope
+rotation prior, stray-return limit, 50 ICP iterations without a motion model). Two helpers of
+`dataset-profile.sh` depart from it, only where measured: `mola_lo_use_point_map` (LiDAR alone: KITTI, KITTI-360,
+Paris-LuCo, rawlog; and Ouster Rev8, whose defaults were measured with it) and `mola_lo_use_strong_cells`
+(Oxford Spires, BotanicGarden, MCD, VBR: cells fed between keyframes too, at full weight). To compare maps on one
+dataset, force `MOLA_ODOMETRY_PIPELINE_YAML`.
 There is deliberately no fallback when the installed mola lacks `VoxelStatsMap`: the run fails
 instead of silently using another map mode (see the release coupling row in "Compatibility gates").
-On GrandTour the point map stays `MOLA_LOCALMAP_CLASS` (IncrementalPointCloud); the cells are a
-second layer.
+The point map stays `MOLA_LOCALMAP_CLASS` (IncrementalPointCloud by default); the cells are a second layer.
+A loaded map may lack that layer (saved with another pipeline): `createMissingLocalMapLayers()` creates it empty,
+and `Matcher_VoxelCell` (mp2p_icp > 3.4.0) skips an empty map, without counting its points as unpaired.

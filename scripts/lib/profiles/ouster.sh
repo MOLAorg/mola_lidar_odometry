@@ -90,6 +90,8 @@ mola_lo_ouster_rev8_defaults() {
   : "${MOLA_DESKEW_METHOD:=MotionCompensationMethod::IMU}"
   : "${MOLA_LO_INITIAL_LOCALIZATION_METHOD:=InitLocalization::PitchAndRollFromIMU}"
   : "${MOLA_LOCALMAP_CLASS:=mola::IncrementalPointCloud}"
+  # These defaults were measured with the point map alone:
+  mola_lo_use_point_map
   : "${MOLA_MINIMUM_ICP_QUALITY:=0.3}"
   : "${MOLA_NAVSTATE_IMU_PROPAGATION:=true}"
   if [ "$MOLA_NAVSTATE_IMU_PROPAGATION" = true ]; then

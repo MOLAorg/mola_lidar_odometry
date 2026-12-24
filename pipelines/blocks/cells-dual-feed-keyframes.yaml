@@ -9,7 +9,7 @@ insert_observation_into_local_map:
     - class_name: mp2p_icp_filters::FilterMerge
       params:
         name: "FilterMerge (map into cells)"
-        input_pointcloud_layer: "${MOLA_CELLS_MAP_INPUT_LAYER|decimated_for_map}"
+        input_pointcloud_layer: "${MOLA_CELLS_MAP_INPUT_LAYER|cells_keypoints_fine}"
         target_layer: "${MOLA_CELLS_LAYER_NAME|cells}"
         input_layer_in_local_coordinates: true
         robot_pose: [robot_x, robot_y, robot_z, robot_yaw, robot_pitch, robot_roll]

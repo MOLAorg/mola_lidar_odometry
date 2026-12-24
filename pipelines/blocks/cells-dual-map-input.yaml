@@ -1,0 +1,16 @@
+# =====================================================================================
+# Pipeline block: lidar3d-gicp-dual-cells.yaml, the scan layer the cells are fed from
+#
+# One point per MOLA_CELLS_KEYPOINT_FINE_VOXEL (0.25 m) voxel, the one closest to the
+# voxel average. MOLA_CELLS_MAP_INPUT_LAYER selects another layer for the cells.
+# =====================================================================================
+
+observations_filter_1st_pass:
+  $append:
+    - class_name: mp2p_icp_filters::FilterDecimateVoxels
+      params:
+        name: "FilterDecimateVoxels (cells keypoints, fine)"
+        input_pointcloud_layer: "deskewed"
+        output_pointcloud_layer: "cells_keypoints_fine"
+        voxel_filter_resolution: ${MOLA_CELLS_KEYPOINT_FINE_VOXEL|0.25} # [m]
+        decimate_method: DecimateMethod::ClosestToAverage

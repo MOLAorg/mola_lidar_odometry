@@ -21,6 +21,9 @@ mola_lo_profile_resolve() {
   KITTI_SEQ="$seq"
   export KITTI_SEQ
 
+  # As in KITTI, the same sensor and kind of drive:
+  mola_lo_use_point_map
+
   MOLA_LO_LAUNCH_FILE=lidar_odometry_from_kitti360.yaml
   MOLA_LO_CLI_INPUT=(--input-kitti360-seq "$seq")
 }

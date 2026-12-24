@@ -30,6 +30,8 @@ from sensor_msgs.msg import PointCloud2
 # The ROS 2 bridge appends "_points" to point cloud topics:
 LOCAL_MAP_TOPIC = '/lidar_odometry/localmap_points'
 POSE_TOPIC = '/lidar_odometry/pose'
+# Only set if the default one cannot run here:
+PIPELINE = os.environ.get('MOLA_ODOMETRY_PIPELINE_YAML', '')
 LIDAR_TOPIC = '/rslidar_points'
 
 
@@ -92,6 +94,7 @@ def generate_test_description(publish_local_map):
             'use_mola_gui': 'False',
             'use_diagnostic_aggregator': 'False',
             'publish_local_map': publish_local_map,
+            **({'mola_lo_pipeline': PIPELINE} if PIPELINE else {}),
         }.items())
 
     return launch.LaunchDescription([

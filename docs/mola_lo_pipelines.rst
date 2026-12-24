@@ -17,8 +17,8 @@ Basically, the whole design about how many **local map layers** exist, the point
 **ICP matchers and optimizers**, etc. can be changed from this YAML file, without the need to touch the code or recompile.
 Users can design new systems by learning how to modify the provided pipeline files.
 
-The best way to understand the different parts of this file is to browse the YAML file of :ref:`the default GICP pipeline <mola_3d_gicp_pipeline>`
-provided for 3D LiDARs. Most of the times, comments in the YAML are self-explanatory.
+The best way to understand the different parts of this file is to browse the YAML file of :ref:`the GICP pipeline <mola_3d_gicp_pipeline>`,
+the base of :ref:`the default one <mola_3d_dual_pipeline>` for 3D LiDARs. Most of the times, comments in the YAML are self-explanatory.
 The 3D pipeline files are short: each one lists the :ref:`pipeline blocks <mola_lo_pipeline_blocks>` it is made of,
 and each block holds one part of the configuration (sensor inputs, ICP, local map, ...).
 In case of doubts, do not hesitate to `open an issue <https://github.com/MOLAorg/mola/issues>`_ to ask.
@@ -38,7 +38,7 @@ In case of doubts, do not hesitate to `open an issue <https://github.com/MOLAorg
    :icon: checklist
 
    All MOLA-LO :ref:`GUI applications <mola_lo_apps>` default to the symlink ``lidar3d-default.yaml``, which at present
-   points to the :ref:`3D LiDAR GICP pipeline <mola_3d_gicp_pipeline>`
+   points to the :ref:`3D LiDAR GICP pipeline with a dual map <mola_3d_dual_pipeline>`
    defined below. To use the alternative 2D pipeline or any other custom pipeline, please set the corresponding environment
    variable before invoking the :ref:`GUI application <mola_lo_apps>` (or derive your own script by copying and modifying the provided ones).
    For example:
@@ -61,7 +61,7 @@ Essential parameters (start here)
 
 Most users only need the ``MOLA_*`` variables below; the rest of this page documents
 the individual pipeline blocks and the knobs of each one. Defaults are those of the
-shipped launch files and :ref:`3D GICP pipeline <mola_3d_gicp_pipeline>`, unless noted otherwise.
+shipped launch files and :ref:`default 3D pipeline <mola_3d_dual_pipeline>`, unless noted otherwise.
 
 .. list-table::
    :header-rows: 1
@@ -72,8 +72,8 @@ shipped launch files and :ref:`3D GICP pipeline <mola_3d_gicp_pipeline>`, unless
      - What it changes
    * - ``MOLA_ODOMETRY_PIPELINE_YAML``
      - ``lidar3d-default.yaml``
-     - Pipeline file to use (see the dropdown above). Some dataset launchers select another one
-       (e.g. ``mola-lo-gui-oxford-spires``). See :ref:`mola_icp_pipelines_summary`.
+     - Pipeline file to use (see the dropdown above). Set it to ``lidar3d-gicp.yaml`` for the point
+       map alone. See :ref:`mola_icp_pipelines_summary`.
    * - ``MOLA_LIDAR_TOPIC``, ``MOLA_IMU_TOPIC``
      - ``/ouster/points``, ``/imu``
      - ROS topics of the LiDAR and the IMU, for ROS bags and live ROS 2 input.
@@ -97,7 +97,7 @@ shipped launch files and :ref:`3D GICP pipeline <mola_3d_gicp_pipeline>`, unless
        ``mola::KeyframePointCloudMap`` uses ``MOLA_LOCAL_MAP_MAX_SIZE`` instead.
        See :ref:`details <mola_lo_incremental_map_params>`.
    * - ``MOLA_MINIMUM_ICP_QUALITY``
-     - ``0.50`` (``0.25`` in the ICP and NDT pipelines)
+     - ``0.25`` (``0.50`` in the GICP pipeline without cells)
      - Minimum ICP quality, in [0, 1], to accept a registration. A rejected scan is not added to the
        map, and the pose follows the motion model prediction, if any.
        See :ref:`mola_lo_pipeline_general_options`.
@@ -152,12 +152,18 @@ Remember that the accompanying ``.simplemap`` file will always contain a keyfram
 independent of the local map type used for ICP.
 
 To use a prepared ``.mm`` map for localization, ensure it contains a layer named ``localmap`` with the **exact C++ class** listed below.
+Any other layer of the pipeline that the file lacks (e.g. the ``cells`` layer of the default one, in maps saved with
+another pipeline) starts empty, and does not take part in the registration while it is.
 
 +-----------------------+---------------------------------------------------------+---------------------------------------------+
 | Pipeline config file  | Local map type and layer name                           | ICP algorithm                               |
 +=======================+=========================================================+=============================================+
+| ``lidar3d-gicp-``     | The point cloud of ``lidar3d-gicp.yaml`` (layer:        | Generalized ICP (“cov-to-cov”) with the     |
+| ``dual-cells.yaml``   | ``localmap``), plus a voxel map of surface statistics   | points and with the planes and Gaussians    |
+|    (Default)          | (``mola::VoxelStatsMap``, layer: ``cells``)             | of the cells, in one solve                  |
++-----------------------+---------------------------------------------------------+---------------------------------------------+
 | ``lidar3d-gicp.yaml`` | Incremental 3D point cloud with a voxel-hash index      | Generalized ICP (“cov-to-cov”)              |
-|    (Default)          | (``mola::IncrementalPointCloud``, layer: ``localmap``)  |                                             |
+|                       | (``mola::IncrementalPointCloud``, layer: ``localmap``)  |                                             |
 |                       |                                                         |                                             |
 |                       | Alternatively, keyframe-based 3D point clouds           |                                             |
 |                       | (:ref:`doxid-classmola_1_1_keyframe_point_cloud_map`),  |                                             |
@@ -182,7 +188,8 @@ ____________________________________________
 
 1. Generalized ICP (GICP) pipeline for 3D LiDAR (``lidar3d-gicp.yaml``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-This is the **default and recommended configuration** for most common sensor setups and environments.
+This is the base of the :ref:`default pipeline <mola_3d_dual_pipeline>`, which adds a second map next to it: everything
+below applies to both.
 
 This pipeline keeps a local point cloud map around the vehicle (see :ref:`gicp_localmap_class` below), and exploits the
 Generalized ICP algorithm :cite:`segal2009gicp`.
@@ -257,9 +264,7 @@ or from a ROS 2 launch file:
    MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap \
    ros2 launch mola_lidar_odometry ros2-lidar-odometry.launch.py [...]
 
-Note that ``lidar3d-gicp.yaml`` is already the default pipeline, so
-``MOLA_ODOMETRY_PIPELINE_YAML`` only needs to be set for the dataset wrappers
-that default to another one (e.g. ``mola-lo-gui-oxford-spires``).
+Without ``MOLA_ODOMETRY_PIPELINE_YAML``, the same class is used for the point map of the default pipeline.
 
 .. note::
 
@@ -293,7 +298,7 @@ ____________________________________________
 2. ICP pipeline for 3D LiDAR (``lidar3d-icp.yaml``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 This was the **reference configuration** used for most examples in the MOLA-LO paper :cite:`blanco2025mola_lo`,
-and should work great out of the box for most common situations, although the newer pipeline :ref:`lidar3d-gicp.yaml <mola_3d_gicp_pipeline>`
+and should work great out of the box for most common situations, although the newer pipeline :ref:`lidar3d-gicp-dual-cells.yaml <mola_3d_dual_pipeline>`
 is now the default and recommended in general.
 
 As described in the paper :cite:`blanco2025mola_lo`, this pipeline defines a **voxel-based 3D point-cloud local map**,
@@ -422,34 +427,71 @@ paired by their full covariance and without information along the elevation of t
 to spin around a nearly vertical axis; it needs releases of mp2p_icp and mola after 3.4.0 and 3.8.0, older ones ignore
 it); see the block files for the rest.
 
-``lidar3d-gicp-dual-cells.yaml`` keeps the GICP point map and adds the cell layer next to it, as a second cov2cov
-block in the same solve. A metric cell pairing carries 10-20x the information of a GICP one, so its share is set with
-``MOLA_CELLS_WEIGHT`` (default 0.25). Two environment variables select its blocks:
-
-- ``MOLA_CELLS_FEED``: ``keyframes`` (default), the cell layer gets the point map's keyframes only; ``between``, it also
-  gets a scan every 0.2 m / 2 deg between them (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``,
-  ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point map keeps its keyframe spacing.
-- ``MOLA_CELLS_SCAN_SIDE``: ``points`` (default), the decimated scan points; ``point_covs``, the same points with their
-  2 m k-NN covariances; ``keypoints``, a scan layer of its own (``decimated_for_cells``): one point per 1 m voxel
-  (``MOLA_CELLS_KEYPOINT_VOXEL``), the representative closest to the voxel average, chosen among those of a 0.25 m
-  grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``, layer ``cells_keypoints_fine``): evenly spread points from the middle of
-  their voxels, rather than the first point of each voxel in scan order. ``MOLA_CELLS_MAP_INPUT_LAYER`` set to
-  ``cells_keypoints_fine`` also feeds the cells from that 0.25 m layer.
-
-The Oxford Spires, FoMo, GrandTour, BotanicGarden, Newer College and VBR dataset profiles run this
-pipeline by default, with ``MOLA_CELLS_FEED=between``,
-``MOLA_CELLS_NEIGHBOR_FALLBACK=false``, ``MOLA_CELLS_SCAN_SIDE=keypoints`` and
-``MOLA_CELLS_MAP_INPUT_LAYER=cells_keypoints_fine``; on those profiles, ``MOLA_MAP_MODE=default`` restores the single
-point map pipeline (``dual-cells``, the profile default, selects this one). The dual cells pipeline needs a mola
-built with ``mola::VoxelStatsMap`` (against an ``mp2p_icp`` with ``NearestCellCapable``); without it, those profiles
-fail rather than falling back, so mp2p_icp, mola and mola_lidar_odometry are released together.
-
 .. dropdown:: YAML listing
     :icon: code-review
 
     File: `mola_lidar_odometry/pipelines/lidar3d-cells.yaml <https://github.com/MOLAorg/mola_lidar_odometry/blob/develop/pipelines/lidar3d-cells.yaml>`_
 
     .. literalinclude:: ../../../mola_lidar_odometry/pipelines/lidar3d-cells.yaml
+       :language: yaml
+
+|
+
+____________________________________________
+
+|
+
+.. _mola_3d_dual_pipeline:
+
+6. GICP with a dual map (``lidar3d-gicp-dual-cells.yaml``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+This is the **default configuration** for 3D LiDARs, and the recommended one with an IMU: ``lidar3d-default.yaml``
+points to it. It keeps the point map of :ref:`lidar3d-gicp.yaml <mola_3d_gicp_pipeline>`, with all its options, and adds
+the cell layer of :ref:`lidar3d-cells.yaml <mola_lo_cells_pipeline>` next to it, as a second cov2cov block in the same
+solve. The points keep the detail; the cells, which average many scans, hold the long flat surfaces that define the
+vertical and the heading.
+
+With the **LiDAR alone** it depends on the place: over 12 sequences run without their IMU, its error was clearly lower on
+three and clearly higher on five, and higher on long drives. The profiles for LiDAR alone (KITTI, KITTI-360, Paris-LuCo and
+rawlogs) use the point map. To select it for any other input:
+
+.. code-block:: bash
+
+   MOLA_ODOMETRY_PIPELINE_YAML=$(ros2 pkg prefix mola_lidar_odometry)/share/mola_lidar_odometry/pipelines/lidar3d-gicp.yaml \
+   mola-lo-gui-rosbag2 /path/to/dataset.mcap
+
+A metric cell pairing carries 10-20x the information of a GICP one, so its share is set with ``MOLA_CELLS_WEIGHT``
+(default 0.25), and that of the cells without a plane, relative to it, with ``MOLA_CELLS_GAUSSIAN_WEIGHT`` (default
+0.28). By default a point whose own cell is not active stays unpaired (``MOLA_CELLS_NEIGHBOR_FALLBACK=false``) and
+each pair weighs the same however many there are (``MOLA_CELLS_PAIRS_REF=0``). Four more defaults differ from those of
+``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
+``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10) and ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50). Two environment
+variables select its blocks:
+
+- ``MOLA_CELLS_FEED``: ``keyframes`` (default), the cell layer gets the point map's keyframes only; ``between``, it also
+  gets a scan every 0.2 m / 2 deg between them (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``,
+  ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point map keeps its keyframe spacing.
+- ``MOLA_CELLS_SCAN_SIDE``: ``keypoints`` (default), a scan layer of its own (``decimated_for_cells``): one point per
+  1 m voxel (``MOLA_CELLS_KEYPOINT_VOXEL``), the representative closest to the voxel average, chosen among those of a
+  0.25 m grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``, layer ``cells_keypoints_fine``): evenly spread points from the
+  middle of their voxels, rather than the first point of each voxel in scan order; ``points``, the decimated scan
+  points; ``point_covs``, the same points with their 2 m k-NN covariances. The cells are fed from that 0.25 m layer in
+  the three cases (``MOLA_CELLS_MAP_INPUT_LAYER``).
+
+These weights are low on purpose: with more, the cells can pull the registration off on hand-held sensors that move
+fast close to the surfaces. In wide places a higher weight is more accurate: the Oxford Spires, BotanicGarden, MCD and
+VBR profiles set ``MOLA_CELLS_FEED=between``, ``MOLA_CELLS_GAUSSIAN_WEIGHT=1`` and ``MOLA_CELLS_PAIRS_REF=3000``.
+
+It needs a mola built with ``mola::VoxelStatsMap`` (against an ``mp2p_icp`` with ``NearestCellCapable``); without it,
+the start fails rather than falling back, so mp2p_icp, mola and mola_lidar_odometry are released together.
+``mp2p_icp`` <= 3.4.0 ignores ``MOLA_CELLS_GAUSSIAN_WEIGHT``.
+
+.. dropdown:: YAML listing
+    :icon: code-review
+
+    File: `mola_lidar_odometry/pipelines/lidar3d-gicp-dual-cells.yaml <https://github.com/MOLAorg/mola_lidar_odometry/blob/develop/pipelines/lidar3d-gicp-dual-cells.yaml>`_
+
+    .. literalinclude:: ../../../mola_lidar_odometry/pipelines/lidar3d-gicp-dual-cells.yaml
        :language: yaml
 
 |
@@ -790,7 +832,8 @@ Sensor inputs: LiDAR
   scans (fewer on slow, smooth platforms), with no registration failure, including the sequence
   where a fixed 1 of 3 or 1 of 4 broke. That is fewer scans than the safe fixed setting (1 of 2).
 
-- ``MOLA_GYRO_ROTATION_PRIOR`` (Default: ``false``): ICP pose prior rotation from the gyroscope:
+- ``MOLA_GYRO_ROTATION_PRIOR`` (Default: ``true`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`, ``false`` in the rest):
+  ICP pose prior rotation from the gyroscope:
   the last registered pose rotated by the gyroscope rotation since then, with sigma
   ``MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG`` (Default: ``0.05`` [deg]) plus
   ``MOLA_GYRO_ROTATION_PRIOR_SIGMA_DEG_PER_S`` (Default: ``0.5`` [deg/s]) times the interval. It
@@ -802,8 +845,15 @@ Sensor inputs: LiDAR
   Measured with an IMU on 37 sequences (hand-held, legged and wheeled): it lowered the error of
   hand-held runs in a large building by up to 60%, was neutral on most others, and made a few
   worse (up to x1.8). On a hand-held rig with a MEMS gyroscope biased by ~0.7 deg/s and no bias
-  source, it bent the whole trajectory (meters of error, doubled walls). Enable it for IMUs with a
-  small or estimated bias.
+  source, it bent the whole trajectory (meters of error, doubled walls): that was the delay between the clocks of
+  its two sensors, not the bias, and is what the check below is for.
+
+  With ``MOLA_GYRO_ROTATION_PRIOR_CHECK_CLOCK`` (Default: ``true``), the rotations of the first scans are compared
+  with the gyroscope for a range of delays between both sensors. If they disagree by more than
+  ``MOLA_GYRO_ROTATION_PRIOR_MAX_CLOCK_DELAY`` (Default: ``0.025`` [s]) the prior is not used, and a warning tells
+  the delay: correct the stamps of one of the two sensors, since the de-skew suffers from it too. Until there is an
+  answer, usually in the first seconds of motion, the prior is only used at rest or in a steady turn, where a delay
+  does not matter.
 
 - ``MOLA_LO_PRIOR_COV_FROM_INNOVATION`` (Default: ``false``): builds the covariance of the ICP
   pose prior from the running statistics of the prior-free innovation (the registration the
@@ -824,6 +874,10 @@ Sensor inputs: LiDAR
 
 - ``MOLA_ABS_MIN_SENSOR_RANGE`` (Default: ``5.0`` [m]): Absolute minimum for the otherwise
   automatically detected observation radius (see ``ESTIMATED_OBSERVATION_RADIUS``).
+
+- ``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (Default: ``10`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`,
+  ``0``, off, in the rest): The radius of a scan is at most this many times the 99.9 % quantile of the ranges of its
+  points, so a few stray returns hundreds of meters away do not enlarge every parameter that depends on it.
 
 - ``MOLA_MINIMUM_RANGE_FILTER`` (Default: 3% of the estimated observation radius): Minimum range
   (L-infinity cube around ``base_link``) for 3D points used by ICP; intended to cut out points coming from
@@ -981,12 +1035,12 @@ General options
   or permanently disabled when using MOLA-LO for localization from a prebuilt map.
 
 - ``MOLA_LOAD_MM`` (Default: none): Path to a metric map (``*.mm``) file with a prebuilt metric map to load at startup.
-  Useful for multisession mapping or localization-only mode.
+  Useful for multisession mapping or localization-only mode. Layers that the pipeline uses and the file lacks start empty.
 
 - ``MOLA_SAVE_MM`` (Default: none): If set to a non-empty path, the final local metric map is saved to a ``*.mm`` file
   at the end of the session.
 
-- ``MOLA_MINIMUM_ICP_QUALITY`` (Default: ``0.50``): Minimum quality (from ``mp2p_icp`` quality evaluators), in the
+- ``MOLA_MINIMUM_ICP_QUALITY`` (Default: ``0.25``; ``0.50`` in ``lidar3d-gicp.yaml``): Minimum quality (from ``mp2p_icp`` quality evaluators), in the
   range [0, 1], to consider an ICP optimization valid.
 
 - ``MOLA_START_ACTIVE`` (Default: ``true``): If set to ``false``, the odometry pipeline will ignore incoming observations
@@ -1127,12 +1181,8 @@ Observation filter pipeline
   ``RandomPoint``).
 
 - ``MOLA_DECIMATE_METHOD_ICP`` (Default: the value of ``MOLA_DECIMATE_METHOD``; GICP pipeline only): The same, for the
-  ICP stage alone. With ``MOLA_ICP_POINTS=keypoints``, the Oxford Spires and FoMo profiles set it to
-  ``ClosestToAverage`` with a 1 m ICP voxel: ``FirstPoint`` keeps the first point of each voxel in the sensor's order,
-  a sample biased towards where the sweep enters the voxel. ``MOLA_ICP_POINTS=default`` restores their previous ICP
-  layer. Which one the profile picks depends on the map mode: ``keypoints`` with ``MOLA_MAP_MODE=default``, and
-  ``default`` with ``MOLA_MAP_MODE=dual-cells``, which is the profile default (the measured dual cells setup keeps the
-  previous ICP layer).
+  ICP stage alone. ``FirstPoint`` keeps the first point of each voxel in the sensor's order, a sample biased towards
+  where the sweep enters the voxel.
 
 - ``MOLA_DECIMATED_POINTS_MAP`` (Default: ``10000``; GICP pipeline only): Target point count for the cloud inserted
   into the local map after adaptive decimation.
@@ -1144,7 +1194,11 @@ Observation filter pipeline
 ICP settings
 ^^^^^^^^^^^^^^^^^^^^^^
 
-- ``MOLA_MAX_ICP_ITERATIONS`` (Default: ``25``): Maximum number of ICP iterations per scan.
+- ``MOLA_MAX_ICP_ITERATIONS`` (Default: ``16`` in the GICP pipelines): Maximum number of ICP iterations per scan.
+
+- ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (Default: ``50`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`; ``0`` in the
+  rest, i.e. the same number): The same for the scans without a motion model, e.g. after a hole in the recording, whose
+  first guess may be far away. Not used by a pipeline that defines ``icp_settings_without_vel``.
 
 - ``MOLA_LOCALMAP_LAYER_NAME`` (Default: ``localmap``; GICP and ICP pipelines): Name of the metric map layer used
   as the local map for ICP matching and map insertion.

@@ -47,8 +47,8 @@
 # A profile may also pick the odometry pipeline itself, by publishing
 # MOLA_ODOMETRY_PIPELINE_YAML the same way. Do that only where a dataset has a
 # measured reason to differ from the default, and state the evidence in the
-# profile: see profiles/oxford-spires.sh. A caller's exported PIPELINE_YAML
-# (the legacy name) counts as setting MOLA_ODOMETRY_PIPELINE_YAML first.
+# profile. A caller's exported PIPELINE_YAML (the legacy name) counts as
+# setting MOLA_ODOMETRY_PIPELINE_YAML first.
 
 # Absolute path of this library's directory, resolved through symlinks.
 MOLA_LO_LIB_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
@@ -122,6 +122,26 @@ mola_lo_bag_slots() {
     printf -v "$var" '%s' "$value"
     export "${var?}"
   done
+}
+
+# Selects the point map alone instead of the dual map of the default pipeline.
+# For LiDAR alone: without the gyroscope, the absolute error of the dual map is
+# larger on long drives, although its relative error is lower.
+mola_lo_use_point_map() {
+  : "${MOLA_ODOMETRY_PIPELINE_YAML:=$MOLA_LO_PIPELINES_DIR/lidar3d-gicp.yaml}"
+  export MOLA_ODOMETRY_PIPELINE_YAML
+}
+
+# Gives the cells of the dual map more weight than the default pipeline does:
+# full weight for the cells without a plane, a share that grows when few points
+# find a cell, and scans fed to them between keyframes too. More accurate in
+# wide places. The default is lower because, on hand-held sensors that move fast
+# close to the surfaces, that weight can pull the registration off.
+mola_lo_use_strong_cells() {
+  : "${MOLA_CELLS_FEED:=between}"
+  : "${MOLA_CELLS_GAUSSIAN_WEIGHT:=1}"
+  : "${MOLA_CELLS_PAIRS_REF:=3000}"
+  export MOLA_CELLS_FEED MOLA_CELLS_GAUSSIAN_WEIGHT MOLA_CELLS_PAIRS_REF
 }
 
 # Selects the mola_state_estimation_smoother instead of the default simple
@@ -295,10 +315,10 @@ mola_lo_load_profile() {
   mola_lo_smoother_lidar_defaults
 }
 
-# Both exec helpers below default the pipeline YAML the same way every
-# wrapper used to, honoring PIPELINE_YAML for backwards compatibility.
+# The pipeline of both exec helpers below. mola_lo_load_profile has already
+# copied an exported PIPELINE_YAML, the legacy name, to the variable read here.
 mola_lo_pipeline_yaml() {
-  echo "${MOLA_ODOMETRY_PIPELINE_YAML:-${PIPELINE_YAML:-$MOLA_LO_PIPELINES_DIR/lidar3d-default.yaml}}"
+  echo "${MOLA_ODOMETRY_PIPELINE_YAML:-$MOLA_LO_PIPELINES_DIR/lidar3d-default.yaml}"
 }
 
 # True if mola-cli will run in offline replay mode, as it decides: the last

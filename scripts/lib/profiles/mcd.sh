@@ -23,7 +23,6 @@ mola_lo_profile_usage() {
   echo "Environment variables:"
   echo "  MCD_RIG   atv (NTU, OS1-128 + VN100) or hhs (KTH/TUHH, OS1-64 + VN200);"
   echo "            default: from the name of the LiDAR bag"
-  echo "  MOLA_MAP_MODE=default  the single point map pipeline instead of the dual one"
 }
 
 mola_lo_profile_resolve() {
@@ -60,33 +59,9 @@ mola_lo_profile_resolve() {
   export MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD
   export MOLA_LO_INITIAL_IMU_USE_ORIENTATION MOLA_IMU_ATTITUDE_SIGMA
 
-  # Map: besides the point map, a map of per-voxel surface statistics
-  # (lidar3d-gicp-dual-cells.yaml). GICP keeps registering its points against
-  # the point map, and a second matcher pairs one point per 1 m voxel (the one
-  # closest to the average of 0.25 m representatives) with the planar cells
-  # around it. The cells are fed from that same 0.25 m layer, also between
-  # keyframes, and a point whose own cell is not active stays unpaired
-  # instead of falling back to a neighbor cell.
-  # Lower APE than the single point map on every day sequence tested, on both
-  # rigs.
-  # MOLA_MAP_MODE=default restores the single point map pipeline.
-  : "${MOLA_MAP_MODE:=dual-cells}"
-  export MOLA_MAP_MODE
-  if [ "$MOLA_MAP_MODE" = "dual-cells" ]; then
-    # With MOLA_MAP_MODE=dual-cells: the dual pipeline and its cell options.
-    : "${MOLA_ODOMETRY_PIPELINE_YAML:=$MOLA_LO_PIPELINES_DIR/lidar3d-gicp-dual-cells.yaml}"
-    : "${MOLA_CELLS_FEED:=between}"
-    : "${MOLA_CELLS_NEIGHBOR_FALLBACK:=false}"
-    : "${MOLA_CELLS_SCAN_SIDE:=keypoints}"
-    export MOLA_ODOMETRY_PIPELINE_YAML MOLA_CELLS_FEED MOLA_CELLS_NEIGHBOR_FALLBACK
-    export MOLA_CELLS_SCAN_SIDE
-    if [ "$MOLA_CELLS_SCAN_SIDE" = "keypoints" ]; then
-      # Only the keypoints scan side builds this 0.25 m layer; the other scan
-      # sides keep the pipeline's own map input.
-      : "${MOLA_CELLS_MAP_INPUT_LAYER:=cells_keypoints_fine}"
-      export MOLA_CELLS_MAP_INPUT_LAYER
-    fi
-  fi
+  # Against the default weight of the cells, absolute error 0.65x to 0.8x on
+  # tuhh_day_04 and 0.85x to 0.9x on ntu_day_02.
+  mola_lo_use_strong_cells
 
   # The input: a directory, or the LiDAR bag with or without the IMU bag.
   local dir
