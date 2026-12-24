@@ -466,9 +466,7 @@ A metric cell pairing carries 10-20x the information of a GICP one, so its share
 0.28). By default a point whose own cell is not active stays unpaired (``MOLA_CELLS_NEIGHBOR_FALLBACK=false``) and
 each pair weighs the same however many there are (``MOLA_CELLS_PAIRS_REF=0``). The ICP quality is that of the points
 alone (``MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false``): far from the sensor, e.g. for a drone high above the ground, the
-points are farther apart than the cells and leave most of them empty, however good the registration is. If the median
-distance of a scan to its cells is over ``MOLA_CELLS_MAX_MEDIAN_MAHALANOBIS`` (2) sigmas, which is rare, their weight falls
-with the fourth power of the excess, and the points decide. For the same
+points are farther apart than the cells and leave most of them empty, however good the registration is. For the same
 reason, ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (1.41 m, that of a GICP pairing) bounds what a cell adds to the covariance of the
 registration along the directions that it does not observe. Six more defaults differ from those of
 ``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
