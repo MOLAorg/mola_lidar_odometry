@@ -262,6 +262,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
 
     YAML_LOAD_OPT(params_, min_time_between_scans, double);
     YAML_LOAD_REQ(params_, min_icp_goodness, double);
+    YAML_LOAD_OPT(params_, min_icp_goodness_at_start, double);
     YAML_LOAD_OPT(params_, max_icp_iterations_without_motion_model, uint32_t);
     YAML_LOAD_OPT(params_, only_first_matcher_without_motion_model, bool);
     YAML_LOAD_OPT(params_, icp_prior_weight, double);

@@ -328,6 +328,7 @@ TEST(Pipelines, DefaultIsTheDualMap)
      {"MOLA_GYRO_ROTATION_PRIOR", nullptr},
      {"MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO", nullptr},
      {"MOLA_OBSERVATION_RADIUS_LAYER", nullptr},
+     {"MOLA_MINIMUM_ICP_QUALITY_AT_START", nullptr},
      {"MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL", nullptr},
      {"MOLA_CELLS_COUNT_IN_PAIRED_RATIO", nullptr},
      {"MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL", nullptr},
@@ -343,6 +344,7 @@ TEST(Pipelines, DefaultIsTheDualMap)
     EXPECT_EQ(cfg["icp_settings_with_vel"]["matchers"].asSequence().size(), 2U);
     const auto & p = cfg["params"];
     EXPECT_DOUBLE_EQ(p["min_icp_goodness"].as<double>(), 0.25);
+    EXPECT_DOUBLE_EQ(p["min_icp_goodness_at_start"].as<double>(), 0.55);
     EXPECT_TRUE(p["gyro_rotation_prior"]["enabled"].as<bool>());
     EXPECT_DOUBLE_EQ(p["observation_radius_outlier_ratio"].as<double>(), 10.0);
     EXPECT_EQ(p["max_icp_iterations_without_motion_model"].as<int>(), 50);

@@ -904,6 +904,8 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   // A stall long enough restarts the local map at the current pose:
   bool recoverFromStallNow = false;
+  // The same for a map in its first scans, which do not fit well enough:
+  bool restartUnreliableStart = false;
 
   // Whether this scan's keyframe will be pushed to a central-map backend
   // (e.g. mola_mapper_3d), at the same sparsity as the self-written simplemap
@@ -1444,7 +1446,16 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // registration_gate_rejected above: they must not count as a bad ICP,
     // since that would also trip the empty-map bootstrap restart below on a
     // registration whose quality was actually fine.
-    bool icpQualityGood = out.goodness >= params_.min_icp_goodness;
+    constexpr size_t MAX_POSES_AT_START = 10;
+    const bool canRestartMap = params_.local_map_updates.enabled && !state_.map_has_been_loaded;
+    const bool isFirstRegistration = canRestartMap && state_.estimated_trajectory.size() == 1;
+    const bool isStart = canRestartMap && params_.min_icp_goodness_at_start > 0 &&
+                         !hasMotionModel &&
+                         state_.estimated_trajectory.size() <= MAX_POSES_AT_START;
+    const double minGoodness =
+      isStart ? std::max(params_.min_icp_goodness, params_.min_icp_goodness_at_start)
+              : params_.min_icp_goodness;
+    bool icpQualityGood = out.goodness >= minGoodness;
 
     // This one does count as a bad ICP: over a surface that does not hold some
     // rotation (e.g. flat ground), the pairings fit whatever the pose is.
@@ -1514,8 +1525,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
         mrpt::Clock::toDouble(this_obs_tim), out.goodness, params_.adaptive_decimation);
     }
 
-    restartFromScratch = !icpQualityGood && state_.estimated_trajectory.size() == 1 &&
-                         params_.local_map_updates.enabled && !state_.map_has_been_loaded;
+    restartFromScratch = !icpQualityGood && isFirstRegistration;
 
     // A registration that is not accepted, either for its low quality or for
     // being refused, must still advance the pose. Freezing it leaves a hole
@@ -1535,8 +1545,9 @@ void LidarOdometry::processLidarScan(  // NOLINT
     }
     recoverFromStallNow =
       params_.stall_recovery.enabled &&
-      state_.consecutive_stalled_scans >= params_.stall_recovery.after_n_scans &&
-      params_.local_map_updates.enabled && !state_.map_has_been_loaded;
+      state_.consecutive_stalled_scans >= params_.stall_recovery.after_n_scans && canRestartMap;
+    // Nor is a map worth keeping whose first scans do not fit together:
+    restartUnreliableStart = !icpQualityGood && isStart && !restartFromScratch;
 
     if (icpIsGood && params_.prior_cov_from_innovation.enabled && in.prior.has_value()) {
       updatePriorInnovationStats(in, icp_result, mrpt::Clock::toDouble(scan_ref_time));
@@ -1897,8 +1908,15 @@ void LidarOdometry::processLidarScan(  // NOLINT
     updateBetweenKeyframes = false;
   }
 
-  if (recoverFromStallNow) {
-    recoverFromStall();
+  if (recoverFromStallNow || restartUnreliableStart) {
+    if (recoverFromStallNow) {
+      recoverFromStall();
+    } else {
+      MRPT_LOG_WARN_FMT(
+        "The first scans do not fit well (ICP quality %.3f), re-starting the local map",
+        state_.last_icp_quality);
+      restartLocalMapAtLastPose();
+    }
     updateLocalMap = false;
     updateBetweenKeyframes = false;
     updateSimpleMap = false;
@@ -2713,7 +2731,13 @@ void LidarOdometry::recoverFromStall()
     "Registration stalled for %u scans without a usable prediction: restarting the local map "
     "at the last %s pose and resetting the state estimator",
     state_.consecutive_stalled_scans, atLastPose ? "output" : "registered");
+  restartLocalMapAtLastPose();
+  state_.stall_recoveries++;
+}
 
+void LidarOdometry::restartLocalMapAtLastPose()
+{
+  const bool atLastPose = params_.stall_recovery.restart_at_last_pose;
 #if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
   invalidateLocalMapRebuild();
 #endif
@@ -2741,7 +2765,6 @@ void LidarOdometry::recoverFromStall()
   state_.adapt_thres_sigma = 0;
   state_.consecutive_bad_icps = 0;
   state_.consecutive_stalled_scans = 0;
-  state_.stall_recoveries++;
 }
 
 void LidarOdometry::createMissingLocalMapLayers()

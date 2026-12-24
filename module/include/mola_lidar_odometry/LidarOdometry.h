@@ -471,6 +471,11 @@ public:
          * accepted during regular lidar odometry & mapping */
     double min_icp_goodness = 0.4;
 
+    /** The same, if larger, for the first registrations of a new map, until there is
+         * a motion model (or for ten poses). All the map ahead depends on them, while
+         * starting it again with the next scan costs little. 0: min_icp_goodness. */
+    double min_icp_goodness_at_start = 0;
+
     /** Minimum ICP iterations for the scans without a motion model (e.g. after a hole
          * in the recording), whose first guess may be far away. 0: the same as
          * in the rest of scans. Not used if `icp_settings_without_vel` is
@@ -2599,6 +2604,7 @@ private:
   /// Restarts the local map at the current pose and resets the state
   /// estimator, keeping the trajectory. Caller must hold state_mtx_.
   void recoverFromStall();
+  void restartLocalMapAtLastPose();
 
   /// Resets the state estimator's motion but keeps its frames (where the
   /// estimator overrides reset_motion(); otherwise, a full reset). Caller must

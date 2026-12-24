@@ -468,8 +468,9 @@ each pair weighs the same however many there are (``MOLA_CELLS_PAIRS_REF=0``). T
 alone (``MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false``): far from the sensor, e.g. for a drone high above the ground, the
 points are farther apart than the cells and leave most of them empty, however good the registration is. For the same
 reason, ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (1.41 m, that of a GICP pairing) bounds what a cell adds to the covariance of the
-registration along the directions that it does not observe. Six more defaults differ from those of
-``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
+registration along the directions that it does not observe. Seven more defaults differ from those of
+``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_MINIMUM_ICP_QUALITY_AT_START`` (0.55),
+``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
 ``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10), ``MOLA_OBSERVATION_RADIUS_LAYER`` (``decimated_for_icp``),
 ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50) and ``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (``true``). Two environment
 variables select its blocks:
@@ -1055,6 +1056,10 @@ General options
 
 - ``MOLA_MINIMUM_ICP_QUALITY`` (Default: ``0.25``; ``0.50`` in ``lidar3d-gicp.yaml``): Minimum quality (from ``mp2p_icp`` quality evaluators), in the
   range [0, 1], to consider an ICP optimization valid.
+
+- ``MOLA_MINIMUM_ICP_QUALITY_AT_START`` (Default: ``0.55`` in the :ref:`dual map pipeline <mola_3d_dual_pipeline>`; ``0`` in the
+  rest, i.e. the same as ``MOLA_MINIMUM_ICP_QUALITY``): The same, if larger, for the first registrations of a new map,
+  until there is a motion model. If one does not reach it, the map starts again with the next scan.
 
 - ``MOLA_START_ACTIVE`` (Default: ``true``): If set to ``false``, the odometry pipeline will ignore incoming observations
   until active is set to ``true`` (e.g. via the GUI).

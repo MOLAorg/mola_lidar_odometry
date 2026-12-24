@@ -42,6 +42,8 @@ $define:
   # A scan in a new place overlaps little with the map, and if it is not accepted
   # the map never grows there:
   MOLA_MINIMUM_ICP_QUALITY: 0.25
+  # At the start there is no such reason, and all the map depends on it:
+  MOLA_MINIMUM_ICP_QUALITY_AT_START: 0.55
   # The first guess is far away after a hole in the recording:
   MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL: 50
   # And farther than the size of a cell:

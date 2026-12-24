@@ -740,6 +740,27 @@ TEST(Robustness, MatchersWithoutMotionModel)
   }
 }
 
+// The first registrations of a new map may need a higher quality. If one does not
+// have it, the map starts again with the next scan.
+TEST(Robustness, QualityAtStart)
+{
+  Fixture f;
+  // Out of reach:
+  f.liodom->params_.min_icp_goodness_at_start = 1.1;
+  f.feedScans(0, 5);
+  EXPECT_LE(f.liodom->estimatedTrajectory().size(), 1U);
+
+  f.liodom->params_.min_icp_goodness_at_start = 0.55;
+  f.feedScans(5, kNumScans);
+  EXPECT_GE(f.liodom->estimatedTrajectory().size(), static_cast<size_t>(kNumScans - 6));
+
+  // Once started, it does not matter:
+  f.liodom->params_.min_icp_goodness_at_start = 1.1;
+  const auto before = f.liodom->estimatedTrajectory().size();
+  f.feedScans(5 + kNumScans, 5);
+  EXPECT_GE(f.liodom->estimatedTrajectory().size(), before + 4);
+}
+
 // More ICP iterations for the scans without a motion model, never fewer.
 TEST(Robustness, IterationsWithoutMotionModel)
 {

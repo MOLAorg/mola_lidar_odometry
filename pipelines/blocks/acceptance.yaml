@@ -14,6 +14,9 @@ params:
 
   # Minimum ICP quality to insert it into the map:
   min_icp_goodness: ${MOLA_MINIMUM_ICP_QUALITY|0.50}
+  # The same, if larger, for the first registrations of a new map, until there is a
+  # motion model. If one fails, the map starts again (0: the same as in the rest):
+  min_icp_goodness_at_start: ${MOLA_MINIMUM_ICP_QUALITY_AT_START|0}
 
   # ICP quality measures how well the pairings agree, not whether the answer is
   # somewhere the vehicle could be, so a registration that settles on a
