@@ -468,10 +468,11 @@ each pair weighs the same however many there are (``MOLA_CELLS_PAIRS_REF=0``). T
 alone (``MOLA_CELLS_COUNT_IN_PAIRED_RATIO=false``): far from the sensor, e.g. for a drone high above the ground, the
 points are farther apart than the cells and leave most of them empty, however good the registration is. For the same
 reason, ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (1.41 m, that of a GICP pairing) bounds what a cell adds to the covariance of the
-registration along the directions that it does not observe. Seven more defaults differ from those of
+registration along the directions that it does not observe. Eight more defaults differ from those of
 ``lidar3d-gicp.yaml``: ``MOLA_MINIMUM_ICP_QUALITY`` (0.25), ``MOLA_MINIMUM_ICP_QUALITY_AT_START`` (0.55),
 ``MOLA_GYRO_ROTATION_PRIOR`` (``true``),
 ``MOLA_OBSERVATION_RADIUS_OUTLIER_RATIO`` (10), ``MOLA_OBSERVATION_RADIUS_LAYER`` (``decimated_for_icp``),
+``MOLA_MAXIMUM_RANGE_FILTER`` (1.6 times the observation radius),
 ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50) and ``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (``true``). Two environment
 variables select its blocks:
 
@@ -896,6 +897,10 @@ Sensor inputs: LiDAR
 - ``MOLA_MINIMUM_RANGE_FILTER`` (Default: 3% of the estimated observation radius): Minimum range
   (L-infinity cube around ``base_link``) for 3D points used by ICP; intended to cut out points coming from
   the robot/vehicle body itself or a person standing right next to it.
+
+- ``MOLA_MAXIMUM_RANGE_FILTER`` (Default: 1.6 times the estimated observation radius in the
+  :ref:`dual map pipeline <mola_3d_dual_pipeline>`, 1.2 times in the rest): Maximum range of the 3D points used by ICP.
+  In a long tunnel, the farthest points are those that tell the advance.
 
 - ``MOLA_MINIMUM_RANGE_FILTER_L_INFINITY`` (Default: ``true``): Shape of the minimum (and maximum) range
   filter. ``true``: L-infinity cube around ``base_link``, which covers a vehicle footprint. ``false``:
