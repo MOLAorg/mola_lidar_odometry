@@ -309,6 +309,12 @@ public:
      */
     double observation_radius_quantile = 1.0;
 
+    /** If >0, the radius of a scan is at most this many times the 99.9 %
+     * quantile of its point norms: a few stray returns, much farther than the
+     * rest of the scan, do not set the scale of the scene, while scenes whose
+     * returns thin out gradually keep their farthest one. 0: off. */
+    double observation_radius_outlier_ratio = 0.0;
+
     /** Cap on how many points are sampled to evaluate
      * `observation_radius_quantile`. The quantile needs a distribution, not
      * every point; a strided sample of a few thousand from a 60k-point scan

@@ -290,6 +290,9 @@ void LidarOdometry::doUpdateAdaptiveThreshold()
 
 namespace
 {
+/// The quantile that observation_radius_outlier_ratio is relative to.
+constexpr double OUTLIER_QUANTILE = 0.999;
+
 /** Radius of the observation, as either the bounding-box max-norm (the
  * historical behavior, `quantile` = 1) or a quantile of the per-point norms.
  *
@@ -367,6 +370,13 @@ void LidarOdometry::doInitializeEstimatedObservationRadius(const mrpt::obs::CObs
                         *pts, params_.observation_radius_quantile,
                         params_.observation_radius_quantile_max_samples);
 
+  if (params_.observation_radius_outlier_ratio > 0) {
+    mrpt::keep_min(
+      radius, params_.observation_radius_outlier_ratio *
+                observationRadiusQuantile(
+                  *pts, OUTLIER_QUANTILE, params_.observation_radius_quantile_max_samples));
+  }
+
   // check for NaN, Infinities, etc.: See: https://github.com/MOLAorg/mola_lidar_odometry/issues/10
   if (!std::isnormal(radius)) {
     MRPT_LOG_WARN_STREAM(
@@ -414,6 +424,12 @@ bool LidarOdometry::doUpdateEstimatedObservationRadius(const mp2p_icp::metric_ma
                           *pts, params_.observation_radius_quantile,
                           params_.observation_radius_quantile_max_samples);
 
+    if (params_.observation_radius_outlier_ratio > 0) {
+      mrpt::keep_min(
+        radius, params_.observation_radius_outlier_ratio *
+                  observationRadiusQuantile(
+                    *pts, OUTLIER_QUANTILE, params_.observation_radius_quantile_max_samples));
+    }
     mrpt::keep_max(radius, params_.absolute_minimum_observation_radius);
 
     state_.instantaneous_observation_radius = radius;
