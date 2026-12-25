@@ -108,6 +108,17 @@ check "the weight of a profile does not stay for the next one" "$DEFAULT " \
     mola_lo_load_profile fomo /dev/null/a.mcap >/dev/null 2>&1
     echo "$(basename "$(mola_lo_pipeline_yaml)") ${MOLA_CELLS_GAUSSIAN_WEIGHT:-}"
   ' _ "$LIB")"
+check "ouster rev8: its own settings, only for itself" "0.0065 keyframes 0.2|" \
+  "$(env -i PATH="$PATH" HOME="$HOME" OUSTER_VARIANT=rev8 bash -c '
+    source "$1"
+    MOLA_LO_MODE=cli
+    show() { printenv OUSTER_IMU_DELAY MOLA_CELLS_FEED MOLA_MINIMUM_ICP_QUALITY | paste -sd " "; }
+    mola_lo_load_profile ouster "$2" >/dev/null 2>&1
+    first=$(show)
+    unset OUSTER_VARIANT
+    mola_lo_load_profile ouster "$2" >/dev/null 2>&1
+    echo "$first|$(show)"
+  ' _ "$LIB" "$PROFILE_DIR/a.osf")"
 check "ntu-viral: the quality for the point map does not stay for the dual map" "0.40|$DEFAULT|" \
   "$(env -i PATH="$PATH" HOME="$HOME" bash -c '
     source "$1"

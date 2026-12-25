@@ -101,9 +101,7 @@ mola_lo_ouster_rev8_defaults() {
   : "${MOLA_DESKEW_METHOD:=MotionCompensationMethod::IMU}"
   : "${MOLA_LO_INITIAL_LOCALIZATION_METHOD:=InitLocalization::PitchAndRollFromIMU}"
   : "${MOLA_LOCALMAP_CLASS:=mola::IncrementalPointCloud}"
-  : "${OUSTER_IMU_DELAY:=0.0065}"
-  : "${MOLA_CELLS_FEED:=keyframes}"
-  : "${MOLA_MINIMUM_ICP_QUALITY:=0.2}"
+  mola_lo_profile_settings OUSTER_IMU_DELAY=0.0065 MOLA_CELLS_FEED=keyframes MOLA_MINIMUM_ICP_QUALITY=0.2
   : "${MOLA_NAVSTATE_IMU_PROPAGATION:=true}"
   if [ "$MOLA_NAVSTATE_IMU_PROPAGATION" = true ]; then
     if mola_lo_simple_estimator_has_imu_propagation; then
@@ -114,8 +112,8 @@ mola_lo_ouster_rev8_defaults() {
         "tracked poorly. Update mola_state_estimation." >&2
     fi
   fi
-  export OUSTER_DECIMATE_COLUMNS OUSTER_IMU_DELAY MOLA_CELLS_FEED MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD \
-    MOLA_LOCALMAP_CLASS MOLA_MINIMUM_ICP_QUALITY MOLA_NAVSTATE_IMU_PROPAGATION \
+  export OUSTER_DECIMATE_COLUMNS MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD \
+    MOLA_LOCALMAP_CLASS MOLA_NAVSTATE_IMU_PROPAGATION \
     MOLA_ICP_PRIOR_WEIGHT
 
   if [ "${OUSTER_GUI_COLOR_BY_RGB:-true}" = true ]; then
