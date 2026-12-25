@@ -137,12 +137,11 @@ mola_lo_use_point_map() {
 }
 
 # Gives the cells of the dual map more weight than the default pipeline does:
-# full weight for the cells without a plane, a share that grows when few points
-# find a cell, and scans fed to them between keyframes too. More accurate in
-# wide places. The default is lower because, on hand-held sensors that move fast
+# full weight for the cells without a plane, and a share that grows when few
+# points find a cell. More accurate in wide places. The default is lower because, on hand-held sensors that move fast
 # close to the surfaces, that weight can pull the registration off.
 mola_lo_use_strong_cells() {
-  mola_lo_profile_settings MOLA_CELLS_FEED=between MOLA_CELLS_GAUSSIAN_WEIGHT=1 MOLA_CELLS_PAIRS_REF=3000
+  mola_lo_profile_settings MOLA_CELLS_GAUSSIAN_WEIGHT=1 MOLA_CELLS_PAIRS_REF=3000
 }
 
 # Exports each VAR=value argument unless the caller set VAR. It is not a choice

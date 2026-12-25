@@ -248,7 +248,8 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
     {{"MOLA_CELLS_FEED", nullptr},
      {"MOLA_CELLS_SCAN_SIDE", nullptr},
      {"MOLA_CELLS_MAP_INPUT_LAYER", nullptr},
-     {"MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES", nullptr}});
+     {"MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES", nullptr},
+     {"MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES", nullptr}});
 
   // The cells are fed from their own scan layer, whatever is matched to them:
   const auto cellsMapInput = [](const mrpt::containers::yaml & cfg, const char * pipeline) {
@@ -256,10 +257,11 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
     return last["params"]["input_pointcloud_layer"].as<std::string>();
   };
 
-  // Keyframes only (default), plain scan points.
+  // Keyframes only, plain scan points.
   {
     const auto cfg = [&file]() {
-      const ScopedEnv variant({{"MOLA_CELLS_SCAN_SIDE", "points"}});
+      const ScopedEnv variant(
+        {{"MOLA_CELLS_FEED", "keyframes"}, {"MOLA_CELLS_SCAN_SIDE", "points"}});
       return mola::load_yaml_file(file);
     }();
     EXPECT_EQ(cellsMapInput(cfg, "insert_observation_into_local_map"), "cells_keypoints_fine");
@@ -291,18 +293,18 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
   }
 
   const auto cfg = [&file]() {
-    const ScopedEnv variant(
-      {{"MOLA_CELLS_FEED", "between"}, {"MOLA_CELLS_SCAN_SIDE", "point_covs"}});
+    const ScopedEnv variant({{"MOLA_CELLS_SCAN_SIDE", "point_covs"}});
     return mola::load_yaml_file(file);
   }();
 
-  // The cell layer is fed at keyframes and between them:
+  // The cell layer is fed at keyframes and between them (default):
   EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
   ASSERT_TRUE(cfg.has("insert_observation_between_keyframes"));
   EXPECT_EQ(cfg["insert_observation_between_keyframes"].asSequence().size(), 1U);
   EXPECT_EQ(cellsMapInput(cfg, "insert_observation_between_keyframes"), "cells_keypoints_fine");
   const auto & bk = cfg["params"]["local_map_updates"]["between_keyframes"];
-  EXPECT_DOUBLE_EQ(bk["min_translation_between_keyframes"].as<double>(), 0.2);
+  EXPECT_DOUBLE_EQ(bk["min_translation_between_keyframes"].as<double>(), 0.5);
+  EXPECT_DOUBLE_EQ(bk["min_rotation_between_keyframes"].as<double>(), 10.0);
   // The keyframe policy of the point map is untouched:
   EXPECT_TRUE(cfg["params"]["local_map_updates"].has("min_translation_between_keyframes"));
 

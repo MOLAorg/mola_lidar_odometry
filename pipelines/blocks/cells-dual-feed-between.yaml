@@ -2,16 +2,17 @@
 # Pipeline block: lidar3d-gicp-dual-cells.yaml, MOLA_CELLS_FEED=between
 #
 # The cell layer gets the point map's keyframes and, between them, a scan every
-# 0.2 m / 2 deg (from the nearest scan inserted either way): a cell update is
+# 0.5 m / 10 deg (from the nearest scan inserted either way): a cell update is
 # cheap, and a cell needs several scans before it is offered to the matcher.
+# Closer scans tell little that is new, and tie the map to the last poses.
 # The point map keeps its own keyframe spacing.
 # =====================================================================================
 
 params:
   local_map_updates:
     between_keyframes:
-      min_translation_between_keyframes: "${MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES|0.2}" # [m]
-      min_rotation_between_keyframes: "${MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES|2.0}" # [deg]
+      min_translation_between_keyframes: "${MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES|0.5}" # [m]
+      min_rotation_between_keyframes: "${MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES|10.0}" # [deg]
 
 insert_observation_into_local_map:
   $append:
