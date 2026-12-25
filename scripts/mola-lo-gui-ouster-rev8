@@ -15,7 +15,10 @@
 #   MOLA_DESKEW_METHOD=MotionCompensationMethod::IMU
 #   MOLA_LO_INITIAL_LOCALIZATION_METHOD=InitLocalization::PitchAndRollFromIMU
 #   MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud
-#   MOLA_MINIMUM_ICP_QUALITY=0.3  accept low-overlap registrations (narrow FOV)
+#   MOLA_MINIMUM_ICP_QUALITY=0.2  accept low-overlap registrations (narrow FOV)
+#   MOLA_CELLS_FEED=keyframes     cells of the dual map fed at keyframes only
+#   OUSTER_IMU_DELAY=0.0065     how late the gyroscope is [s] (needs a
+#                               mola_input_ouster with imu_delay)
 #   MOLA_NAVSTATE_IMU_PROPAGATION=true  predict motion with the IMU (fast drones)
 #   MOLA_ICP_PRIOR_WEIGHT=30      let that prediction hold weakly observed directions
 #   OUSTER_GUI_COLOR_BY_RGB=true  GUI clouds, local map and sensor preview show
