@@ -61,6 +61,9 @@ mola_lo_profile_usage() {
 #     drone flights: a third to a half of the error at closed loops, half of it at
 #     landing. It still leaves a few scans off, up to a bit over 1 m, where the
 #     drone turns abruptly, which the point map does not.
+#   - MOLA_CELLS_FEED=keyframes: with the cells fed between keyframes too, the
+#     default elsewhere, one flight landed 1.3 to 1.5 m off instead of 0.9 to
+#     1.1 m, most of it in height (three starts of each).
 #   - MOLA_MINIMUM_ICP_QUALITY=0.2: ICP quality is the fraction of points that
 #     found a pairing, i.e. scan-to-map overlap. With a narrow azimuth window,
 #     a correct registration right after a fast rotation overlaps a young map
@@ -99,6 +102,7 @@ mola_lo_ouster_rev8_defaults() {
   : "${MOLA_LO_INITIAL_LOCALIZATION_METHOD:=InitLocalization::PitchAndRollFromIMU}"
   : "${MOLA_LOCALMAP_CLASS:=mola::IncrementalPointCloud}"
   : "${OUSTER_IMU_DELAY:=0.0065}"
+  : "${MOLA_CELLS_FEED:=keyframes}"
   : "${MOLA_MINIMUM_ICP_QUALITY:=0.2}"
   : "${MOLA_NAVSTATE_IMU_PROPAGATION:=true}"
   if [ "$MOLA_NAVSTATE_IMU_PROPAGATION" = true ]; then
@@ -110,7 +114,7 @@ mola_lo_ouster_rev8_defaults() {
         "tracked poorly. Update mola_state_estimation." >&2
     fi
   fi
-  export OUSTER_DECIMATE_COLUMNS OUSTER_IMU_DELAY MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD \
+  export OUSTER_DECIMATE_COLUMNS OUSTER_IMU_DELAY MOLA_CELLS_FEED MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD \
     MOLA_LOCALMAP_CLASS MOLA_MINIMUM_ICP_QUALITY MOLA_NAVSTATE_IMU_PROPAGATION \
     MOLA_ICP_PRIOR_WEIGHT
 

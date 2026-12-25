@@ -236,7 +236,7 @@ restates the defaults of a few variables: renaming one of them, or changing its 
   (`OUSTER_VARIANT=rev8`) adds measured real-time LIO defaults for Rev8
   4096-column sensors, chiefly `OUSTER_DECIMATE_COLUMNS=4` (decimation at the
   source, before the per-point conversion), the `mola::IncrementalPointCloud`
-  local map, `OUSTER_IMU_DELAY=0.0065` (gyroscope late with respect to the points), `MOLA_MINIMUM_ICP_QUALITY=0.2` (ICP quality is scan-to-map
+  local map, `OUSTER_IMU_DELAY=0.0065` (gyroscope late with respect to the points), `MOLA_MINIMUM_ICP_QUALITY=0.2`, `MOLA_CELLS_FEED=keyframes` (ICP quality is scan-to-map
   overlap, not correctness; narrow FOV), inertial motion prediction
   (`MOLA_NAVSTATE_IMU_PROPAGATION=true`, simple estimator) with
   `MOLA_ICP_PRIOR_WEIGHT=30` (only sensible with that prediction), and GUI coloring by
