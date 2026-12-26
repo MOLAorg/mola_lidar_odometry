@@ -1210,9 +1210,10 @@ public:
      * IMU accelerations between two scans, rotated with the odometry attitude
      * and without gravity, give the velocity change of the vehicle. If the
      * predicted speed changes by more than that, plus this margin times the
-     * interval, the prediction is not used and the estimator is reset.
-     * Needs an IMU; 0 disables the check. */
-    double motion_model_max_extra_acceleration = 10.0;
+     * interval, the prediction is not used and the estimator is reset. A
+     * reset also discards what a healthy estimator knows, so the margin is
+     * wide. Needs an IMU; 0 disables the check. */
+    double motion_model_max_extra_acceleration = 50.0;
 
     /** [m/s] A state estimator prediction faster than this, or whose pose is
      * farther from the last pose than this speed allows, is never used, not

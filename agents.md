@@ -856,8 +856,9 @@ the pose freezes for the rest of the run. Two guards, both in
 - `motionModelIsPlausible()`: the change of the predicted speed between scans
   must agree with the IMU (accelerations rotated with the odometry attitude,
   gravity removed), within `motion_model_max_extra_acceleration` times the
-  interval; else the prediction is not used and the estimator is reset. Not
-  checked for 1 s after a start or reset, while the estimator settles.
+  interval; else the prediction is not used and the estimator is reset. The
+  margin is wide (50 m/s^2): with 10, most resets hit an estimator that was only
+  noisy. Not checked for 1 s after a start or reset, while the estimator settles.
 - `motionModelIsTooFast()`: a prediction faster than `motion_model_max_speed`
   (its twist, or its pose since the last pose) is rejected always, settling
   included (a smoother started while moving predicted 3600 m/s within that
