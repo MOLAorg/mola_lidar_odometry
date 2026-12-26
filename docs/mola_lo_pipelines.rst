@@ -1313,9 +1313,12 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
   depend on thread scheduling, so ``mola-lidar-odometry-cli`` defaults it to ``false`` (an explicit setting still
   wins).
 
-- ``MOLA_INCREMENTAL_MAP_RESERVE_POINTS`` (Default: ``2000000``): Point storage reserved up front. With
-  ``ASYNC_REBUILD`` enabled this also prevents the mapping thread from ever having to wait for the background
-  worker, which it must do before the point buffers can be reallocated.
+- ``MOLA_INCREMENTAL_MAP_RESERVE_POINTS`` (Default: ``8000000``): Room reserved for this many points. If the map
+  outgrows it, all its buffers are copied in one insertion, a stop of more than 100 ms with 2 million points. The
+  memory is only taken as it is used, so a large value costs address space only, some 80 bytes per point. Reduce it if
+  the address space or the committed memory of the process is limited (e.g. ``ulimit -v``, or
+  ``vm.overcommit_memory=2``). With ``ASYNC_REBUILD`` enabled this also prevents the mapping thread from ever having to
+  wait for the background worker, which it must do before the point buffers can be reallocated.
 
 - ``MOLA_INCREMENTAL_MAP_ALPHA_BALANCE`` (Default: ``0.75``, ``KDTree`` index only): A subtree is rebuilt when its larger child holds
   more than this fraction of its points. Lower values keep queries faster at the price of more frequent rebuilds.
