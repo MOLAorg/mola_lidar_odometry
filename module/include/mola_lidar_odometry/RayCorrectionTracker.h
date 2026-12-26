@@ -60,6 +60,10 @@ public:
      *  first measurement, and to drop a correction */
     double max_disagreement = 8.0;
     double min_harm = 5.0;
+    /** An initial value that no reading has ever confirmed fades to zero: the part
+     *  of it that is lost with each stretch of path, after `unconfirmed_path` */
+    double fading = 0.05;
+    double unconfirmed_path = 50.0;  //!< [m]
     RayErrorEstimator::Parameters estimator;
   };
 
@@ -124,6 +128,7 @@ private:
   RayErrorEstimator estimator_;
   RayCorrection correction_;
   bool learned_ = false;
+  bool confirmed_ = false;  //!< By readings, those it comes from or later ones
   RayErrorEstimator::Form form_ = RayErrorEstimator::Form::None;  //!< That is followed
   std::size_t first_block_ = 0;                                   //!< Of the measurements in use
   std::size_t learned_block_ = 0;                                 //!< When the correction was taken

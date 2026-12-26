@@ -139,6 +139,7 @@ void RayCorrectionTracker::decide(Update & u)
     u.harm =
       estimator_.logLikelihood({}, since, end) - estimator_.logLikelihood(correction_, since, end);
     contradictions_ = u.harm > params_.min_harm ? contradictions_ + 1 : 0;
+    confirmed_ = confirmed_ || u.harm < -params_.min_harm;
     constexpr int MAX_CONTRADICTIONS = 2;
     if (contradictions_ >= MAX_CONTRADICTIONS) {
       correction_ = {};
@@ -171,6 +172,7 @@ void RayCorrectionTracker::decide(Update & u)
     } else {
       correction_ = u.measured.correction;
       learned_ = true;
+      confirmed_ = true;
       learned_block_ = end;
       form_ = u.measured.form;
       u.decision = "first";
@@ -181,6 +183,13 @@ void RayCorrectionTracker::decide(Update & u)
   // reading is not a reason to change what is in use:
   if (!clear && !u.measured.range_is_seen) {
     u.decision = "not_clear";
+    if (!confirmed_ && u.path > params_.unconfirmed_path) {
+      u.decision = "unconfirmed";
+      for (auto & r : correction_.range_offsets) {
+        r.offset *= 1.0 - params_.fading;
+      }
+      correction_.elevation *= 1.0 - params_.fading;
+    }
     return;
   }
   follow(u.measured.correction);

@@ -284,6 +284,19 @@ TEST(RayCorrectionTracker, AnErrorThatIsNotThereIsDropped)
   EXPECT_NEAR(tracker.correction().rangeOffsetAt(2.5), 0, 0.005);
 }
 
+TEST(RayCorrectionTracker, AValueThatNothingConfirmsFades)
+{
+  // The ground is only seen from 6 m on, so it says nothing of the near ranges:
+  RayCorrection wrong;
+  wrong.setRangeOffsets(DISH);
+  World w;
+  w.steepest_deg = 16;
+  w.step = 2.0;
+  mola::RayCorrectionTracker tracker({}, wrong);
+  w.track(tracker, 250);
+  EXPECT_LT(std::abs(tracker.correction().rangeOffsetAt(2.5)), 0.03);
+}
+
 int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);

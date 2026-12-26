@@ -93,12 +93,12 @@ RayCorrection RayCorrectionSizer::apply(const RayCorrection & learned) const
   for (auto & r : c.range_offsets) {
     r.offset *= size_.applied;
   }
-  // An elevation from here replaces one from the ground, once it is clear:
-  constexpr double MIN_SIGMAS = 2.0;
+  // Once gravity knows, it has the last word on an elevation: also that there is none.
   if (
-    std::abs(meanOffset(learned)) < 1e-6 &&
-    std::abs(elevation_.value) > MIN_SIGMAS * elevation_.sigma) {
-    c.elevation = mrpt::DEG2RAD(elevation_.applied);
+    std::abs(meanOffset(learned)) < 1e-6 && elevation_.sigma < params_.confident_elevation_sigma) {
+    constexpr double MIN_SIGMAS = 2.0;
+    const bool clear = std::abs(elevation_.value) > MIN_SIGMAS * elevation_.sigma;
+    c.elevation = clear ? mrpt::DEG2RAD(elevation_.applied) : 0.0;
   }
   return c;
 }

@@ -56,6 +56,8 @@ public:
     /** The filters never become more sure than this, to follow changes */
     double min_size_sigma = 0.10;
     double min_elevation_sigma = 0.03;  //!< [deg]
+    /** With a sigma under this, an elevation from the ground is not used [deg] */
+    double confident_elevation_sigma = 0.045;
     /** Largest change with each stretch of path */
     double max_size_step = 0.15;
     double max_elevation_step = 0.05;  //!< [deg]

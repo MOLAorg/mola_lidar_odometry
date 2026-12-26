@@ -172,6 +172,15 @@ TEST(RayCorrectionSizer, NoBendNoElevation)
   EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.08);
 }
 
+TEST(RayCorrectionSizer, AWrongElevationIsDenied)
+{
+  RayCorrection wrong;
+  wrong.elevation = DEG2RAD(0.15);
+  const auto c = loop(
+    0, [](const RayCorrection & x) { return -7.0 * RAD2DEG(x.elevation); }, wrong, 500);
+  EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.06);
+}
+
 int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);
