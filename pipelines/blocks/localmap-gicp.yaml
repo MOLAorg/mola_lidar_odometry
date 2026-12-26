@@ -155,10 +155,13 @@ localmap_generator:
           async_rebuild: ${MOLA_INCREMENTAL_MAP_ASYNC_REBUILD|true}
           alpha_balance: ${MOLA_INCREMENTAL_MAP_ALPHA_BALANCE|0.75}
           alpha_deleted: ${MOLA_INCREMENTAL_MAP_ALPHA_DELETED|0.5}
-          # Pre-allocated point storage. With async_rebuild this also keeps the
-          # mapping thread from ever having to wait for the background worker,
-          # which it must do before the point buffers can be reallocated:
-          reserve_points: ${MOLA_INCREMENTAL_MAP_RESERVE_POINTS|2000000}
+          # Room reserved for this many points. If the map outgrows it, all its
+          # buffers are copied in one insertion, a stop of more than 100 ms with 2
+          # million points. The memory is only taken as it is used, so a large
+          # value costs address space only (some 80 bytes per point). With
+          # async_rebuild it also keeps the mapping thread from having to wait for
+          # the background worker, which it must do before the buffers can move:
+          reserve_points: ${MOLA_INCREMENTAL_MAP_RESERVE_POINTS|8000000}
           # --- mola::KeyframePointCloudMap only ---
           max_search_keyframes: ${MOLA_LOCALMAP_MAX_SEARCH_KEYFRAMES|3}
           rotation_distance_weight: 2.0
