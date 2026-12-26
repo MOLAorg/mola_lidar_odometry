@@ -177,10 +177,10 @@ void RayCorrectionTracker::decide(Update & u)
     }
     return;
   }
-  // Without ground close enough, nothing can be said of the ranges in use:
-  const bool sameForm = correction_.elevation != 0 || u.measured.range_is_seen;
-  if (!clear && !sameForm) {
-    u.decision = "not_seen";
+  // Unless the near ranges are seen, and say that there is no error, an unclear
+  // reading is not a reason to change what is in use:
+  if (!clear && !u.measured.range_is_seen) {
+    u.decision = "not_clear";
     return;
   }
   follow(u.measured.correction);
