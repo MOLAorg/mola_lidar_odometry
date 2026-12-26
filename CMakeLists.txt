@@ -64,6 +64,7 @@ find_package(mola_relocalization REQUIRED)
 # define lib:
 set(LIB_SRCS
   module/src/AdaptiveDecimation.cpp
+  module/src/BendMeter.cpp
   module/src/GravityLeveler.cpp
   module/src/GyroClockCheck.cpp
   module/src/IcpPrior.cpp
@@ -75,6 +76,7 @@ set(LIB_SRCS
   module/src/PointTimeOutlierFilter.cpp
   module/src/PriorInnovation.cpp
   module/src/RayCorrection.cpp
+  module/src/RayCorrectionSizer.cpp
   module/src/RayCorrectionTracker.cpp
   module/src/RayErrorEstimator.cpp
   module/src/SimplemapLeveling.cpp
@@ -98,6 +100,7 @@ set(LIB_SRCS
 
 set(LIB_PUBLIC_HDRS
   module/include/mola_lidar_odometry/AdaptiveDecimation.h
+  module/include/mola_lidar_odometry/BendMeter.h
   module/include/mola_lidar_odometry/GravityLeveler.h
   module/include/mola_lidar_odometry/GyroClockCheck.h
   module/include/mola_lidar_odometry/IcpPrior.h
@@ -108,6 +111,7 @@ set(LIB_PUBLIC_HDRS
   module/include/mola_lidar_odometry/PointTimeOutlierFilter.h
   module/include/mola_lidar_odometry/PriorInnovation.h
   module/include/mola_lidar_odometry/RayCorrection.h
+  module/include/mola_lidar_odometry/RayCorrectionSizer.h
   module/include/mola_lidar_odometry/RayCorrectionTracker.h
   module/include/mola_lidar_odometry/RayErrorEstimator.h
   module/include/mola_lidar_odometry/PoseHistory.h

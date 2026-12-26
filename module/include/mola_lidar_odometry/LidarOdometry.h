@@ -62,6 +62,7 @@
 #include <mola_lidar_odometry/PointTimeOutlierFilter.h>
 #include <mola_lidar_odometry/PriorInnovation.h>
 #include <mola_lidar_odometry/RayCorrection.h>
+#include <mola_lidar_odometry/RayCorrectionSizer.h>
 #include <mola_lidar_odometry/RayCorrectionTracker.h>
 
 // MP2P_ICP
@@ -367,6 +368,17 @@ public:
         On         //!< It replaces the given one, once there is a clear reading
       };
       Learn learn = Learn::Off;
+
+      /** Adjust the size of what is learned with gravity: see RayCorrectionSizer.
+       * The state estimator must use an IMU, and be free to turn in tilt with
+       * respect to the registered poses (for the smoother,
+       * `relative_pose_increment_sigma_tilt` over zero). Without that, nothing
+       * changes. */
+      bool size_from_gravity = false;
+      /** Name of the frame of the state estimator with a vertical Z axis. */
+      std::string estimator_frame = "map";
+      /** The freedom given to the estimator, only to warn if it is zero. [rad] */
+      double estimator_tilt_sigma = 0;
 
       /** Start a new local map when a correction is applied for the first time,
        * or dropped: the points of the old one have another error. */
@@ -1723,6 +1735,10 @@ private:
     RayCorrection ray_correction;
     std::optional<RayCorrectionTracker> ray_correction_tracker;
     std::shared_ptr<std::ofstream> ray_correction_log;
+    std::optional<RayCorrectionSizer> ray_correction_sizer;
+    BendMeter bend_meter;
+    /// The last pose given to the state estimator, not yet compared with its answer.
+    std::optional<std::pair<mrpt::Clock::time_point, mrpt::poses::CPose3D>> bend_fused_pose;
     bool ray_correction_restarts_map = false;
 
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map
@@ -2970,6 +2986,13 @@ private:
     const RayCorrection & correction);
 
   void initRayCorrection();
+
+  /** Compares the attitude of the last pose fused with that of the state
+   * estimator, to adjust the size of the correction. Caller holds state_mtx_. */
+  void updateBend();
+
+  /** Sets the correction in use from what is learned. */
+  void setLearnedRayCorrection();
 
   /** Gives a registered scan to the tracker of the ray errors, and takes its
    * correction. Caller holds state_mtx_.

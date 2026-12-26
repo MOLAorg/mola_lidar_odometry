@@ -238,7 +238,7 @@ mola_lo_smoother_lidar_defaults() {
   # A value set here by an earlier load in the same shell is not the caller's
   # choice: drop it, unless the caller has changed it since.
   local var mark
-  for var in MOLA_REL_POSE_INCR_SIGMA_ANG MOLA_REL_POSE_INCR_SIGMA_LIN MOLA_SMOOTHER_IMU_PREINTEGRATION; do
+  for var in MOLA_REL_POSE_INCR_SIGMA_ANG MOLA_REL_POSE_INCR_SIGMA_LIN MOLA_REL_POSE_INCR_SIGMA_TILT MOLA_SMOOTHER_IMU_PREINTEGRATION; do
     mark=MOLA_LO_DEFAULTED_$var
     if [ -n "${!mark:-}" ] && [ "${!var:-}" = "${!mark}" ]; then
       unset "$var"
@@ -254,6 +254,10 @@ mola_lo_smoother_lidar_defaults() {
     mola_lo_smoother_default MOLA_SMOOTHER_IMU_PREINTEGRATION false
   else
     mola_lo_smoother_default MOLA_REL_POSE_INCR_SIGMA_ANG 1e-5
+  fi
+  # The ray correction reads the bend of the path in the smoother's attitude:
+  if [ "${MOLA_RAY_CORRECTION_GRAVITY:-false}" = true ]; then
+    mola_lo_smoother_default MOLA_REL_POSE_INCR_SIGMA_TILT 1e-4
   fi
 }
 

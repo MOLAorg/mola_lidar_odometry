@@ -562,6 +562,8 @@ void LidarOdometry::applyMapFrameRelevel()
   if (state_.ray_correction_tracker) {
     state_.ray_correction_tracker->forgetScans();
   }
+  state_.bend_meter.clear();
+  state_.bend_fused_pose.reset();
   if (state_.last_motion_model_output) {
     state_.last_motion_model_output->pose.changeCoordinatesReference(b);
     // `twist` is in the vehicle frame, hence invariant.
@@ -941,6 +943,8 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   state_.last_motion_model_output =
     state_.navstate_fuse->estimated_navstate(scan_ref_time, params_.publish_reference_frame);
+
+  updateBend();
 
   bool hasMotionModel = state_.last_motion_model_output.has_value();
 
@@ -1629,6 +1633,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
             scan_ref_time, out.found_pose_to_wrt_from, params_.publish_reference_frame);
         }
         state_.last_fused_scan_ref_time = scan_ref_time;
+        state_.bend_fused_pose.emplace(scan_ref_time, out.found_pose_to_wrt_from.mean);
       }
       if (state_.step_counter_post_relocalization > 0) {
         state_.step_counter_post_relocalization--;
@@ -2756,8 +2761,10 @@ void LidarOdometry::resetNavStateMotion()
 void LidarOdometry::resetNavState()
 {
   state_.navstate_fuse->reset();
-  // Its twist at an earlier fused scan is no longer available:
+  // Its twist and attitude at an earlier fused scan are no longer available:
   state_.last_fused_scan_ref_time.reset();
+  state_.bend_fused_pose.reset();
+  state_.bend_meter.breakPath();
   restartPlausibilityCheck();
 }
 

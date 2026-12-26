@@ -110,6 +110,14 @@ params:
     #  read_only: the correction is computed and logged, but not applied.
     #  on:        it is applied.
     learn: "${MOLA_RAY_CORRECTION_LEARN|off}"
+    # Adjust the size of the learned correction so that the path does not bend against
+    # gravity. Needs an IMU, and the smoother with MOLA_REL_POSE_INCR_SIGMA_TILT=1e-4
+    # (set by the offline CLI, the dataset scripts and the ROS 2 launch file if this is
+    # true). Without them, nothing changes:
+    size_from_gravity: ${MOLA_RAY_CORRECTION_GRAVITY|false}
+    # As configured in the state estimator:
+    estimator_frame: "${MOLA_TF_MAP|map}"
+    estimator_tilt_sigma: ${MOLA_REL_POSE_INCR_SIGMA_TILT|0}
     # Start a new local map when the first value is applied, or dropped:
     restart_map: ${MOLA_RAY_CORRECTION_RESTART_MAP|false}
     # Optional text file, one row per decision:

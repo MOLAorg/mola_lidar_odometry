@@ -18,9 +18,11 @@
 
 #include <mola_lidar_odometry/LidarOdometry.h>
 #include <mrpt/core/bits_math.h>
+#include <mrpt/core/format.h>
 
 #include <fstream>
 #include <memory>
+#include <utility>
 
 namespace mola
 {
@@ -46,6 +48,17 @@ void LidarOdometry::initRayCorrection()
     return;
   }
   state_.ray_correction_tracker.emplace(RayCorrectionTracker::Parameters(), p);
+  state_.ray_correction_sizer.reset();
+  state_.bend_meter.clear();
+  if (p.size_from_gravity) {
+    state_.ray_correction_sizer.emplace();
+    if (p.estimator_tilt_sigma <= 0) {
+      MRPT_LOG_WARN(
+        "ray_correction: the state estimator is not allowed to turn in tilt with respect to the "
+        "registered poses, so it cannot show their bend. Set MOLA_REL_POSE_INCR_SIGMA_TILT (e.g. "
+        "1e-4) for the smoother.");
+    }
+  }
   if (!p.log_file.empty()) {
     state_.ray_correction_log = std::make_shared<std::ofstream>(p.log_file);
     if (!state_.ray_correction_log->is_open()) {
@@ -96,10 +109,52 @@ bool LidarOdometry::learnRayCorrection(
       isFirst ? "learned" : "changes its form", update->path, update->measured.asString().c_str());
   }
   if (applied) {
-    state_.ray_correction = tracker->correction();
+    setLearnedRayCorrection();
   }
   return applied && params_.ray_correction.restart_map && !state_.map_has_been_loaded &&
          (isFirst || isDropped);
+}
+
+void LidarOdometry::setLearnedRayCorrection()
+{
+  const auto & learned = state_.ray_correction_tracker->correction();
+  const auto & sizer = state_.ray_correction_sizer;
+  state_.ray_correction = sizer ? sizer->apply(learned) : learned;
+}
+
+void LidarOdometry::updateBend()
+{
+  const auto fused = std::exchange(state_.bend_fused_pose, std::nullopt);
+  auto & sizer = state_.ray_correction_sizer;
+  if (!sizer || !fused) {
+    return;
+  }
+  const auto & [stamp, registered] = *fused;
+  // Without an IMU, the attitude of the estimator says nothing about gravity:
+  constexpr double MAX_IMU_AGE = 1.0;  // [s]
+  if (latest_imu_time_.load() < mrpt::Clock::toDouble(stamp) - MAX_IMU_AGE) {
+    state_.bend_meter.breakPath();
+    return;
+  }
+  const auto ns =
+    state_.navstate_fuse->estimated_navstate(stamp, params_.ray_correction.estimator_frame);
+  if (!ns) {
+    return;
+  }
+  const auto stretch = state_.bend_meter.add(registered, ns->pose.mean);
+  if (!stretch) {
+    return;
+  }
+  sizer->add(*stretch, state_.ray_correction_tracker->correction());
+  if (state_.ray_correction_log) {
+    *state_.ray_correction_log << mrpt::format(
+                                    "# gravity path_m=%.1f stretch_bend=%+.2f %s\n", stretch->path,
+                                    stretch->bend, sizer->asString().c_str())
+                               << std::flush;
+  }
+  if (params_.ray_correction.learn == Parameters::RayCorrectionParameters::Learn::On) {
+    setLearnedRayCorrection();
+  }
 }
 
 void LidarOdometry::logRayCorrectionTotals() const
@@ -114,6 +169,12 @@ void LidarOdometry::logRayCorrectionTotals() const
     "Run totals: ray_correction learn=%s applied_elevation_deg=%.4f applied_range_offsets_m=%s",
     learn == Learn::Off ? "off" : (learn == Learn::On ? "on" : "read_only"),
     mrpt::RAD2DEG(c.elevation), c.rangeOffsetsAsString().c_str());
+  if (state_.ray_correction_sizer) {
+    const auto & st = state_.bend_meter.stats();
+    MRPT_LOG_INFO_FMT(
+      "Run totals: ray_correction gravity %s readings=%zu old_ground=%zu jumps=%zu",
+      state_.ray_correction_sizer->asString().c_str(), st.poses, st.old_ground_poses, st.jumps);
+  }
   if (state_.ray_correction_tracker) {
     for (const auto & line : state_.ray_correction_tracker->summary()) {
       MRPT_LOG_INFO_STREAM("Run totals: ray_correction " << line);
