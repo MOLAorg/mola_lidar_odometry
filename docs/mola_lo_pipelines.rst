@@ -1123,11 +1123,13 @@ Out-of-range values of these parameters stop the module at startup with an error
 Prediction plausibility and stall recovery
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-- ``MOLA_MOTION_MODEL_MAX_EXTRA_ACC`` (Default: ``10.0`` [m/s^2]): Between two scans, the IMU accelerations, rotated
+- ``MOLA_MOTION_MODEL_MAX_EXTRA_ACC`` (Default: ``50.0`` [m/s^2]): Between two scans, the IMU accelerations, rotated
   with the odometry attitude, without gravity and without the accelerometer bias of an IMU bias source, give the
   velocity change of the vehicle. If the speed of the state estimator prediction changes by more than that, plus this
   margin times the interval, the prediction is not used (ICP starts from the last pose) and the state estimator is
-  reset. Not checked during the first second after a start or reset. Needs an IMU; ``0`` disables it.
+  reset. A reset also discards what a healthy estimator knows, so a small margin (e.g. ``10.0``) may do more harm
+  than good where the geometry is poor. Not checked during the first second after a start or reset. Needs an IMU; ``0``
+  disables it.
 
 - ``MOLA_STALL_RECOVERY`` (Default: ``true``): If ICP fails and there is no usable prediction, the pose cannot move,
   and no later scan can register against the map either. After ``MOLA_STALL_RECOVERY_AFTER_N_SCANS`` (Default:

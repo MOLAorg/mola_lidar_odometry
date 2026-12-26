@@ -48,8 +48,10 @@ params:
   # by more than the velocity change measured by the IMU (rotated with the
   # odometry attitude, gravity removed), plus this margin times the interval,
   # is not used (ICP starts from the last pose) and the estimator is reset.
+  # The margin is wide on purpose: a reset also discards what a healthy
+  # estimator knows, so it is only for predictions that run away.
   # Needs an IMU; 0 disables it.
-  motion_model_max_extra_acceleration: ${MOLA_MOTION_MODEL_MAX_EXTRA_ACC|10.0}
+  motion_model_max_extra_acceleration: ${MOLA_MOTION_MODEL_MAX_EXTRA_ACC|50.0}
 
   # [m/s] A prediction faster than this (its twist, or its pose since the last
   # pose) is never used, not even while the estimator settles after a start or
