@@ -114,12 +114,20 @@ void LidarOdometry::updatePipelineDynamicVariables(const mrpt::Clock::time_point
   std::optional<mrpt::math::TTwist3D> freshTwist;
   double freshTwistStamp = 0;
   if (state_.navstate_fuse && state_.last_fused_scan_ref_time && isPipelineUsingIMU_locked()) {
-    const auto ns = state_.navstate_fuse->estimated_navstate(
+    // Estimators that work on demand solve for the last scan here:
+    const ProfilerEntry tle(profiler_, "onLidar.0.estimated_twist");
+
+#if defined(MOLA_KERNEL_NAVSTATE_FILTER_HAS_ESTIMATED_TWIST)
+    freshTwist = state_.navstate_fuse->estimated_twist(
       *state_.last_fused_scan_ref_time, params_.publish_reference_frame);
-    if (ns) {
+#else
+    if (const auto ns = state_.navstate_fuse->estimated_navstate(
+          *state_.last_fused_scan_ref_time, params_.publish_reference_frame);
+        ns) {
       freshTwist = ns->twist;
-      freshTwistStamp = mrpt::Clock::toDouble(*state_.last_fused_scan_ref_time);
     }
+#endif
+    freshTwistStamp = mrpt::Clock::toDouble(*state_.last_fused_scan_ref_time);
   }
   state_.last_fused_scan_ref_time.reset();
 

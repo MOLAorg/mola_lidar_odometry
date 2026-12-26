@@ -480,6 +480,10 @@ Per LiDAR scan, `LidarOdometry` queries the configured `mola::NavStateFilter`
 for a motion prior via `state_.navstate_fuse->estimated_navstate(scan_ref_time,
 publish_reference_frame)` (`module/src/LidarOdometry_ProcessScan.cpp`), then feeds
 the registered pose back with `fuse_pose()`.
+With the IMU de-skew methods, it first asks for the velocity right after the last
+scan (`estimated_twist()`, no covariances). That is the first query after a pose, so
+its profiler section, `onLidar.0.estimated_twist`, has the solve of a synchronous
+smoother.
 
 The smoother's shipped `state-estimation-smoother.yaml` (loaded by this repo's
 ros2 launch) defaults to its real-time path: `async_backend: true` (the per-scan
@@ -1908,6 +1912,7 @@ MRPT is the `mrpt3` release: MRPT 3 is required, so tests against MRPT 2.x versi
 | `__has_include(<mola_kernel/interfaces/LocalMapCorrectionSource.h>)` (`MOLA_LO_HAS_LOCAL_MAP_REBUILD`) | `LidarOdometry.h`, `LidarOdometry_{LocalMapRebuild,Main,MapServer,Initialize,ProcessScan,InitialLocalization}.cpp`, `test_local_map_rebuild.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0) |
 | `MOLA_KERNEL_NAVSTATE_FILTER_HAS_FUSE_POSE_DEFERRED` | `LidarOdometry_ProcessScan.cpp` | mola_kernel | 3.5.0 | 2026-11-04 | no: jazzy (3.4.0) |
 | `MOLA_KERNEL_NAVSTATE_FILTER_HAS_RESET_MOTION` | `LidarOdometry_ProcessScan.cpp`, `test_relocalization_request.cpp` | mola_kernel | 3.5.0 | 2026-11-10 | no: jazzy (3.4.0) |
+| `MOLA_KERNEL_NAVSTATE_FILTER_HAS_ESTIMATED_TWIST` | `LidarOdometry_AdaptiveVariables.cpp` | mola_kernel | the release after 3.8.0 | 2026-12-26 | no: not released yet |
 | `MOLA_RELOCALIZATION_HAS_ABORT` | `LidarOdometry_InitialLocalization.cpp` | mola_relocalization | 3.5.0 | 2026-11-02 | no: jazzy (3.4.0) |
 | `__has_include(<mp2p_icp/LearnedCovarianceEstimator.h>)` (`MOLA_LO_HAS_MP2P_LEARNED_COVARIANCE`) | `LidarOdometry.h`, `LidarOdometry_{Initialize,ProcessScan,LearnedCovariance}.cpp` | mp2p_icp | 3.2.0 | 2026-11-04 | no: jazzy (3.1.0) |
 | `__has_include(<mola_kernel/utils/OfflineReplay.h>)` (`MOLA_LO_HAS_OFFLINE_REPLAY`) | `LidarOdometry.h`, `LidarOdometry_Main.cpp`, `mola-lidar-odometry-cli.cpp`, `test_lidar_odometry_{rawlog,rosbag2}.cpp` | mola_kernel | 3.9.0 | 2026-12-12 | no: jazzy (3.4.0) |

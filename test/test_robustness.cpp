@@ -45,6 +45,7 @@
 #include <future>
 #include <limits>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -77,16 +78,20 @@ double scanTime(int i) { return 1000.0 + 0.1 * i; }
 
 struct Fixture
 {
+  using estimator_t = mola::state_estimation_simple::StateEstimationSimple;
+
   mola::LidarOdometry::Ptr liodom = mola::LidarOdometry::Create();
-  mola::state_estimation_simple::StateEstimationSimple::Ptr stateEstimator =
-    mola::state_estimation_simple::StateEstimationSimple::Create();
+  estimator_t::Ptr stateEstimator;
 
   // Keeps both modules visible to each other, so LO can find the state estimator:
   mola::MinimalModuleContainer moduleContainer = {{liodom, stateEstimator}};
   World world = unique_hall();
   std::string tmpBase = mrpt::system::getTempFileName();
 
-  explicit Fixture(bool generateSimplemap = false, const std::string & tracesFile = {})
+  explicit Fixture(
+    bool generateSimplemap = false, const std::string & tracesFile = {},
+    const estimator_t::Ptr & estimator = estimator_t::Create())
+  : stateEstimator(estimator)
   {
     set_env("MOLA_MAPPING_ENABLED", "true");
     set_env("MOLA_LOAD_MM", "");
@@ -1046,6 +1051,58 @@ TEST(Robustness, RotationBeyondTheGyroscopeIsRefused)
     EXPECT_EQ(refused, gyroTurns ? 0 : 1);
   }
 }
+
+#if defined(MOLA_KERNEL_NAVSTATE_FILTER_HAS_ESTIMATED_TWIST)
+namespace
+{
+// Counts the queries of the velocity alone, and those of the whole state.
+class QueryCounter : public mola::state_estimation_simple::StateEstimationSimple
+{
+public:
+  std::optional<mrpt::math::TTwist3D> estimated_twist(
+    const mrpt::Clock::time_point & timestamp, const std::string & frame_id) override
+  {
+    twists++;
+    const auto state = StateEstimationSimple::estimated_navstate(timestamp, frame_id);
+    return state ? std::make_optional(state->twist) : std::nullopt;
+  }
+  std::optional<mola::NavState> estimated_navstate(
+    const mrpt::Clock::time_point & timestamp, const std::string & frame_id) override
+  {
+    states++;
+    return StateEstimationSimple::estimated_navstate(timestamp, frame_id);
+  }
+  std::atomic_int twists = 0;
+  std::atomic_int states = 0;
+};
+}  // namespace
+
+// The IMU de-skew only needs the velocity after the previous scan, so the state
+// with its covariances is only asked for once per scan, for the registration.
+TEST(Robustness, DeskewAsksForTheVelocityAlone)
+{
+  constexpr double IMU_RATE = 100.0;  // [Hz]
+  constexpr int NUM_SCANS = 20;
+
+  const auto counter = std::make_shared<QueryCounter>();
+  set_env("MOLA_DESKEW_METHOD", "MotionCompensationMethod::IMU");
+  Fixture f(false, {}, counter);
+  ::unsetenv("MOLA_DESKEW_METHOD");
+
+  int nextImu = 0;
+  for (int i = 0; i < NUM_SCANS; i++) {
+    for (; nextImu / IMU_RATE < 0.1 * i + 0.05; nextImu++) {
+      f.liodom->onNewObservation(imu(kStartPose, scanTime(0) + nextImu / IMU_RATE));
+    }
+    f.feedScan(i);
+  }
+  f.liodom->onQuit();
+
+  // The first poses after the start are not given to the estimator:
+  EXPECT_GE(counter->twists, NUM_SCANS / 2);
+  EXPECT_LE(counter->states, NUM_SCANS);
+}
+#endif
 
 // Malformed input (an observation of the wrong class for its sensor label, an
 // unreadable scan, non-finite readings) must be dropped and counted, not stop
