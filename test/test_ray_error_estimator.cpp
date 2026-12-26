@@ -48,6 +48,7 @@ public:
   double drift_deg = 0;  //!< Tilt of the registered poses, per 10 m
   double sensor_height = 1.7;
   double hills = 0.15;  //!< Height of the waves of the ground [m]
+  double step = 0.55;   //!< Between scans [m]
   double slope = 0;     //!< Mean slope of the ground
   std::mt19937 rng{42};
 
@@ -61,11 +62,10 @@ public:
   template <class USE>
   void walk(const double length, const RayCorrection & applied, const USE & use)
   {
-    constexpr double STEP = 0.55;
-    constexpr double PERIOD = 0.5;
+    constexpr double PERIOD = 1.0;
     const auto sensorPose = CPose3D::FromXYZYawPitchRoll(0.1, 0, 0.3, DEG2RAD(180.0), 0, 0);
     const double end = x_ + length;
-    for (; x_ < end; x_ += STEP, t_ += PERIOD) {
+    for (; x_ < end; x_ += step, t_ += PERIOD) {
       const auto truth = CPose3D::FromXYZYawPitchRoll(
         x_, 0.5 * std::sin(0.2 * x_), ground(x_, 0) + sensor_height - 0.3, 0.1 * std::sin(0.2 * x_),
         DEG2RAD(3.0) * std::sin(0.7 * x_), DEG2RAD(3.0) * std::cos(0.5 * x_));
@@ -173,11 +173,13 @@ TEST(RayErrorEstimator, NearRangeError)
 TEST(RayErrorEstimator, ElevationOffset)
 {
   for (const double offset : {0.25, -0.25}) {
-    // The ground is seen from 4 m on, as from the roof of a car:
+    // The ground is seen from 4 m on, as from the roof of a car. It needs more path
+    // than the ranges:
     World w;
     w.steepest_deg = 22;
+    w.step = 2.0;
     w.error.elevation = DEG2RAD(-offset);
-    const auto e = w.measure(100);
+    const auto e = w.measure(400);
     EXPECT_FALSE(e.range_is_seen);
     EXPECT_EQ(e.form, Form::Elevation) << e.asString();
     EXPECT_NEAR(RAD2DEG(e.correction.elevation), -offset, 0.1) << e.asString();
