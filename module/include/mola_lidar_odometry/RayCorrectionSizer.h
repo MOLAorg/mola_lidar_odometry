@@ -58,6 +58,11 @@ public:
     double min_elevation_sigma = 0.02;  //!< [deg]
     /** With a sigma under this, an elevation from the ground is not used [deg] */
     double confident_elevation_sigma = 0.045;
+    /** An elevation is only taken within the first meters of path. What was walked
+     *  before keeps its bend, and the rest of the path is then level with the tilt that
+     *  the bend had reached: on a loop, that is worse than a bend that is the same all
+     *  along, which closes [m] */
+    double last_start = 300.0;
     /** Largest change with each stretch of path */
     double max_size_step = 0.15;
     double max_elevation_step = 0.05;  //!< [deg]
@@ -90,6 +95,7 @@ private:
   Parameters params_;
   Filter size_{1.0, params_.size_sigma, 1.0};
   Filter elevation_{0.0, params_.elevation_sigma, 0.0};  // [deg]
+  bool elevation_taken_ = false;
   // Scatter of the bends of the stretches, from their differences:
   std::optional<double> last_bend_;
   double sum_sqr_ = 0;

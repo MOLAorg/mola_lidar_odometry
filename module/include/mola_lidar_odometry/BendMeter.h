@@ -60,6 +60,9 @@ public:
   std::optional<Stretch> add(
     const mrpt::poses::CPose3D & registered, const mrpt::poses::CPose3D & estimated);
 
+  /** Starts a new stretch: what was measured in the present one is not used. */
+  void restartStretch();
+
   /** The poses to come do not continue the earlier ones. */
   void breakPath();
 

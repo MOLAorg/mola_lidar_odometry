@@ -84,6 +84,12 @@ void RayCorrectionSizer::add(const BendMeter::Stretch & s, const RayCorrection &
     elevation_.update(inUse - s.bend / gain, sigma / gain, params_.min_elevation_sigma);
     elevation_.moveApplied(
       -params_.max_elevation, params_.max_elevation, params_.max_elevation_step);
+    constexpr double MIN_SIGMAS = 2.0;
+    const bool clear = elevation_.sigma < params_.confident_elevation_sigma &&
+                       std::abs(elevation_.value) > MIN_SIGMAS * elevation_.sigma;
+    // Also one from the start, or from the ground, must come early:
+    elevation_taken_ =
+      elevation_taken_ || ((clear || learned.elevation != 0) && s.path < params_.last_start);
   }
 }
 
@@ -93,12 +99,10 @@ RayCorrection RayCorrectionSizer::apply(const RayCorrection & learned) const
   for (auto & r : c.range_offsets) {
     r.offset *= size_.applied;
   }
-  // Once gravity knows, it has the last word on an elevation: also that there is none.
+  // Once gravity knows, it has the last word on an elevation:
   if (
     std::abs(meanOffset(learned)) < 1e-6 && elevation_.sigma < params_.confident_elevation_sigma) {
-    constexpr double MIN_SIGMAS = 2.0;
-    const bool clear = std::abs(elevation_.value) > MIN_SIGMAS * elevation_.sigma;
-    c.elevation = clear ? mrpt::DEG2RAD(elevation_.applied) : 0.0;
+    c.elevation = elevation_taken_ ? mrpt::DEG2RAD(elevation_.applied) : 0.0;
   }
   return c;
 }

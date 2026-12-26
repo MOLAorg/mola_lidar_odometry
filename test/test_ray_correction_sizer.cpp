@@ -181,6 +181,18 @@ TEST(RayCorrectionSizer, AWrongElevationIsDenied)
   EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.06);
 }
 
+TEST(RayCorrectionSizer, NoElevationLateInThePath)
+{
+  // The same bend, seen from 20 m of path on, or only after 400 m:
+  for (const double start : {0.0, 400.0}) {
+    RayCorrectionSizer sizer;
+    for (double path = 20; path < 900; path += 20) {
+      sizer.add({path < start ? 0.0 : -0.8, path}, {});
+    }
+    EXPECT_EQ(sizer.apply({}).elevation != 0, start == 0.0);
+  }
+}
+
 int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);

@@ -78,14 +78,19 @@ std::optional<BendMeter::Stretch> BendMeter::add(
   return s;
 }
 
+void BendMeter::restartStretch()
+{
+  turned_ = 0;
+  advanced_ = 0;
+}
+
 void BendMeter::breakPath() { last_position_.reset(); }
 
 void BendMeter::clear()
 {
   breakPath();
   walked_.clear();
-  turned_ = 0;
-  advanced_ = 0;
+  restartStretch();
 }
 
 bool BendMeter::isOldGround(const Eigen::Vector2d & p) const

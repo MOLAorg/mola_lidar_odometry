@@ -147,15 +147,16 @@ void LidarOdometry::updateBend()
   if (!state_.bend_since) {
     state_.bend_since = t;
   }
-  if (t < *state_.bend_since + SETTLING_TIME) {
-    return;
-  }
   const auto ns =
     state_.navstate_fuse->estimated_navstate(stamp, params_.ray_correction.estimator_frame);
   if (!ns) {
     return;
   }
   const auto stretch = state_.bend_meter.add(registered, ns->pose.mean);
+  if (t < *state_.bend_since + SETTLING_TIME) {
+    state_.bend_meter.restartStretch();
+    return;
+  }
   if (!stretch) {
     return;
   }
