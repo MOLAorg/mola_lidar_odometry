@@ -1016,6 +1016,12 @@ same ground cells differ by `f(d2) - f(d1)` plus a plane, which is eliminated to
 use is added back to what is measured, so the answer does not depend on it, and a wrong one cannot
 confirm itself. With `read_only` the trajectories are those of `off`.
 
+`ray_correction.size_from_gravity` (off by default) adds a second source that shares no error with the
+ground: `BendMeter` measures the pitch rate of the registered path against the estimator's attitude
+(`estimated_navstate()` at the stamp of the last fused scan, in its reference frame; new ground only),
+and `RayCorrectionSizer` turns it into the size of the table, or an elevation if there is no table. It
+needs the smoother with `relative_pose_increment_sigma_tilt` over zero, so it changes the estimator.
+
 ## `ESTIMATED_OBSERVATION_RADIUS` is fed back through the range filter
 
 The radius is an EMA updated from the first non-empty point layer of the

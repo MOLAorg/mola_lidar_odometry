@@ -1215,6 +1215,20 @@ Observation filter pipeline
   than none. The readings are always those of the raw points, so a wrong value does not confirm itself. The map made
   before the first value is kept, unless ``MOLA_RAY_CORRECTION_RESTART_MAP`` (Default: ``false``) is set.
 
+  A given start that no reading has ever confirmed fades to zero: it loses 5 % every 5 m, after the first 50 m. This is
+  the case of a vehicle whose LiDAR never sees the ground from close, e.g. along a tunnel: a wrong table is down to a
+  third after some 150 m. A value that readings did confirm, instead, is kept where nothing can be seen, since the error
+  belongs to the sensor.
+
+- ``MOLA_RAY_CORRECTION_GRAVITY`` (Default: ``false``): adjust the size of the learned correction so that the registered
+  path does not bend against gravity. The ground gives the shape of the error of the first meters, but not always how
+  much of it bends the map (tall grass or gravel look lower from close than from far). The bend is how fast the pitch of
+  the registered path turns against the vertical of the state estimator, which needs an IMU. It scales the table of
+  ranges, between 0 and 1.5 times, or decides an elevation where there is no table: that takes 100 to 200 m of path. It
+  can also deny a value. The smoother must be free to turn in tilt: ``MOLA_REL_POSE_INCR_SIGMA_TILT=1e-4``, which the
+  dataset scripts, the ROS 2 launch file and the offline CLI set with this option. Without an IMU, or with the simple
+  estimator, nothing changes.
+
   ``MOLA_RAY_CORRECTION_LOG`` (Default: none) names a text file with one row per decision. The run totals have the
   correction at 20, 50, 100 and 200 m, the first, the last, and the largest change. The last one can be given to later
   recordings of the same sensor as their start.
