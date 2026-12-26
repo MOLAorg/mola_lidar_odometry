@@ -1001,6 +1001,18 @@ Not covered: scans whose times are compressed but within the usual range, one of
 10 scans after a start or reset with half or more of its distinct times wrong, and the raw
 observations stored in keyframes (simplemap, central map), which keep their original times.
 
+## Ray errors of the LiDAR (`ray_correction`, `RayCorrection`, `RayErrorEstimator`)
+
+`applyRayCorrectionTo()` corrects the raw points of each observation (range offset by range, and
+elevation) about its own sensor pose, before the time adjustment, prefilter and de-skew, and again in
+the local map rebuild; the simplemap keeps the scans as measured. `ray_correction.learn` (off by
+default) feeds `RayErrorEstimator` with the de-skewed cloud and registered pose of each good scan.
+It is independent of the rest of the module. Two scans that see the same ground cells differ by
+`f(d2) - f(d1)` plus a plane, which is eliminated, together with any `a + b d^2` (not observable: it is
+a bend of the map). Hence the two assumptions: no range error from 7 m on, and one error or the other,
+chosen by evidence. The correction in use is added back to what is measured, so the answer does not
+depend on it. With `read_only` the trajectories are those of `off`. It stops after 80 m with ground.
+
 ## `ESTIMATED_OBSERVATION_RADIUS` is fed back through the range filter
 
 The radius is an EMA updated from the first non-empty point layer of the

@@ -559,6 +559,9 @@ void LidarOdometry::applyMapFrameRelevel()
   if (state_.initial_pose) {
     state_.initial_pose = b + *state_.initial_pose;
   }
+  if (state_.ray_error_estimator) {
+    state_.ray_error_estimator->forgetScans();
+  }
   if (state_.last_motion_model_output) {
     state_.last_motion_model_output->pose.changeCoordinatesReference(b);
     // `twist` is in the vehicle frame, hence invariant.
@@ -1659,6 +1662,10 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // this scan reaches the local map or the simplemap, so nothing is ever
     // written in the frame that is about to be replaced.
     applyMapFrameRelevel();
+
+    if (icpIsGood && fullCloudForVizAndPublish) {
+      learnRayCorrection(sf, *fullCloudForVizAndPublish, scan_ref_time);
+    }
 
     // Update for stats in CSV format:
     {
@@ -2972,6 +2979,7 @@ mp2p_icp::metric_map_t::Ptr LidarOdometry::observationFromRawSensor(
     ProfilerEntry tlePto(profiler_, "onLidar.0.point_time_outliers");
     const auto pto = rejectPointTimeOutliers(*o, *obsTrg);
     tlePto.stop();
+    applyRayCorrectionTo(*obsTrg, *o, state_.ray_correction);
     if (pto.rejected > 0) {
       state_.point_time_outlier_scans++;
       state_.point_time_outlier_points += pto.rejected;

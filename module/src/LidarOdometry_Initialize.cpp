@@ -286,6 +286,9 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     if (cfg.has("sparse_scan_refilter")) {
       params_.sparse_scan_refilter.initialize(cfg["sparse_scan_refilter"]);
     }
+    if (cfg.has("ray_correction")) {
+      params_.ray_correction.initialize(cfg["ray_correction"]);
+    }
     YAML_LOAD_OPT(params_, start_active, bool);
 
     YAML_LOAD_OPT(params_, max_lidar_queue_before_drop, uint32_t);
@@ -680,6 +683,11 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     state_.navstate_fuse = std::dynamic_pointer_cast<NavStateFilter>(mods[0]);
     ASSERT_(state_.navstate_fuse);
     MRPT_LOG_DEBUG("Attached to the state estimation module");
+  }
+
+  state_.ray_correction = params_.ray_correction;
+  if (params_.ray_correction.learn != Parameters::RayCorrectionParameters::Learn::Off) {
+    state_.ray_error_estimator.emplace();
   }
 
   // Optional: a central-map backend (e.g. mola_mapper_3d) accepting

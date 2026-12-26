@@ -74,6 +74,8 @@ set(LIB_SRCS
   module/src/MapFrameRelevel.cpp
   module/src/PointTimeOutlierFilter.cpp
   module/src/PriorInnovation.cpp
+  module/src/RayCorrection.cpp
+  module/src/RayErrorEstimator.cpp
   module/src/SimplemapLeveling.cpp
   module/src/WallUpReader.cpp
   module/src/LidarOdometry_Relocalization.cpp
@@ -83,6 +85,7 @@ set(LIB_SRCS
   module/src/LidarOdometry_LearnedCovariance.cpp
   module/src/LidarOdometry_AdaptiveVariables.cpp
   module/src/LidarOdometry_LocalMapRebuild.cpp
+  module/src/LidarOdometry_RayCorrection.cpp
   module/src/LidarOdometry_MapServer.cpp
   module/src/LidarOdometry_GUI.cpp
   module/src/LidarOdometry_SensorCallbacks.cpp
@@ -103,6 +106,8 @@ set(LIB_PUBLIC_HDRS
   module/include/mola_lidar_odometry/MapFrameRelevel.h
   module/include/mola_lidar_odometry/PointTimeOutlierFilter.h
   module/include/mola_lidar_odometry/PriorInnovation.h
+  module/include/mola_lidar_odometry/RayCorrection.h
+  module/include/mola_lidar_odometry/RayErrorEstimator.h
   module/include/mola_lidar_odometry/PoseHistory.h
   module/include/mola_lidar_odometry/SimplemapLeveling.h
   module/include/mola_lidar_odometry/WallUpReader.h

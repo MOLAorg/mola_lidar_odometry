@@ -93,6 +93,23 @@ params:
   # The scan layer whose points are measured (empty: the first one, by name):
   observation_radius_layer: "${MOLA_OBSERVATION_RADIUS_LAYER|}"
 
+  # Correction of the LiDAR points, before the de-skew, common to all the beams.
+  # Some sensors measure a few centimeters too much in the first meters, or report
+  # the elevation with a small offset, and either error bends the map.
+  ray_correction:
+    # Offset of the range (measured minus true) against the range, as a list of
+    # "range:offset" pairs in meters, e.g. "2.5:0.04, 5:0.02, 7:0", interpolated:
+    range_offsets: "${MOLA_RAY_CORRECTION_RANGE|}"
+    # To be added to the measured elevation [deg]:
+    elevation_deg: ${MOLA_RAY_CORRECTION_ELEVATION|0}
+    # Learn it from the ground, as several scans see it, in the first tens of
+    # meters of path. No IMU nor flat ground is needed; without a clear reading, the
+    # values above are kept.
+    #  off:       the default.
+    #  read_only: the correction is computed and logged, but not applied.
+    #  on:        it is applied from then on.
+    learn: "${MOLA_RAY_CORRECTION_LEARN|off}"
+
   # The range filter follows the observation radius of recent scans, so when the
   # sensor suddenly sees only nearby surfaces, its minimum range can cut every
   # point. A scan whose layer `check_layer_name` keeps fewer than

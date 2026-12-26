@@ -1195,6 +1195,23 @@ Observation filter pipeline
   file applied to raw observations before any built-in filtering. Use this to inject custom filters (e.g. a ring-based
   ground filter or a sector masking filter) without modifying the main pipeline file.
 
+- ``MOLA_RAY_CORRECTION_RANGE`` (Default: none) and ``MOLA_RAY_CORRECTION_ELEVATION`` (Default: ``0`` [deg]): a
+  correction common to all the beams of the LiDAR, applied to the raw points before the de-skew. The first one is the
+  offset of the range (measured minus true) against the range, as a list of ``range:offset`` pairs in meters (e.g.
+  ``2.5:0.04, 5:0.02, 7:0``); in between it is interpolated, and outside of the list the first and last offsets are
+  used. The second one is added to the measured elevation. Some sensors measure a few centimeters too much in the first
+  meters, and others report the elevation of the beams with an offset of 0.1 to 0.2 deg. Either error is small in a scan,
+  but it bends the map: its tilt grows with the distance walked, and so does the height error.
+
+- ``MOLA_RAY_CORRECTION_LEARN`` (Default: ``off``): learn that correction while running. ``read_only`` computes and logs
+  it, and applies nothing; ``on`` applies it from the moment it is clear, usually after 10 to 20 m of path, and refines
+  it until some 80 m. It is read from the ground alone: a spot seen by two scans from two distances differs in height by
+  the error of the sensor, whatever the shape of the ground. It needs no IMU, map, nor flat ground, but it does need
+  ground in view at several distances: without it, or if the reading is not clear, the two values above are kept. The map
+  made before that moment is not corrected. Two errors are told apart: ranges that are wrong under 7 m, and an offset of
+  the elevation. Only for a single LiDAR. The log has one line per 5 m of path (``Ray errors:``), and the last answer in
+  the run totals (``Run totals: ray_errors``), which can be used as the fixed values of later recordings.
+
 - ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP`` (Default: ``0.15`` [m]) and ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP``
   (Default: ``0.10`` [m]; GICP pipeline only): Voxel size of each of the two adaptive decimation stages, the cloud
   inserted into the local map and the cloud registered with ICP (taken from the former). The older single
