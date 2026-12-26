@@ -2764,6 +2764,7 @@ void LidarOdometry::resetNavState()
   // Its twist and attitude at an earlier fused scan are no longer available:
   state_.last_fused_scan_ref_time.reset();
   state_.bend_fused_pose.reset();
+  state_.bend_since.reset();
   state_.bend_meter.breakPath();
   restartPlausibilityCheck();
 }

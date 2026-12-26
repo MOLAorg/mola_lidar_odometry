@@ -130,10 +130,24 @@ void LidarOdometry::updateBend()
     return;
   }
   const auto & [stamp, registered] = *fused;
-  // Without an IMU, the attitude of the estimator says nothing about gravity:
+  const double t = mrpt::Clock::toDouble(stamp);
+  // Without an IMU, or with one of another clock, the attitude of the estimator says
+  // nothing about gravity:
   constexpr double MAX_IMU_AGE = 1.0;  // [s]
-  if (latest_imu_time_.load() < mrpt::Clock::toDouble(stamp) - MAX_IMU_AGE) {
+  const bool wrongClock = state_.gyro_clock_check &&
+                          state_.gyro_clock_check->verdict() == GyroClockCheck::Verdict::WrongClock;
+  if (wrongClock || latest_imu_time_.load() < t - MAX_IMU_AGE) {
     state_.bend_meter.breakPath();
+    state_.bend_since.reset();
+    return;
+  }
+  // The estimator starts with the attitude of the registered poses, and takes a while
+  // to follow gravity instead:
+  constexpr double SETTLING_TIME = 30.0;  // [s]
+  if (!state_.bend_since) {
+    state_.bend_since = t;
+  }
+  if (t < *state_.bend_since + SETTLING_TIME) {
     return;
   }
   const auto ns =

@@ -1739,6 +1739,8 @@ private:
     BendMeter bend_meter;
     /// The last pose given to the state estimator, not yet compared with its answer.
     std::optional<std::pair<mrpt::Clock::time_point, mrpt::poses::CPose3D>> bend_fused_pose;
+    /// Since when there are inertial readings of the same clock [s].
+    std::optional<double> bend_since;
     bool ray_correction_restarts_map = false;
 
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map

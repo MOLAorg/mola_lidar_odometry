@@ -26,8 +26,8 @@
 namespace
 {
 /// Of the bend of one stretch, before there are enough of them [deg per 100 m]
-constexpr double PRIOR_BEND_SIGMA = 0.6;
-constexpr double PRIOR_SAMPLES = 4.0;
+constexpr double PRIOR_BEND_SIGMA = 0.45;
+constexpr double PRIOR_SAMPLES = 3.0;
 }  // namespace
 
 namespace mola
