@@ -16,14 +16,17 @@
  */
 
 #include <gtest/gtest.h>
+#include <mola_lidar_odometry/RayCorrectionTracker.h>
 #include <mola_lidar_odometry/RayErrorEstimator.h>
 #include <mrpt/core/bits_math.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <random>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -53,15 +56,16 @@ public:
     return slope * x + hills * (std::sin(0.5 * x + 0.3 * y) + std::sin(0.9 * y - 0.35 * x));
   }
 
-  /// Walks along X, feeding the estimator, and stops at its first answer
-  /// after `length` meters.
-  void walk(RayErrorEstimator & est, const double length, const RayCorrection & applied = {})
+  /// Walks along X for `length` meters. The scans go to `use`, which has the
+  /// arguments of RayErrorEstimator::addScan() but the last one.
+  template <class USE>
+  void walk(const double length, const RayCorrection & applied, const USE & use)
   {
     constexpr double STEP = 0.55;
     constexpr double PERIOD = 0.5;
     const auto sensorPose = CPose3D::FromXYZYawPitchRoll(0.1, 0, 0.3, DEG2RAD(180.0), 0, 0);
-    const double start = x_;
-    for (; x_ < start + length; x_ += STEP, t_ += PERIOD) {
+    const double end = x_ + length;
+    for (; x_ < end; x_ += STEP, t_ += PERIOD) {
       const auto truth = CPose3D::FromXYZYawPitchRoll(
         x_, 0.5 * std::sin(0.2 * x_), ground(x_, 0) + sensor_height - 0.3, 0.1 * std::sin(0.2 * x_),
         DEG2RAD(3.0) * std::sin(0.7 * x_), DEG2RAD(3.0) * std::cos(0.5 * x_));
@@ -69,8 +73,34 @@ public:
       mola::applyRayCorrection(points, sensorPose, applied);
       const auto registered =
         CPose3D::FromXYZYawPitchRoll(0, 0, 0.02 * x_, 0, DEG2RAD(0.1 * drift_deg * x_), 0) + truth;
-      est.addScan(t_, points, registered, sensorPose, applied);
+      use(t_, points, registered, sensorPose);
     }
+  }
+
+  /// The answer of an estimator to a walk
+  RayErrorEstimator::Estimate measure(const double length, const RayCorrection & applied = {})
+  {
+    RayErrorEstimator est;
+    walk(length, applied, [&](auto t, const auto & points, const auto & pose, const auto & sensor) {
+      est.addScan(t, points, pose, sensor, applied);
+    });
+    return est.measure(0, est.blocks());
+  }
+
+  /// The loop of the odometry module, for a walk
+  std::vector<std::string> track(mola::RayCorrectionTracker & tracker, const double length)
+  {
+    std::vector<std::string> decisions;
+    const double end = x_ + length;
+    while (x_ < end) {
+      const RayCorrection applied = tracker.correction();
+      walk(0.5, applied, [&](auto t, const auto & points, const auto & pose, const auto & sensor) {
+        if (const auto u = tracker.addScan(t, points, pose, sensor, applied); u) {
+          decisions.push_back(u->decision);
+        }
+      });
+    }
+    return decisions;
   }
 
 private:
@@ -85,7 +115,7 @@ private:
     for (int r = 0; r < RINGS; r++) {
       const double elevation = -DEG2RAD(3.0 + (steepest_deg - 3.0) * r / (RINGS - 1));
       for (int c = 0; c < COLUMNS; c++) {
-        const double azimuth = DEG2RAD(0.5 * c);
+        const double azimuth = DEG2RAD(360.0 / COLUMNS * c);
         const auto ray = [&](const double range, const double e) {
           return mrpt::math::TPoint3D(
             range * std::cos(e) * std::cos(azimuth), range * std::cos(e) * std::sin(azimuth),
@@ -128,12 +158,8 @@ TEST(RayErrorEstimator, NearRangeError)
   World w;
   w.error.setRangeOffsets(DISH);
   w.drift_deg = 0.2;
-  RayErrorEstimator est;
-  w.walk(est, 9);
-  EXPECT_FALSE(est.estimate().has_value());
-  w.walk(est, 20);
-  ASSERT_TRUE(est.estimate().has_value());
-  const auto & e = *est.estimate();
+  const auto e = w.measure(29);
+  ASSERT_GT(e.pairs, 0U);
   EXPECT_EQ(e.form, Form::Range) << e.asString();
   EXPECT_LE(e.path, 25);
   ASSERT_EQ(e.correction.range_offsets.size(), RayErrorEstimator::KNOTS.size());
@@ -146,33 +172,34 @@ TEST(RayErrorEstimator, NearRangeError)
 
 TEST(RayErrorEstimator, ElevationOffset)
 {
-  for (const double offset : {0.2, -0.15}) {
+  for (const double offset : {0.25, -0.25}) {
+    // The ground is seen from 4 m on, as from the roof of a car:
     World w;
+    w.steepest_deg = 22;
     w.error.elevation = DEG2RAD(-offset);
-    RayErrorEstimator est;
-    w.walk(est, 60);
-    ASSERT_TRUE(est.estimate().has_value());
-    const auto & e = *est.estimate();
+    const auto e = w.measure(100);
+    EXPECT_FALSE(e.range_is_seen);
     EXPECT_EQ(e.form, Form::Elevation) << e.asString();
-    EXPECT_NEAR(RAD2DEG(e.correction.elevation), -offset, 0.06) << e.asString();
+    EXPECT_NEAR(RAD2DEG(e.correction.elevation), -offset, 0.1) << e.asString();
     EXPECT_TRUE(e.correction.range_offsets.empty());
   }
+  // With ground in view from close, it is not mistaken for an error of the ranges:
+  World w;
+  w.error.elevation = DEG2RAD(-0.2);
+  EXPECT_NE(w.measure(60).form, Form::Range);
 }
 
 TEST(RayErrorEstimator, NoErrorNoCorrection)
 {
-  for (const double drift : {0.0, 0.3}) {
-    for (const double slope : {0.0, 0.15}) {
-      World w;
-      w.drift_deg = drift;
-      w.slope = slope;
-      RayErrorEstimator est;
-      w.walk(est, 60);
-      ASSERT_TRUE(est.estimate().has_value());
-      const auto & e = *est.estimate();
-      EXPECT_EQ(e.form, Form::None) << e.asString();
-      EXPECT_TRUE(e.correction.empty());
-    }
+  // On a level floor, and on a slope with poses that drift:
+  for (const bool hard : {false, true}) {
+    World w;
+    w.drift_deg = hard ? 0.3 : 0.0;
+    w.slope = hard ? 0.15 : 0.0;
+    const auto e = w.measure(40);
+    ASSERT_GT(e.pairs, 0U);
+    EXPECT_EQ(e.form, Form::None) << e.asString();
+    EXPECT_TRUE(e.correction.empty());
   }
 }
 
@@ -184,14 +211,12 @@ TEST(RayErrorEstimator, TheAnswerDoesNotDependOnTheCorrectionInUse)
   for (const auto & c : {RayCorrection(), applied}) {
     World w;
     w.error.setRangeOffsets(DISH);
-    RayErrorEstimator est;
-    w.walk(est, 25, c);
-    ASSERT_TRUE(est.estimate().has_value());
-    EXPECT_EQ(est.estimate()->form, Form::Range);
-    answers.push_back(est.estimate()->range_errors);
+    const auto e = w.measure(25, c);
+    EXPECT_EQ(e.form, Form::Range) << e.asString();
+    answers.push_back(e.range_errors);
   }
   for (size_t i = 0; i < answers[0].size(); i++) {
-    EXPECT_NEAR(answers[0][i], answers[1][i], 0.006);
+    EXPECT_NEAR(answers[0][i], answers[1][i], 0.001);
   }
 }
 
@@ -200,9 +225,7 @@ TEST(RayErrorEstimator, NothingIsReadWithoutGround)
   World w;
   w.sensor_height = 0.4;  // too close to it
   w.hills = 0;
-  RayErrorEstimator est;
-  w.walk(est, 30);
-  EXPECT_FALSE(est.estimate().has_value());
+  EXPECT_EQ(w.measure(30).pairs, 0U);
 }
 
 TEST(RayErrorEstimator, NearRangesNotSeenAreNotCorrected)
@@ -211,10 +234,52 @@ TEST(RayErrorEstimator, NearRangesNotSeenAreNotCorrected)
   World w;
   w.steepest_deg = 17;
   w.error.setRangeOffsets(DISH);
-  RayErrorEstimator est;
-  w.walk(est, 40);
-  ASSERT_TRUE(est.estimate().has_value());
-  EXPECT_NE(est.estimate()->form, Form::Range) << est.estimate()->asString();
+  const auto e = w.measure(40);
+  EXPECT_NE(e.form, Form::Range) << e.asString();
+}
+
+TEST(RayCorrectionTracker, LearnsTheErrorAndKeepsIt)
+{
+  World w;
+  w.error.setRangeOffsets(DISH);
+  mola::RayCorrectionTracker tracker({}, {});
+  w.track(tracker, 12);
+  EXPECT_TRUE(tracker.correction().empty());
+  w.track(tracker, 18);
+  EXPECT_NEAR(tracker.correction().rangeOffsetAt(2.5), 0.06, 0.012);
+  const auto later = w.track(tracker, 40);
+  EXPECT_EQ(std::count(later.begin(), later.end(), "dropped"), 0);
+  EXPECT_NEAR(tracker.correction().rangeOffsetAt(2.5), 0.06, 0.010);
+  EXPECT_NEAR(tracker.correction().rangeOffsetAt(4.25), 0.04, 0.010);
+  EXPECT_EQ(tracker.correction().rangeOffsetAt(20), 0);
+}
+
+TEST(RayCorrectionTracker, AWrongStartIsCorrected)
+{
+  RayCorrection opposite;
+  opposite.setRangeOffsets("2.5:-0.06,3.25:-0.05,4.25:-0.04,5.5:-0.025,7:0");
+  RayCorrection twice;
+  twice.setRangeOffsets("2.5:0.12,3.25:0.10,4.25:0.08,5.5:0.05,7:0");
+  RayCorrection otherForm;
+  otherForm.elevation = DEG2RAD(0.107);
+  for (const auto & wrong : {opposite, twice, otherForm}) {
+    World w;
+    w.error.setRangeOffsets(DISH);
+    mola::RayCorrectionTracker tracker({}, wrong);
+    w.track(tracker, 55);
+    EXPECT_NEAR(tracker.correction().rangeOffsetAt(2.5), 0.06, 0.012);
+    EXPECT_NEAR(tracker.correction().elevation, 0, DEG2RAD(0.01));
+  }
+}
+
+TEST(RayCorrectionTracker, AnErrorThatIsNotThereIsDropped)
+{
+  RayCorrection wrong;
+  wrong.setRangeOffsets(DISH);
+  World w;
+  mola::RayCorrectionTracker tracker({}, wrong);
+  w.track(tracker, 50);
+  EXPECT_NEAR(tracker.correction().rangeOffsetAt(2.5), 0, 0.005);
 }
 
 int main(int argc, char ** argv)

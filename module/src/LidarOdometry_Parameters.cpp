@@ -182,6 +182,8 @@ void LidarOdometry::Parameters::RayCorrectionParameters::initialize(const Yaml &
       mrpt::format("ray_correction: learn '%s' must be off, read_only or on", name.c_str()));
     learn = it->second;
   }
+  YAML_LOAD_OPT(restart_map, bool);
+  YAML_LOAD_OPT(log_file, std::string);
 }
 
 void LidarOdometry::Parameters::PriorCovFromInnovation::initialize(const Yaml & cfg)

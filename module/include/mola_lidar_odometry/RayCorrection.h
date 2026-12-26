@@ -54,6 +54,10 @@ struct RayCorrection
   [[nodiscard]] std::string rangeOffsetsAsString() const;
 };
 
+/** The point as measured, from one already corrected, both in the sensor frame. */
+[[nodiscard]] mrpt::math::TPoint3D undoRayCorrection(
+  const mrpt::math::TPoint3D & corrected, const RayCorrection & correction);
+
 /** Applies a correction, in place, to points given in any frame.
  *  \param sensorPose That of the sensor in the frame of the points.
  *  Null points, the mark of invalid returns, are left as they are. */

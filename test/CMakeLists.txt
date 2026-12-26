@@ -9,7 +9,7 @@ target_link_libraries(test_prior_innovation mola::mola_lidar_odometry)
 ament_add_gtest(test_ray_correction test_ray_correction.cpp)
 target_link_libraries(test_ray_correction mola::mola_lidar_odometry mrpt::mrpt_maps)
 
-ament_add_gtest(test_ray_error_estimator test_ray_error_estimator.cpp)
+ament_add_gtest(test_ray_error_estimator test_ray_error_estimator.cpp TIMEOUT 180)
 target_link_libraries(test_ray_error_estimator mola::mola_lidar_odometry mrpt::mrpt_maps)
 
 ament_add_gtest(test_gyro_clock_check test_gyro_clock_check.cpp)

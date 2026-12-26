@@ -19,6 +19,9 @@
 #include <mola_lidar_odometry/LidarOdometry.h>
 #include <mrpt/core/bits_math.h>
 
+#include <fstream>
+#include <memory>
+
 namespace mola
 {
 void LidarOdometry::applyRayCorrectionTo(
@@ -33,33 +36,70 @@ void LidarOdometry::applyRayCorrectionTo(
   }
 }
 
-void LidarOdometry::learnRayCorrection(
+void LidarOdometry::initRayCorrection()
+{
+  const auto & p = params_.ray_correction;
+  state_.ray_correction = p;
+  state_.ray_correction_tracker.reset();
+  state_.ray_correction_log.reset();
+  if (p.learn == Parameters::RayCorrectionParameters::Learn::Off) {
+    return;
+  }
+  state_.ray_correction_tracker.emplace(RayCorrectionTracker::Parameters(), p);
+  if (!p.log_file.empty()) {
+    state_.ray_correction_log = std::make_shared<std::ofstream>(p.log_file);
+    if (!state_.ray_correction_log->is_open()) {
+      MRPT_LOG_ERROR_STREAM("ray_correction: cannot write to '" << p.log_file << "'");
+    }
+    *state_.ray_correction_log << RayCorrectionTracker::logHeader();
+  }
+}
+
+bool LidarOdometry::learnRayCorrection(
   const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
   const mrpt::Clock::time_point & scanTime)
 {
-  auto & estimator = state_.ray_error_estimator;
-  if (!estimator || estimator->finished()) {
-    return;
+  auto & tracker = state_.ray_correction_tracker;
+  if (!tracker) {
+    return false;
   }
   if (sf.size() != 1) {
     MRPT_LOG_ONCE_WARN("ray_correction: cannot be learned with several LiDARs at once.");
-    return;
+    return false;
   }
   const ProfilerEntry tle(profiler_, "onLidar.3d.learn_ray_correction");
   const auto sensorPose = sf.getObservationByIndex(0)->getSensorPose();
-  if (!estimator->addScan(
-        mrpt::Clock::toDouble(scanTime), deskewed, state_.last_lidar_pose.mean, sensorPose,
-        state_.ray_correction)) {
-    return;
+  const auto update = tracker->addScan(
+    mrpt::Clock::toDouble(scanTime), deskewed, state_.last_lidar_pose.mean, sensorPose,
+    state_.ray_correction);
+  if (!update) {
+    return false;
   }
-
-  const auto & e = *estimator->estimate();
-  MRPT_LOG_INFO_STREAM("Ray errors: " << e.asString());
+  if (state_.ray_correction_log) {
+    *state_.ray_correction_log << RayCorrectionTracker::logLine(*update) << std::flush;
+  }
 
   using Learn = Parameters::RayCorrectionParameters::Learn;
-  if (params_.ray_correction.learn == Learn::On && e.form != RayErrorEstimator::Form::None) {
-    state_.ray_correction = e.correction;
+  const bool applied = params_.ray_correction.learn == Learn::On;
+  const bool isFirst = update->decision == "first";
+  const bool isDropped = update->decision == "dropped";
+  if (isDropped) {
+    MRPT_LOG_WARN_FMT(
+      "Ray correction%s dropped after %.0f m of path: in the last meters it does more harm than "
+      "none "
+      "(%.0f). %s",
+      applied ? "" : " (not applied)", update->path, update->harm,
+      update->measured.asString().c_str());
+  } else if (isFirst || update->decision == "new_form") {
+    MRPT_LOG_INFO_FMT(
+      "Ray correction%s %s after %.0f m of path: %s", applied ? "" : " (not applied)",
+      isFirst ? "learned" : "changes its form", update->path, update->measured.asString().c_str());
   }
+  if (applied) {
+    state_.ray_correction = tracker->correction();
+  }
+  return applied && params_.ray_correction.restart_map && !state_.map_has_been_loaded &&
+         (isFirst || isDropped);
 }
 
 void LidarOdometry::logRayCorrectionTotals() const
@@ -74,14 +114,10 @@ void LidarOdometry::logRayCorrectionTotals() const
     "Run totals: ray_correction learn=%s applied_elevation_deg=%.4f applied_range_offsets_m=%s",
     learn == Learn::Off ? "off" : (learn == Learn::On ? "on" : "read_only"),
     mrpt::RAD2DEG(c.elevation), c.rangeOffsetsAsString().c_str());
-  if (learn == Learn::Off) {
-    return;
-  }
-  const auto & estimator = state_.ray_error_estimator;
-  if (estimator && estimator->estimate()) {
-    MRPT_LOG_INFO_STREAM("Run totals: ray_errors " << estimator->estimate()->asString());
-  } else {
-    MRPT_LOG_INFO("Run totals: ray_errors not read: not enough ground seen by several scans");
+  if (state_.ray_correction_tracker) {
+    for (const auto & line : state_.ray_correction_tracker->summary()) {
+      MRPT_LOG_INFO_STREAM("Run totals: ray_correction " << line);
+    }
   }
 }
 

@@ -102,13 +102,18 @@ params:
     range_offsets: "${MOLA_RAY_CORRECTION_RANGE|}"
     # To be added to the measured elevation [deg]:
     elevation_deg: ${MOLA_RAY_CORRECTION_ELEVATION|0}
-    # Learn it from the ground, as several scans see it, in the first tens of
-    # meters of path. No IMU nor flat ground is needed; without a clear reading, the
-    # values above are kept.
+    # Learn it from the ground, as several scans see it, and keep reviewing it: the
+    # first value is taken after 10 to 20 m of path if it is clear, and dropped if
+    # later meters contradict it. No IMU nor flat ground is needed. The values above
+    # are the start.
     #  off:       the default.
     #  read_only: the correction is computed and logged, but not applied.
-    #  on:        it is applied from then on.
+    #  on:        it is applied.
     learn: "${MOLA_RAY_CORRECTION_LEARN|off}"
+    # Start a new local map when the first value is applied, or dropped:
+    restart_map: ${MOLA_RAY_CORRECTION_RESTART_MAP|false}
+    # Optional text file, one row per decision:
+    log_file: "${MOLA_RAY_CORRECTION_LOG|}"
 
   # The range filter follows the observation radius of recent scans, so when the
   # sensor suddenly sees only nearby surfaces, its minimum range can cut every

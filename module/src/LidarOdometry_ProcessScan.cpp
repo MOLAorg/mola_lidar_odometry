@@ -559,8 +559,8 @@ void LidarOdometry::applyMapFrameRelevel()
   if (state_.initial_pose) {
     state_.initial_pose = b + *state_.initial_pose;
   }
-  if (state_.ray_error_estimator) {
-    state_.ray_error_estimator->forgetScans();
+  if (state_.ray_correction_tracker) {
+    state_.ray_correction_tracker->forgetScans();
   }
   if (state_.last_motion_model_output) {
     state_.last_motion_model_output->pose.changeCoordinatesReference(b);
@@ -904,6 +904,9 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   // A bad ICP right after an empty-map start restarts the map from scratch:
   bool restartFromScratch = false;
+
+  // The first scan with another ray correction starts a new map (optional):
+  bool restartMapWithThisScan = false;
 
   // A stall long enough restarts the local map at the current pose:
   bool recoverFromStallNow = false;
@@ -1664,7 +1667,10 @@ void LidarOdometry::processLidarScan(  // NOLINT
     applyMapFrameRelevel();
 
     if (icpIsGood && fullCloudForVizAndPublish) {
-      learnRayCorrection(sf, *fullCloudForVizAndPublish, scan_ref_time);
+      restartMapWithThisScan = std::exchange(state_.ray_correction_restarts_map, false);
+      // From the next scan on:
+      state_.ray_correction_restarts_map =
+        learnRayCorrection(sf, *fullCloudForVizAndPublish, scan_ref_time);
     }
 
     // Update for stats in CSV format:
@@ -1944,6 +1950,21 @@ void LidarOdometry::processLidarScan(  // NOLINT
     updateLocalMap = false;
     updateBetweenKeyframes = false;
     updateSimpleMap = false;
+  }
+
+  if (restartMapWithThisScan) {
+    MRPT_LOG_INFO("Starting a new local map with the new ray correction.");
+#if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
+    invalidateLocalMapRebuild();
+#endif
+    {
+      auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
+      state_.local_map->clear();
+    }
+    state_.kf_decider_local_map.reset();
+    state_.kf_decider_between_keyframes.reset();
+    updateLocalMap = params_.local_map_updates.enabled;
+    updateBetweenKeyframes = false;
   }
 
   // Stage 3: a new keyframe into the local map, or a top-up of some of its

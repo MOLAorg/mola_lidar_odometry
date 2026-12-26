@@ -82,6 +82,25 @@ std::string RayCorrection::rangeOffsetsAsString() const
   return s;
 }
 
+mrpt::math::TPoint3D undoRayCorrection(
+  const mrpt::math::TPoint3D & corrected, const RayCorrection & correction)
+{
+  const double horizontal = std::hypot(corrected.x, corrected.y);
+  const double range = std::hypot(horizontal, corrected.z);
+  if (correction.empty() || horizontal == 0) {
+    return corrected;
+  }
+  // The offset is that of the measured range:
+  double measured = range;
+  constexpr int ITERATIONS = 3;
+  for (int i = 0; i < ITERATIONS; i++) {
+    measured = range + correction.rangeOffsetAt(measured);
+  }
+  const double elevation = std::atan2(corrected.z, horizontal) - correction.elevation;
+  const double k = measured * std::cos(elevation) / horizontal;
+  return {k * corrected.x, k * corrected.y, measured * std::sin(elevation)};
+}
+
 void applyRayCorrection(
   mrpt::maps::CPointsMap & points, const mrpt::poses::CPose3D & sensorPose,
   const RayCorrection & correction)

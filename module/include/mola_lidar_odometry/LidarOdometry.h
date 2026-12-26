@@ -62,7 +62,7 @@
 #include <mola_lidar_odometry/PointTimeOutlierFilter.h>
 #include <mola_lidar_odometry/PriorInnovation.h>
 #include <mola_lidar_odometry/RayCorrection.h>
-#include <mola_lidar_odometry/RayErrorEstimator.h>
+#include <mola_lidar_odometry/RayCorrectionTracker.h>
 
 // MP2P_ICP
 #include <mp2p_icp/ICP.h>
@@ -357,7 +357,7 @@ public:
     /** Correction of all the LiDAR points, before the de-skew: an offset of the
      * range against the range, and one of the elevation. None by default. With
      * several LiDARs, all get the same. Optionally, it is learned from the
-     * ground in the first tens of meters of path: see RayErrorEstimator. */
+     * ground while running: see RayCorrectionTracker. */
     struct RayCorrectionParameters : public RayCorrection
     {
       enum class Learn : uint8_t
@@ -367,6 +367,13 @@ public:
         On         //!< It replaces the given one, once there is a clear reading
       };
       Learn learn = Learn::Off;
+
+      /** Start a new local map when a correction is applied for the first time,
+       * or dropped: the points of the old one have another error. */
+      bool restart_map = false;
+
+      /** If not empty, a text file with one row per decision. */
+      std::string log_file;
 
       void initialize(const Yaml & cfg);
     };
@@ -1714,7 +1721,9 @@ private:
     /// The correction in use: that of the parameters, or the one learned.
     /// Protected by state_mtx_, as the estimator.
     RayCorrection ray_correction;
-    std::optional<RayErrorEstimator> ray_error_estimator;
+    std::optional<RayCorrectionTracker> ray_correction_tracker;
+    std::shared_ptr<std::ofstream> ray_correction_log;
+    bool ray_correction_restarts_map = false;
 
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map
 
@@ -2960,9 +2969,12 @@ private:
     mp2p_icp::metric_map_t & m, const mrpt::obs::CObservation & o,
     const RayCorrection & correction);
 
-  /** Gives a registered scan to the estimator of the ray errors, and takes its
-   * answer if there is a new one. Caller holds state_mtx_. */
-  void learnRayCorrection(
+  void initRayCorrection();
+
+  /** Gives a registered scan to the tracker of the ray errors, and takes its
+   * correction. Caller holds state_mtx_.
+   * \return Whether a new local map must start with the next scan. */
+  [[nodiscard]] bool learnRayCorrection(
     const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
     const mrpt::Clock::time_point & scanTime);
 

@@ -32,6 +32,12 @@ constexpr double BLOCK_LENGTH = 5.0;  // [m]
 constexpr std::size_t MIN_GROUND_POINTS = 500;
 constexpr std::size_t MIN_COMMON_CELLS = 200;
 
+/// The ground is used up to 33 m from the sensor (the last of EDGES), but only up to
+/// this distance if it is also seen from close: the far one is a poor reference
+/// for the first meters.
+constexpr double MAX_DISTANCE_WITH_NEAR_GROUND = 20.0;  // [m]
+constexpr double NEAR_GROUND = 3.0;                     // [m]
+
 /// Distances in plan where the profile is defined [m]
 constexpr std::array<double, 14> EDGES = {1.2, 2.0,  2.75, 3.5,  4.5,  5.5,  7.0,
                                           9.0, 11.5, 14.5, 18.0, 22.0, 27.0, 33.0};
@@ -45,19 +51,25 @@ constexpr double PRIOR_RANGE_CORRELATION = 4.0;  // [m]
 /// is the part of their information that is taken as new.
 constexpr double INFORMATION_SHARE = 0.1;
 
-/// The range errors are only credible where the ground is seen from
-constexpr double MAX_RANGE_SIGMA = 0.015;  // [m]
+/// The range errors are measured only if the ground is seen from close enough: the
+/// largest sigma of the first two of them.
+constexpr double MAX_RANGE_SIGMA = 0.020;  // [m]
 
 /// Errors below these are not worth a correction:
 constexpr double MIN_RANGE_ERROR = 0.010;  // [m]
 const double MIN_ELEVATION_ERROR = mrpt::DEG2RAD(0.03);
 
-/// Sigma of the height errors that neither of the two forms explains
-double profileSigma(const double d)
+/// Sigmas of the height errors that neither of the two forms explains: those of
+/// the sensor, always the same, and those of each stretch of path, which change
+/// with its ground.
+constexpr double SENSOR_SIGMA = 0.002;   // [m]
+constexpr double STRETCH_SIGMA = 0.008;  // [m]
+
+/// They grow with the distance to the sensor:
+double profileSigma(const double sigmaNear, const double d)
 {
-  constexpr double NEAR = 0.002;  // [m]
   constexpr double SCALE = 15.0;  // [m]
-  return NEAR * (1.0 + mrpt::square(d / SCALE));
+  return sigmaNear * (1.0 + mrpt::square(d / SCALE));
 }
 
 /// Indices and weights of a linear interpolation between nodes
@@ -95,6 +107,29 @@ int64_t cellKey(const double x, const double y)
          static_cast<int64_t>(std::floor(y / CELL_SIZE));
 }
 
+/// How much a correction moves the ground up, by distance: the error that it
+/// removes, with the opposite sign.
+Eigen::Matrix<double, 14, 1> profileOf(const mola::RayCorrection & c, const double sensorHeight)
+{
+  Eigen::Matrix<double, 14, 1> f;
+  for (Eigen::Index i = 0; i < f.size(); i++) {
+    const double d = EDGES[static_cast<std::size_t>(i)];
+    const double r = std::hypot(d, sensorHeight);
+    f[i] = c.elevation * d + c.rangeOffsetAt(r) * sensorHeight / r;
+  }
+  return f;
+}
+
+/// Information of the profile about its model.
+Eigen::MatrixXd profileInformation(const double sigmaNear = SENSOR_SIGMA)
+{
+  Eigen::VectorXd w(EDGES.size());
+  for (Eigen::Index i = 0; i < w.size(); i++) {
+    w[i] = 1.0 / mrpt::square(profileSigma(sigmaNear, EDGES[static_cast<std::size_t>(i)]));
+  }
+  return w.asDiagonal();
+}
+
 /// A linear model of the profile, fitted alone.
 struct Fit
 {
@@ -108,11 +143,7 @@ Fit fitModel(
   const Eigen::MatrixXd & priorCov)
 {
   // The profile is the model plus an error in each bin, which is eliminated:
-  Eigen::VectorXd w(EDGES.size());
-  for (Eigen::Index i = 0; i < w.size(); i++) {
-    w[i] = 1.0 / mrpt::square(profileSigma(EDGES[static_cast<std::size_t>(i)]));
-  }
-  const Eigen::MatrixXd W = w.asDiagonal();
+  const Eigen::MatrixXd W = profileInformation();
   const Eigen::LDLT<Eigen::MatrixXd> S(H + W);
   const Eigen::MatrixXd info = model.transpose() * (W - W * S.solve(W)) * model;
   const Eigen::VectorXd b = model.transpose() * W * S.solve(g);
@@ -136,9 +167,9 @@ std::string RayErrorEstimator::Estimate::asString() const
 {
   const char * name = form == Form::None ? "none" : (form == Form::Range ? "range" : "elevation");
   std::string s = mrpt::format(
-    "path_m=%.0f pairs=%zu sensor_height_m=%.2f form=%s elevation_error_deg=%+.3f "
-    "elevation_sigma_deg=%.3f elevation_evidence=%.1f range_evidence=%.1f range_errors_mm=",
-    path, pairs, sensor_height, name, mrpt::RAD2DEG(elevation_error),
+    "path_m=%.0f pairs=%zu sensor_height_m=%.2f form=%s elevation_correction_deg=%+.3f "
+    "elevation_sigma_deg=%.3f elevation_evidence=%.1f range_evidence=%.1f range_offsets_mm=",
+    path, pairs, sensor_height, name, -mrpt::RAD2DEG(elevation_error),
     mrpt::RAD2DEG(elevation_sigma), elevation_evidence, range_evidence);
   for (std::size_t i = 0; i < range_errors.size(); i++) {
     s += mrpt::format(
@@ -146,11 +177,6 @@ std::string RayErrorEstimator::Estimate::asString() const
       1e3 * range_sigmas[i]);
   }
   return s;
-}
-
-double RayErrorEstimator::pathUsed() const
-{
-  return BLOCK_LENGTH * static_cast<double>(blocks_.size());
 }
 
 bool RayErrorEstimator::addScan(
@@ -167,13 +193,12 @@ bool RayErrorEstimator::addScan(
     path_ += (position - *last_position_).norm();
   }
   last_position_ = position;
-  if (finished()) {
-    scans_.clear();
-    return false;
-  }
+  const bool dense = static_cast<double>(blocks()) * BLOCK_LENGTH < params_.dense_path;
+  const double spacing = dense ? params_.scan_spacing : params_.scan_spacing_later;
+  const double period = dense ? params_.scan_min_period : params_.scan_min_period_later;
   if (
-    last_scan_time_ && (path_ - last_scan_path_ < params_.scan_spacing ||
-                        timestamp - *last_scan_time_ < params_.scan_min_period)) {
+    last_scan_time_ &&
+    (path_ - last_scan_path_ < spacing || timestamp - *last_scan_time_ < period)) {
     return false;
   }
   last_scan_time_ = timestamp;
@@ -217,14 +242,14 @@ bool RayErrorEstimator::addScan(
 
   // By stretches of path with readings:
   if (blocks_.empty() || path_ - blocks_.back().path > BLOCK_LENGTH) {
+    // The stretch before this one, if any, is complete:
+    const bool completed = !blocks_.empty();
+    if (completed) {
+      addStretchError(blocks_.back());
+    }
     found.path = path_;
     blocks_.push_back(found);
-    // The stretch before this one is complete:
-    if (pathUsed() > params_.min_path) {
-      solve();
-      return true;
-    }
-    return false;
+    return completed;
   }
   auto & block = blocks_.back();
   block.H += found.H;
@@ -247,8 +272,9 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
   constexpr double MIN_BELOW_SENSOR = 0.5;
   constexpr double NEAR = 6.0;
 
-  // Points under the sensor:
+  // Points under the sensor, as measured:
   const Eigen::Vector3d s(sensorPose.x(), sensorPose.y(), sensorPose.z());
+  const bool corrected = !applied.empty();
   std::vector<Eigen::Vector3d> low;
   std::vector<double> nearHeights;
   std::vector<double> heights;
@@ -257,7 +283,12 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
   const auto & zs = points.getPointsBufferRef_z();
   low.reserve(xs.size() / 2);
   for (std::size_t i = 0; i < xs.size(); i++) {
-    const Eigen::Vector3d p(xs[i] - s.x(), ys[i] - s.y(), zs[i] - s.z());
+    Eigen::Vector3d p(xs[i] - s.x(), ys[i] - s.y(), zs[i] - s.z());
+    if (corrected) {
+      const auto raw = sensorPose.rotateVector(undoRayCorrection(
+        sensorPose.inverseRotateVector(mrpt::math::TVector3D(p.x(), p.y(), p.z())), applied));
+      p = {raw.x, raw.y, raw.z};
+    }
     const double d2 = p.head<2>().squaredNorm();
     if (
       p.z() < -MIN_BELOW_SENSOR && d2 > mrpt::square(EDGES.front()) &&
@@ -268,6 +299,17 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
         nearHeights.push_back(p.z());
       }
     }
+  }
+  const auto distance = [](const Eigen::Vector3d & p) { return p.head<2>().norm(); };
+  constexpr std::ptrdiff_t MIN_NEAR_GROUND_POINTS = 100;
+  if (std::count_if(low.begin(), low.end(), [&](const Eigen::Vector3d & p) {
+        return distance(p) < NEAR_GROUND;
+      }) > MIN_NEAR_GROUND_POINTS) {
+    low.erase(
+      std::remove_if(
+        low.begin(), low.end(),
+        [&](const Eigen::Vector3d & p) { return distance(p) > MAX_DISTANCE_WITH_NEAR_GROUND; }),
+      low.end());
   }
   if (low.size() < MIN_GROUND_POINTS) {
     return {};
@@ -337,12 +379,6 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
     return a.key < b.key;
   });
 
-  // What the correction in use has moved the ground:
-  for (int i = 0; i < BINS; i++) {
-    const double d = EDGES[i];
-    const double r = std::hypot(d, out.height);
-    out.applied[i] = applied.elevation * d + applied.rangeOffsetAt(r) * out.height / r;
-  }
   return out;
 }
 
@@ -376,11 +412,7 @@ bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
       0.01 * (mrpt::square(ib->d) - mrpt::square(ia->d));
     r.ia = interpolate(EDGES, ia->d);
     r.ib = interpolate(EDGES, ib->d);
-    // The height error, as if no correction had been applied:
-    const auto applied = [](const Scan & s, const Interpolation & k) {
-      return k.w0 * s.applied[k.i] + k.w1 * s.applied[k.i + 1];
-    };
-    r.y = ib->z - ia->z - applied(b, r.ib) + applied(a, r.ia);
+    r.y = ib->z - ia->z;
     rows.push_back(r);
     ++ia;
     ++ib;
@@ -446,21 +478,57 @@ bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
   return true;
 }
 
-void RayErrorEstimator::solve()
+void RayErrorEstimator::addStretchError(Block & b)
 {
-  // The last block has just started:
-  const std::size_t nBlocks = blocks_.size() - 1;
-  Block total;
-  for (std::size_t i = 0; i < nBlocks; i++) {
-    total.H += blocks_[i].H;
-    total.g += blocks_[i].g;
-    total.sum_height += blocks_[i].sum_height;
-    total.pairs += blocks_[i].pairs;
+  // The profile of this stretch is that of the sensor plus an error in each bin,
+  // which is eliminated. However many pairs it has, it is one sample of it.
+  const Eigen::MatrixXd W = profileInformation(STRETCH_SIGMA);
+  const Eigen::LDLT<Eigen::MatrixXd> S(Eigen::MatrixXd(b.H + W));
+  b.H = W - W * S.solve(W);
+  b.g = W * S.solve(Eigen::VectorXd(b.g));
+}
+
+RayErrorEstimator::Block RayErrorEstimator::total(
+  const std::size_t first, const std::size_t end, const std::size_t step) const
+{
+  Block sum;
+  for (std::size_t i = first; i < std::min(end, blocks()); i += step) {
+    sum.H += blocks_[i].H;
+    sum.g += blocks_[i].g;
+    sum.sum_height += blocks_[i].sum_height;
+    sum.pairs += blocks_[i].pairs;
+    sum.path += BLOCK_LENGTH;
   }
+  return sum;
+}
+
+double RayErrorEstimator::logLikelihood(
+  const RayCorrection & c, const std::size_t first, const std::size_t end,
+  const std::size_t step) const
+{
+  const auto sum = total(first, end, step);
+  if (sum.pairs == 0) {
+    return 0;
+  }
+  // The profile is known up to an error in each bin, as in fitModel():
+  const Eigen::VectorXd f = -profileOf(c, sum.sum_height / static_cast<double>(sum.pairs));
+  const Eigen::MatrixXd W = profileInformation();
+  const Eigen::LDLT<Eigen::MatrixXd> S(Eigen::MatrixXd(sum.H + W));
+  const Eigen::VectorXd Wf = W * f;
+  return -0.5 * (f.dot(Wf) - Wf.dot(S.solve(Wf))) + Wf.dot(S.solve(Eigen::VectorXd(sum.g)));
+}
+
+RayErrorEstimator::Estimate RayErrorEstimator::measure(
+  const std::size_t first, const std::size_t end, const std::size_t step) const
+{
+  const auto sum = total(first, end, step);
   Estimate e;
-  e.path = BLOCK_LENGTH * static_cast<double>(nBlocks);
-  e.pairs = total.pairs;
-  e.sensor_height = total.sum_height / static_cast<double>(total.pairs);
+  e.path = sum.path;
+  e.pairs = sum.pairs;
+  if (sum.pairs == 0) {
+    return e;
+  }
+  e.sensor_height = sum.sum_height / static_cast<double>(sum.pairs);
 
   // The elevation alone:
   Eigen::MatrixXd elevationModel(BINS, 1);
@@ -469,19 +537,9 @@ void RayErrorEstimator::solve()
   }
   Eigen::MatrixXd elevationPrior(1, 1);
   elevationPrior(0, 0) = mrpt::square(PRIOR_ELEVATION);
-  const auto elevation = fitModel(total.H, total.g, elevationModel, elevationPrior);
+  const auto elevation = fitModel(sum.H, sum.g, elevationModel, elevationPrior);
   e.elevation_error = elevation.value[0];
   e.elevation_evidence = elevation.evidence;
-  // Its sigma, from what changes if each block is left out:
-  double sumSqr = 0;
-  for (std::size_t i = 0; i < nBlocks; i++) {
-    const auto without =
-      fitModel(total.H - blocks_[i].H, total.g - blocks_[i].g, elevationModel, elevationPrior);
-    sumSqr += mrpt::square(without.value[0] - elevation.value[0]);
-  }
-  const double n = static_cast<double>(nBlocks);
-  e.elevation_sigma = std::max(std::sqrt(sumSqr * (n - 1) / n), elevation.sigma[0]);
-
   // The near ranges alone. A range that is too long puts the ground too low:
   const int nKnots = static_cast<int>(KNOTS.size()) - 1;
   Eigen::MatrixXd rangeModel = Eigen::MatrixXd::Zero(BINS, nKnots);
@@ -500,33 +558,42 @@ void RayErrorEstimator::solve()
                          std::exp(-std::abs(KNOTS[i] - KNOTS[j]) / PRIOR_RANGE_CORRELATION);
     }
   }
-  const auto range = fitModel(total.H, total.g, rangeModel, rangePrior);
+  const auto range = fitModel(sum.H, sum.g, rangeModel, rangePrior);
   e.range_evidence = range.evidence;
   e.range_errors.assign(range.value.data(), range.value.data() + nKnots);
+  e.range_is_seen = range.sigma.head<2>().maxCoeff() < MAX_RANGE_SIGMA;
+
+  e.elevation_sigma = elevation.sigma[0];
   e.range_sigmas.assign(range.sigma.data(), range.sigma.data() + nKnots);
 
-  const bool rangeIsSeen = range.sigma.maxCoeff() < MAX_RANGE_SIGMA;
-  const bool rangeIsClear = rangeIsSeen && range.evidence > params_.min_evidence &&
+  const bool rangeIsClear = e.range_is_seen && range.evidence > params_.min_evidence &&
                             range.value.cwiseAbs().maxCoeff() > MIN_RANGE_ERROR;
   const bool elevationIsCredible =
     std::abs(e.elevation_error) < mrpt::DEG2RAD(params_.max_elevation_deg);
   const bool elevationIsClear =
     elevationIsCredible && elevation.evidence > params_.min_evidence &&
     std::abs(e.elevation_error) > std::max(MIN_ELEVATION_ERROR, 3 * e.elevation_sigma);
+  // Where the near ranges are seen, both forms explain much of the same, and an error
+  // of the elevation is taken only if it is clearly better:
+  constexpr double ELEVATION_MARGIN = 5.0;
   const bool rangeIsBetter =
-    rangeIsSeen && (!elevationIsCredible || range.evidence > elevation.evidence);
+    e.range_is_seen &&
+    (!elevationIsCredible || range.evidence + ELEVATION_MARGIN > elevation.evidence);
 
-  if (rangeIsBetter && rangeIsClear) {
-    e.form = Form::Range;
+  if (rangeIsBetter) {
     for (int i = 0; i < nKnots; i++) {
-      e.correction.range_offsets.push_back({KNOTS[i], range.value[i]});
+      e.best.range_offsets.push_back({KNOTS[i], range.value[i]});
     }
-    e.correction.range_offsets.push_back({KNOTS.back(), 0.0});
-  } else if (!rangeIsBetter && elevationIsClear) {
-    e.form = Form::Elevation;
-    e.correction.elevation = -e.elevation_error;
+    e.best.range_offsets.push_back({KNOTS.back(), 0.0});
+    e.form = rangeIsClear ? Form::Range : Form::None;
+  } else {
+    e.best.elevation = -e.elevation_error;
+    e.form = elevationIsClear ? Form::Elevation : Form::None;
   }
-  estimate_ = e;
+  if (e.form != Form::None) {
+    e.correction = e.best;
+  }
+  return e;
 }
 
 }  // namespace mola

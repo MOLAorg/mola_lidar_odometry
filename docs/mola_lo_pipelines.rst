@@ -1203,14 +1203,21 @@ Observation filter pipeline
   meters, and others report the elevation of the beams with an offset of 0.1 to 0.2 deg. Either error is small in a scan,
   but it bends the map: its tilt grows with the distance walked, and so does the height error.
 
-- ``MOLA_RAY_CORRECTION_LEARN`` (Default: ``off``): learn that correction while running. ``read_only`` computes and logs
-  it, and applies nothing; ``on`` applies it from the moment it is clear, usually after 10 to 20 m of path, and refines
-  it until some 80 m. It is read from the ground alone: a spot seen by two scans from two distances differs in height by
-  the error of the sensor, whatever the shape of the ground. It needs no IMU, map, nor flat ground, but it does need
-  ground in view at several distances: without it, or if the reading is not clear, the two values above are kept. The map
-  made before that moment is not corrected. Two errors are told apart: ranges that are wrong under 7 m, and an offset of
-  the elevation. Only for a single LiDAR. The log has one line per 5 m of path (``Ray errors:``), and the last answer in
-  the run totals (``Run totals: ray_errors``), which can be used as the fixed values of later recordings.
+- ``MOLA_RAY_CORRECTION_LEARN`` (Default: ``off``): learn that correction while running, starting from the two values
+  above. ``read_only`` computes and logs it, and applies nothing; ``on`` applies it. It is read from the ground alone: a
+  spot seen by two scans from two distances differs in height by the error of the sensor, whatever the shape of the
+  ground. It needs no IMU, map, nor flat ground, but it does need ground in view at several distances: without it, or if
+  the reading is not clear, nothing changes. Two errors are told apart: ranges that are wrong under 7 m, and an offset of
+  the elevation, which needs more path. Only for a single LiDAR.
+
+  The first value is taken after 10 to 20 m of path, if two halves of the readings agree. From then on it is reviewed all
+  along: it follows the readings of the last 200 m, slowly, and it is dropped if the last 20 m say that it does more harm
+  than none. The readings are always those of the raw points, so a wrong value does not confirm itself. The map made
+  before the first value is kept, unless ``MOLA_RAY_CORRECTION_RESTART_MAP`` (Default: ``false``) is set.
+
+  ``MOLA_RAY_CORRECTION_LOG`` (Default: none) names a text file with one row per decision. The run totals have the
+  correction at 20, 50, 100 and 200 m, the first, the last, and the largest change. The last one can be given to later
+  recordings of the same sensor as their start.
 
 - ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP`` (Default: ``0.15`` [m]) and ``MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP``
   (Default: ``0.10`` [m]; GICP pipeline only): Voxel size of each of the two adaptive decimation stages, the cloud

@@ -76,6 +76,24 @@ TEST(RayCorrection, MovesThePointsAlongTheirRays)
   EXPECT_EQ(p.norm(), 0);
 }
 
+TEST(RayCorrection, Undo)
+{
+  RayCorrection c;
+  c.elevation = DEG2RAD(0.2);
+  c.setRangeOffsets("2.5:0.08,3.25:0.06,4.25:0.05,7:0");
+  std::mt19937 rng(1);
+  std::uniform_real_distribution<float> u(-6.0F, 6.0F);
+  for (int i = 0; i < 200; i++) {
+    const mrpt::math::TPoint3D p(u(rng), u(rng), u(rng));
+    mrpt::maps::CSimplePointsMap m;
+    m.insertPoint(p);
+    mola::applyRayCorrection(m, mrpt::poses::CPose3D(), c);
+    mrpt::math::TPoint3Df q;
+    m.getPointFast(0, q.x, q.y, q.z);
+    EXPECT_NEAR((mola::undoRayCorrection(mrpt::math::TPoint3D(q), c) - p).norm(), 0, 1e-5);
+  }
+}
+
 TEST(RayCorrection, EqualToTheBeamCorrectionFilter)
 {
   const auto sensorPose =

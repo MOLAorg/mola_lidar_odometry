@@ -685,10 +685,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     MRPT_LOG_DEBUG("Attached to the state estimation module");
   }
 
-  state_.ray_correction = params_.ray_correction;
-  if (params_.ray_correction.learn != Parameters::RayCorrectionParameters::Learn::Off) {
-    state_.ray_error_estimator.emplace();
-  }
+  initRayCorrection();
 
   // Optional: a central-map backend (e.g. mola_mapper_3d) accepting
   // keyframe-insertion requests. Unlike navstate_fuse, this is NOT required:

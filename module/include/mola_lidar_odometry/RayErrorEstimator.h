@@ -46,9 +46,16 @@ namespace mola
  *   - an offset of the elevation: `f = e d`;
  *   - ranges that are too long or too short near the sensor, by an amount that
  *     depends on the range and is zero from `KNOTS.back()` on.
- *  Each is fitted alone, with a prior, and with an error of its own in every bin
- *  of the profile. The one with more evidence is taken, if it is clear enough;
- *  otherwise, none.
+ *  Each is fitted alone, with a prior at zero, so a weak measurement gives a
+ *  small value. The one with more evidence is taken, if it is clear enough;
+ *  otherwise, none. The profile may have an error of its own in every bin, and
+ *  another in each stretch of path: the reading changes with the ground, so many
+ *  pairs in one place are not worth more than a few in another.
+ *
+ *  All is done with the points as measured: the correction applied to them is given
+ *  with each scan, and undone first. So the answer does not depend on it. The
+ *  measurements are kept by stretches of path, so any part of it can be measured
+ *  alone.
  */
 class RayErrorEstimator
 {
@@ -57,10 +64,12 @@ public:
   {
     double scan_spacing = 0.5;     //!< Path between the scans used [m]
     double scan_min_period = 0.2;  //!< And time [s]
+    /** The same, after `dense_path` meters with readings */
+    double scan_spacing_later = 1.5;
+    double scan_min_period_later = 1.0;
+    double dense_path = 50.0;
     /** The scans are paired at these distances, or the closest ones [m] */
     std::vector<double> separations = {3.5, 5.5, 8.0};
-    double min_path = 10.0;          //!< No answer with less path than this [m]
-    double max_path = 80.0;          //!< No more scans are used after this [m]
     double min_evidence = 5.0;       //!< Logarithm of the evidence against no error
     double max_elevation_deg = 0.3;  //!< A larger one is not credible
   };
@@ -77,18 +86,23 @@ public:
     double path = 0;        //!< Length of path it comes from [m]
     std::size_t pairs = 0;  //!< Pairs of scans
     double sensor_height = 0;
-    Form form = Form::None;  //!< The error that is clear, if any
-    /** What removes that error */
+    bool range_is_seen = false;  //!< There is ground close enough to measure the ranges
+    Form form = Form::None;      //!< The error that is clear, if any
+    /** What removes that error, if it is clear */
     RayCorrection correction;
+    /** The same for the best of the two forms, clear or not */
+    RayCorrection best;
 
     // Each error alone, clear or not:
     double elevation_error = 0;  //!< Measured minus true [rad]
-    double elevation_sigma = 0;  //!< From how much it changes along the path [rad]
+    double elevation_sigma = 0;  //!< [rad]
     double elevation_evidence = 0;
     std::vector<double> range_errors;  //!< At KNOTS, but the last [m]
     std::vector<double> range_sigmas;
     double range_evidence = 0;
 
+    /** In the terms of RayCorrection: the elevation to be added, and the range
+     *  offsets (measured minus true) at KNOTS */
     [[nodiscard]] std::string asString() const;
   };
 
@@ -100,23 +114,36 @@ public:
    *         vertical.
    *  \param vehiclePose As registered.
    *  \param applied The correction that the points already have.
-   *  \return true if there is a new estimate. */
+   *  \return true if this completed a stretch of path. */
   bool addScan(
     double timestamp, const mrpt::maps::CPointsMap & points,
     const mrpt::poses::CPose3D & vehiclePose, const mrpt::poses::CPose3D & sensorPose,
     const RayCorrection & applied);
 
-  [[nodiscard]] const std::optional<Estimate> & estimate() const { return estimate_; }
+  /** The stretches completed so far, of BLOCK_LENGTH each. Those without enough
+   *  ground in view do not count. */
+  [[nodiscard]] std::size_t blocks() const { return blocks_.empty() ? 0 : blocks_.size() - 1; }
+
+  /** All the path, with readings or not [m] */
+  [[nodiscard]] double pathWalked() const { return path_; }
+
+  /** The answer of the stretches `first`, `first + step`... before `end` */
+  [[nodiscard]] Estimate measure(std::size_t first, std::size_t end, std::size_t step = 1) const;
+
+  /** Logarithm of the likelihood of the measurements of those stretches, if
+   *  `c` is what corrects the raw points. Up to a constant: only the
+   *  differences between corrections mean something. */
+  [[nodiscard]] double logLikelihood(
+    const RayCorrection & c, std::size_t first, std::size_t end, std::size_t step = 1) const;
 
   /** The poses to come do not continue the earlier ones, or their frame has
    *  changed: they are not paired. What was measured is kept. */
   void forgetScans();
 
-  /** Enough path has been used: addScan() does nothing else. */
-  [[nodiscard]] bool finished() const { return pathUsed() >= params_.max_path; }
-
   /** The ranges of the table [m]. The error is zero at the last one. */
   static const std::vector<double> KNOTS;
+
+  static constexpr double BLOCK_LENGTH = 5.0;  //!< [m]
 
 private:
   static constexpr int BINS = 14;
@@ -137,8 +164,7 @@ private:
     Eigen::Vector2d sensor = Eigen::Vector2d::Zero();
     double height = 0;  //!< Of the sensor over the ground
     double path = 0;
-    std::vector<Cell> cells;            //!< Sorted by key
-    Profile applied = Profile::Zero();  //!< Height given by the correction applied
+    std::vector<Cell> cells;  //!< Sorted by key
   };
   /** Normal equations of the profile, for a stretch of path */
   struct Block
@@ -154,13 +180,12 @@ private:
     const mrpt::maps::CPointsMap & points, const mrpt::poses::CPose3D & vehiclePose,
     const mrpt::poses::CPose3D & sensorPose, const RayCorrection & applied) const;
   [[nodiscard]] static bool addPair(const Scan & a, const Scan & b, Block & out);
-  [[nodiscard]] double pathUsed() const;
-  void solve();
+  static void addStretchError(Block & b);
+  [[nodiscard]] Block total(std::size_t first, std::size_t end, std::size_t step) const;
 
   Parameters params_;
   std::deque<Scan> scans_;
   std::vector<Block> blocks_;
-  std::optional<Estimate> estimate_;
   std::optional<Eigen::Vector2d> last_position_;
   std::optional<double> last_scan_time_;
   double path_ = 0;
