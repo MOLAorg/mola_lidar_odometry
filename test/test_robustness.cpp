@@ -1083,6 +1083,8 @@ TEST(Robustness, DeskewAsksForTheVelocityAlone)
 {
   constexpr double IMU_RATE = 100.0;  // [Hz]
   constexpr int NUM_SCANS = 20;
+  // The first poses after the start are not given to the estimator:
+  constexpr int FIRST_COUNTED = 10;
 
   const auto counter = std::make_shared<QueryCounter>();
   set_env("MOLA_DESKEW_METHOD", "MotionCompensationMethod::IMU");
@@ -1094,13 +1096,20 @@ TEST(Robustness, DeskewAsksForTheVelocityAlone)
     for (; nextImu / IMU_RATE < 0.1 * i + 0.05; nextImu++) {
       f.liodom->onNewObservation(imu(kStartPose, scanTime(0) + nextImu / IMU_RATE));
     }
+    // A scan may have waited for these readings:
+    wait_idle(*f.liodom);
+    if (i == FIRST_COUNTED) {
+      counter->twists = 0;
+      counter->states = 0;
+    }
     f.feedScan(i);
   }
   f.liodom->onQuit();
 
-  // The first poses after the start are not given to the estimator:
-  EXPECT_GE(counter->twists, NUM_SCANS / 2);
-  EXPECT_LE(counter->states, NUM_SCANS);
+  // One of each per scan. The last one may still wait for readings:
+  EXPECT_GE(counter->states, NUM_SCANS - FIRST_COUNTED - 1);
+  EXPECT_LE(counter->states, NUM_SCANS - FIRST_COUNTED);
+  EXPECT_EQ(counter->twists, counter->states);
 }
 #endif
 
