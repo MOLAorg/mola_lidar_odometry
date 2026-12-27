@@ -1001,6 +1001,35 @@ Not covered: scans whose times are compressed but within the usual range, one of
 10 scans after a start or reset with half or more of its distinct times wrong, and the raw
 observations stored in keyframes (simplemap, central map), which keep their original times.
 
+## Ray errors of the LiDAR (`ray_correction`, `RayCorrection`, `RayErrorEstimator`)
+
+`applyRayCorrectionTo()` corrects the raw points of each observation (range offset by range, and
+elevation) about its own sensor pose, before the time adjustment, prefilter and de-skew, and again in
+the local map rebuild; the simplemap keeps the scans as measured. With `ray_correction.learn` (off by
+default), three separate pieces: `RayErrorEstimator` measures the error on any stretch of path,
+`RayCorrectionTracker` decides what to apply, and `LidarOdometry_RayCorrection.cpp` applies and logs.
+
+The estimator takes the de-skewed cloud and registered pose of each good scan. Two scans that see the
+same ground cells differ by `f(d2) - f(d1)` plus a plane, which is eliminated together with any
+`a + b d^2` (not observable: it is a bend of the map; never add a prior to that term) and with a rise and
+a tilt along the time of each sweep, without which the table changes with the choice of scans. It answers
+only about the near ranges, assumed right from 7 m on. An offset of the elevation is fitted as a rival, but
+never given: natural ground looks like a bowl to any LiDAR. The correction in use is added back to what is
+measured, so the answer does not depend on it, and a wrong one cannot confirm itself. The work of a scan is
+spread over the next calls. With `read_only` the trajectories are those of `off`.
+
+`ray_correction.size_from_gravity` (off by default) adds a second source that shares no error with the
+ground. `BendMeter` reads gravity in the frame of the registered path (raw accelerometer, turned with the
+registered attitudes, minus the acceleration of the registered positions; no state estimator), and a
+Kalman filter splits its tilt in a bend per meter, a part fixed to the body (bias, mounting) and a random
+walk. The correction in use is an input of that filter, so its answer is always the bend without it, and
+the correction that would leave none. `RayCorrectionSizer` turns that into the size of the table, or an
+elevation if there is no table. An elevation is only taken before `last_start` meters: with the first
+part of the map bent and the rest straight, loops close worse than with a steady bend. How much an
+elevation bends the path (`bend_per_elevation`) is a prior from outdoor recordings, only learned while a
+correction is applied: it is larger where the floor is seen from close. `hasFixedElevations()` leaves out
+LiDARs without rings.
+
 ## `ESTIMATED_OBSERVATION_RADIUS` is fed back through the range filter
 
 The radius is an EMA updated from the first non-empty point layer of the

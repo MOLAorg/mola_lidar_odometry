@@ -146,6 +146,8 @@ void LidarOdometry::shutdownCleanup()
         state_.registration_icp_rejected, pctRejected);
     }
 
+    logRayCorrectionTotals();
+
     if (const auto & check = state_.gyro_clock_check; check.has_value()) {
       const auto verdict = check->verdict();
       const char * text = verdict == GyroClockCheck::Verdict::SharedClock  ? "shared"

@@ -161,6 +161,31 @@ void LidarOdometry::Parameters::SparseScanRefilter::initialize(const Yaml & cfg)
       "sparse_scan_refilter: radius_quantile (%.3f) must be in (0, 1]", radius_quantile));
 }
 
+void LidarOdometry::Parameters::RayCorrectionParameters::initialize(const Yaml & cfg)
+{
+  elevation = mrpt::DEG2RAD(cfg.getOrDefault<double>("elevation_deg", mrpt::RAD2DEG(elevation)));
+  if (cfg.has("range_offsets")) {
+    setRangeOffsets(cfg["range_offsets"].as<std::string>());
+  }
+  if (cfg.has("learn")) {
+    // YAML reads the words off and on as booleans:
+    const std::map<std::string, Learn> modes = {
+      {"off", Learn::Off},
+      {"false", Learn::Off},
+      {"read_only", Learn::ReadOnly},
+      {"on", Learn::On},
+      {"true", Learn::On}};
+    const auto name = cfg["learn"].as<std::string>();
+    const auto it = modes.find(name);
+    ASSERTMSG_(
+      it != modes.end(),
+      mrpt::format("ray_correction: learn '%s' must be off, read_only or on", name.c_str()));
+    learn = it->second;
+  }
+  YAML_LOAD_OPT(size_from_gravity, bool);
+  YAML_LOAD_OPT(log_file, std::string);
+}
+
 void LidarOdometry::Parameters::PriorCovFromInnovation::initialize(const Yaml & cfg)
 {
   YAML_LOAD_OPT(enabled, bool);
