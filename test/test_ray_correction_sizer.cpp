@@ -23,7 +23,6 @@
 #include <cmath>
 #include <functional>
 #include <random>
-#include <vector>
 
 namespace
 {
@@ -32,53 +31,87 @@ using mola::RayCorrection;
 using mola::RayCorrectionSizer;
 using mrpt::DEG2RAD;
 using mrpt::RAD2DEG;
-using mrpt::poses::CPose3D;
 
-/** An odometry whose path bends at a given rate on new ground. */
-class BendingPath
+/** A vehicle on hills and turns, with an accelerometer, and an odometry whose path
+ *  bends at a given rate. */
+class BendingDrive
 {
 public:
-  double bend = 0;    //!< [deg per 100 m]
-  double wander = 0;  //!< Of the attitude of the estimator [deg / sqrt(m)]
-  std::mt19937 rng{7};
+  double speed = 5.0;                              //!< [m/s]
+  double turns = 0.5;                              //!< Of the heading, to both sides [rad]
+  Eigen::Vector2d body = Eigen::Vector2d::Zero();  //!< Error of the mounting [deg]
+  double noise = 0.005;                            //!< Of the registered positions [m]
 
-  std::vector<BendMeter::Stretch> walk(BendMeter & meter, const Eigen::Vector2d & to)
+  /** \param bend For the correction in use [deg per 100 m]
+   *  \param onUpdate After each window of the meter */
+  void drive(
+    BendMeter & meter, const double seconds, const std::function<double()> & bend,
+    const std::function<BendMeter::Correction()> & inUse, const std::function<void()> & onUpdate)
   {
-    constexpr double STEP = 0.2;
-    std::vector<BendMeter::Stretch> out;
-    const Eigen::Vector2d from = p_;
-    const int n = static_cast<int>((to - from).norm() / STEP);
-    std::normal_distribution<double> gauss(0, wander * std::sqrt(STEP));
-    for (int i = 1; i <= n; i++) {
-      const Eigen::Vector2d next = from + (to - from) * (static_cast<double>(i) / n);
-      tilt_ += bend / 100.0 * (next - p_);
-      wander_ += Eigen::Vector2d(gauss(rng), gauss(rng));
-      p_ = next;
-      // On hills, with any heading:
-      const auto truth =
-        CPose3D::FromYawPitchRoll(0.05 * p_.x(), 0.1 * std::sin(0.1 * p_.x()), 0.05);
-      if (const auto s = meter.add(turned(tilt_, truth), turned(wander_, truth)); s) {
-        out.push_back(*s);
+    constexpr double DT = 0.01;
+    constexpr double GRAVITY = 9.81;
+    const Eigen::Vector3d imuAt(0.3, 0.1, 0.5);
+    std::normal_distribution<double> gauss(0, noise);
+    for (const double end = t_ + seconds; t_ < end; t_ += DT) {
+      // Stands, and then starts to move:
+      const double v = speed * std::clamp((t_ - 3.0) / 5.0, 0.0, 1.0);
+      const double yaw = turns * std::sin(0.2 * t_);
+      const auto attitude = [&](const double t) {
+        return Eigen::Quaterniond(
+          Eigen::AngleAxisd(turns * std::sin(0.2 * t), Eigen::Vector3d::UnitZ()) *
+          Eigen::AngleAxisd(0.05 * std::sin(0.7 * t), Eigen::Vector3d::UnitY()) *
+          Eigen::AngleAxisd(0.03 * std::sin(1.1 * t), Eigen::Vector3d::UnitX()));
+      };
+      const Eigen::Vector3d velocity(v * std::cos(yaw), v * std::sin(yaw), 0);
+      const auto imuOffset = [&](const double t) { return attitude(t) * imuAt; };
+      const Eigen::Vector3d acceleration =
+        (velocity - last_velocity_) / DT +
+        (imuOffset(t_ + DT) - 2.0 * imuOffset(t_) + imuOffset(t_ - DT)) / (DT * DT);
+
+      const Eigen::Quaterniond tilt = Eigen::Quaterniond::FromTwoVectors(
+        Eigen::Vector3d::UnitZ(),
+        Eigen::Vector3d(-DEG2RAD(tilt_.x()), -DEG2RAD(tilt_.y()), 1.0).normalized());
+      tilt_ += bend() / 100.0 * velocity.head<2>() * DT;
+      registered_velocity_ += tilt * (velocity - last_velocity_);
+      p_ += registered_velocity_ * DT;
+      last_velocity_ = velocity;
+
+      const Eigen::Quaterniond mounting(
+        Eigen::AngleAxisd(DEG2RAD(body.x()), Eigen::Vector3d::UnitX()) *
+        Eigen::AngleAxisd(DEG2RAD(body.y()), Eigen::Vector3d::UnitY()));
+      const Eigen::Vector3d up = acceleration + GRAVITY * Eigen::Vector3d::UnitZ();
+      meter.addSpecificForce(t_, mounting * (attitude(t_).conjugate() * up), imuAt);
+
+      if (steps_++ % 10 == 0) {
+        mrpt::math::CMatrixDouble33 R;
+        R.asEigen() = (tilt * attitude(t_)).toRotationMatrix();
+        const mrpt::poses::CPose3D pose(
+          R,
+          mrpt::math::TPoint3D(p_.x() + gauss(rng_), p_.y() + gauss(rng_), p_.z() + gauss(rng_)));
+        if (meter.addPose(t_, pose, inUse())) {
+          onUpdate();
+        }
       }
     }
-    return out;
   }
 
 private:
-  [[nodiscard]] CPose3D turned(const Eigen::Vector2d & tiltDeg, const CPose3D & truth) const
-  {
-    const Eigen::Vector3d up =
-      Eigen::Vector3d(-DEG2RAD(tiltDeg.x()), -DEG2RAD(tiltDeg.y()), 1.0).normalized();
-    mrpt::math::CMatrixDouble33 R;
-    R.asEigen() = Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitZ(), up) *
-                  truth.getRotationMatrix().asEigen();
-    return CPose3D(R, mrpt::math::TPoint3D(p_.x(), p_.y(), 0));
-  }
-
-  Eigen::Vector2d p_ = Eigen::Vector2d::Zero();
-  Eigen::Vector2d tilt_ = Eigen::Vector2d::Zero();
-  Eigen::Vector2d wander_ = Eigen::Vector2d::Zero();
+  std::mt19937 rng_{7};
+  double t_ = 0;
+  std::size_t steps_ = 0;
+  Eigen::Vector2d tilt_ = Eigen::Vector2d::Zero();  // [deg]
+  Eigen::Vector3d p_ = Eigen::Vector3d::Zero();
+  Eigen::Vector3d last_velocity_ = Eigen::Vector3d::Zero();
+  Eigen::Vector3d registered_velocity_ = Eigen::Vector3d::Zero();
 };
+
+BendMeter::Reading readBend(BendingDrive drive, const double bend, const double seconds)
+{
+  BendMeter meter;
+  drive.drive(
+    meter, seconds, [&]() { return bend; }, []() { return BendMeter::Correction(); }, []() {});
+  return meter.bend();
+}
 
 RayCorrection table()
 {
@@ -87,57 +120,67 @@ RayCorrection table()
   return c;
 }
 
-/// The loop: the path bends by `none` without correction, and `removed` is what the
-/// whole table, or a degree of elevation, takes from it.
+/// The loop: with() is the bend of the path with a correction.
 RayCorrection loop(
-  const double none, const std::function<double(const RayCorrection &)> & removed,
-  const RayCorrection & learned, const double length)
+  const std::function<double(const RayCorrection &)> & with, const RayCorrection & learned,
+  const double seconds)
 {
-  BendingPath path;
-  path.wander = 0.01;
   BendMeter meter;
   RayCorrectionSizer sizer;
-  for (double x = 5; x < length; x += 5) {
-    path.bend = none - removed(sizer.apply(learned));
-    for (const auto & s : path.walk(meter, {x, 0})) {
-      sizer.add(s, learned);
-    }
-  }
-  return sizer.apply(learned);
+  RayCorrection used = learned;
+  BendingDrive drive;
+  drive.drive(
+    meter, seconds, [&]() { return with(used); },
+    [&]() { return RayCorrectionSizer::asBendCorrection(used); },
+    [&]() {
+      sizer.update(meter, learned);
+      used = sizer.apply(learned);
+    });
+  return used;
 }
 }  // namespace
 
-TEST(BendMeter, MeasuresTheBendOnAnyPath)
+TEST(BendMeter, MeasuresTheBendWithTurnsAndHills)
 {
-  for (const double bend : {1.0, -0.5}) {
-    BendingPath path;
-    path.bend = bend;
-    BendMeter meter;
-    std::vector<BendMeter::Stretch> all;
-    for (const auto & to : std::vector<Eigen::Vector2d>{{60, 0}, {60, 50}, {-20, 50}, {-20, 100}}) {
-      const auto s = path.walk(meter, to);
-      all.insert(all.end(), s.begin(), s.end());
-    }
-    EXPECT_GE(all.size(), 10U);
-    for (const auto & s : all) {
-      EXPECT_NEAR(s.bend, bend, 0.05);
-    }
+  for (const double bend : {1.0, -0.4, 0.0}) {
+    const auto r = readBend({}, bend, 60);
+    EXPECT_NEAR(r.value, bend, 0.1);
+    EXPECT_LT(r.sigma, 0.2);
   }
 }
 
-TEST(BendMeter, OldGroundIsNotUsed)
+TEST(BendMeter, WhatIsFixedToTheBodyIsNotABend)
 {
-  BendingPath path;
+  BendingDrive d;
+  d.body = {1.0, -1.0};
+  for (const double turns : {0.0, 0.5, 1.5}) {
+    d.turns = turns;
+    const auto r = readBend(d, 0.5, 60);
+    EXPECT_NEAR(r.value, 0.5, 0.15) << turns;
+  }
+}
+
+TEST(BendMeter, NothingIsKnownWithoutMotion)
+{
+  BendingDrive d;
+  d.speed = 0;
+  const auto r = readBend(d, 1.0, 60);
+  EXPECT_GT(r.sigma, 1.0);
+}
+
+TEST(BendMeter, NothingIsReadWithoutInertialData)
+{
   BendMeter meter;
-  path.walk(meter, {100, 0});
-  EXPECT_TRUE(path.walk(meter, {45, 0}).size() <= 2);
-  EXPECT_GT(meter.stats().old_ground_poses, 10U);
+  for (int i = 0; i < 1000; i++) {
+    EXPECT_FALSE(meter.addPose(0.1 * i, mrpt::poses::CPose3D(0.5 * i, 0, 0, 0, 0, 0), {}));
+  }
+  EXPECT_EQ(meter.bend().value, 0);
 }
 
 TEST(RayCorrectionSizer, NothingToChangeIfTheTableIsRight)
 {
-  const auto c = loop(
-    1.2, [](const RayCorrection & x) { return 20.0 * x.rangeOffsetAt(2.5); }, table(), 400);
+  const auto c =
+    loop([](const RayCorrection & x) { return 1.2 - 20.0 * x.rangeOffsetAt(2.5); }, table(), 90);
   EXPECT_NEAR(c.rangeOffsetAt(2.5), 0.06, 0.010);
 }
 
@@ -147,9 +190,9 @@ TEST(RayCorrectionSizer, FindsTheSizeOfATableThatIsTooStrongOrTooWeak)
     // Also if the bend that the table removes is not the nominal one:
     for (const double gain : {0.7, 1.3}) {
       const auto c = loop(
-        gain * right, [&](const RayCorrection & x) { return gain * x.rangeOffsetAt(2.5) / 0.06; },
-        table(), 500);
-      EXPECT_NEAR(c.rangeOffsetAt(2.5) / 0.06, right, 0.2) << right << " " << gain;
+        [&](const RayCorrection & x) { return gain * (right - x.rangeOffsetAt(2.5) / 0.06); },
+        table(), 120);
+      EXPECT_NEAR(c.rangeOffsetAt(2.5) / 0.06, right, 0.15) << right << " " << gain;
       EXPECT_EQ(c.elevation, 0);
     }
   }
@@ -158,39 +201,43 @@ TEST(RayCorrectionSizer, FindsTheSizeOfATableThatIsTooStrongOrTooWeak)
 TEST(RayCorrectionSizer, FindsAnElevationIfThereIsNoTable)
 {
   for (const double right : {0.1, -0.2}) {
-    const auto c = loop(
-      -7.0 * right, [](const RayCorrection & x) { return -7.0 * RAD2DEG(x.elevation); }, {}, 600);
-    EXPECT_NEAR(RAD2DEG(c.elevation), right, 0.05);
-    EXPECT_EQ(c.rangeOffsetAt(2.5), 0);
+    for (const double gain : {4.0, 7.0}) {
+      const auto c = loop(
+        [&](const RayCorrection & x) { return gain * (RAD2DEG(x.elevation) - right); }, {}, 120);
+      EXPECT_NEAR(RAD2DEG(c.elevation), right, 0.03) << gain;
+      EXPECT_EQ(c.rangeOffsetAt(2.5), 0);
+    }
   }
 }
 
 TEST(RayCorrectionSizer, NoBendNoElevation)
 {
-  const auto c = loop(
-    0, [](const RayCorrection &) { return 0.0; }, {}, 400);
-  EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.08);
+  const auto c = loop([](const RayCorrection & x) { return 5.0 * RAD2DEG(x.elevation); }, {}, 120);
+  EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.03);
 }
 
 TEST(RayCorrectionSizer, AWrongElevationIsDenied)
 {
   RayCorrection wrong;
   wrong.elevation = DEG2RAD(0.15);
-  const auto c = loop(
-    0, [](const RayCorrection & x) { return -7.0 * RAD2DEG(x.elevation); }, wrong, 500);
-  EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.06);
+  const auto c =
+    loop([](const RayCorrection & x) { return 7.0 * RAD2DEG(x.elevation); }, wrong, 120);
+  EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.04);
 }
 
 TEST(RayCorrectionSizer, NoElevationLateInThePath)
 {
-  // The same bend, seen from 20 m of path on, or only after 400 m:
-  for (const double start : {0.0, 400.0}) {
-    RayCorrectionSizer sizer;
-    for (double path = 20; path < 900; path += 20) {
-      sizer.add({path < start ? 0.0 : -0.8, path}, {});
-    }
-    EXPECT_EQ(sizer.apply({}).elevation != 0, start == 0.0);
+  // A straight path that starts to bend after some 350 m:
+  BendMeter meter;
+  RayCorrectionSizer sizer;
+  BendingDrive drive;
+  const auto none = []() { return BendMeter::Correction(); };
+  for (const double bend : {0.0, -0.8}) {
+    drive.drive(
+      meter, 80, [&]() { return bend; }, none, [&]() { sizer.update(meter, {}); });
   }
+  EXPECT_LT(meter.bend().value, -0.2);
+  EXPECT_EQ(sizer.apply({}).elevation, 0);
 }
 
 int main(int argc, char ** argv)

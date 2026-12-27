@@ -370,15 +370,8 @@ public:
       Learn learn = Learn::Off;
 
       /** Adjust the size of what is learned with gravity: see RayCorrectionSizer.
-       * The state estimator must use an IMU, and be free to turn in tilt with
-       * respect to the registered poses (for the smoother,
-       * `relative_pose_increment_sigma_tilt` over zero). Without that, nothing
-       * changes. */
+       * It needs an IMU. */
       bool size_from_gravity = false;
-      /** Name of the frame of the state estimator with a vertical Z axis. */
-      std::string estimator_frame = "map";
-      /** The freedom given to the estimator, only to warn if it is zero. [rad] */
-      double estimator_tilt_sigma = 0;
 
       /** Start a new local map when a correction is applied for the first time,
        * or dropped: the points of the old one have another error. */
@@ -1737,10 +1730,6 @@ private:
     std::shared_ptr<std::ofstream> ray_correction_log;
     std::optional<RayCorrectionSizer> ray_correction_sizer;
     BendMeter bend_meter;
-    /// The last pose given to the state estimator, not yet compared with its answer.
-    std::optional<std::pair<mrpt::Clock::time_point, mrpt::poses::CPose3D>> bend_fused_pose;
-    /// Since when there are inertial readings of the same clock [s].
-    std::optional<double> bend_since;
     bool ray_correction_restarts_map = false;
 
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map
@@ -2989,9 +2978,9 @@ private:
 
   void initRayCorrection();
 
-  /** Compares the attitude of the last pose fused with that of the state
-   * estimator, to adjust the size of the correction. Caller holds state_mtx_. */
-  void updateBend();
+  /** Gives the registered pose of this scan to the meter of the bend, to adjust
+   * the size of the correction. Caller holds state_mtx_. */
+  void updateBend(const mrpt::Clock::time_point & scanTime);
 
   /** Sets the correction in use from what is learned. */
   void setLearnedRayCorrection();

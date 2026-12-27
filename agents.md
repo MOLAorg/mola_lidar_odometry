@@ -1017,10 +1017,13 @@ use is added back to what is measured, so the answer does not depend on it, and 
 confirm itself. With `read_only` the trajectories are those of `off`.
 
 `ray_correction.size_from_gravity` (off by default) adds a second source that shares no error with the
-ground: `BendMeter` measures the pitch rate of the registered path against the estimator's attitude
-(`estimated_navstate()` at the stamp of the last fused scan, in its reference frame; new ground only),
-and `RayCorrectionSizer` turns it into the size of the table, or an elevation if there is no table. It
-needs the smoother with `relative_pose_increment_sigma_tilt` over zero, so it changes the estimator.
+ground. `BendMeter` reads gravity in the frame of the registered path (raw accelerometer, turned with the
+registered attitudes, minus the acceleration of the registered positions; no state estimator), and a
+Kalman filter splits its tilt in a bend per meter, a part fixed to the body (bias, mounting) and a random
+walk. The correction in use is an input of that filter, so its answer is always the bend without it, and
+the correction that would leave none. `RayCorrectionSizer` turns that into the size of the table, or an
+elevation if there is no table. An elevation is only taken before `last_start` meters: with the first
+part of the map bent and the rest straight, loops close worse than with a steady bend.
 
 ## `ESTIMATED_OBSERVATION_RADIUS` is fed back through the range filter
 

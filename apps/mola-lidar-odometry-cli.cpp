@@ -1193,12 +1193,6 @@ int main_odometry(Cli & cli)
   // every scan must be processed and two runs over the same data must agree.
   setenv("MOLA_DROP_STALE_SCANS", "false", 0 /* do not overwrite */);
 
-  // The ray correction reads the bend of the path in the attitude of the
-  // smoother, which must then be free to follow gravity:
-  if (mrpt::get_env<std::string>("MOLA_RAY_CORRECTION_GRAVITY", "false") == "true") {
-    setenv("MOLA_REL_POSE_INCR_SIGMA_TILT", "1e-4", 0 /* do not overwrite */);
-  }
-
   // mola::IncrementalPointCloud rebalances its k-d tree on a background thread
   // that nearest-neighbor queries never wait for, so the tree a query sees, and
   // how ties between equidistant neighbors resolve, depend on the scheduler.

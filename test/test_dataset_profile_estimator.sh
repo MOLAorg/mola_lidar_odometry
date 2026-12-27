@@ -80,15 +80,6 @@ check "repeated load: caller's value set after a load survives" 0.003 \
   "$(run MOLA_STATE_ESTIMATOR_YAML="$TMP/smoother.yaml" load MOLA_REL_POSE_INCR_SIGMA_ANG=0.003 \
     MOLA_ODOMETRY_TOPIC=/odom load)"
 
-# The tilt of the smoother is free only with a ray correction sized by gravity:
-SHOW=MOLA_REL_POSE_INCR_SIGMA_TILT
-check "smoother: tilt sigma from the smoother" unset "$(run MOLA_STATE_ESTIMATOR_YAML="$TMP/smoother.yaml" load)"
-check "smoother + correction sized by gravity: free tilt" 1e-4 \
-  "$(run MOLA_RAY_CORRECTION_GRAVITY=true MOLA_STATE_ESTIMATOR_YAML="$TMP/smoother.yaml" load)"
-check "smoother + correction sized by gravity: caller's tilt sigma wins" 2e-4 \
-  "$(run MOLA_RAY_CORRECTION_GRAVITY=true MOLA_REL_POSE_INCR_SIGMA_TILT=2e-4 \
-    MOLA_STATE_ESTIMATOR_YAML="$TMP/smoother.yaml" load)"
-
 # The linear sigma and preintegration follow the smoother's own defaults for
 # LiDAR alone, and fall back to the wheel-odometry settings with another source:
 SHOW=MOLA_REL_POSE_INCR_SIGMA_LIN

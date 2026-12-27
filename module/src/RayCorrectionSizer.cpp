@@ -11,8 +11,7 @@
 */
 /**
  * @file   RayCorrectionSizer.cpp
- * @brief  Adjusts the size of a ray correction so that the path does not bend
- *         against gravity
+ * @brief  Decides how much of a ray correction to apply, from the bend of the path
  * @author Jose Luis Blanco Claraco
  */
 
@@ -25,30 +24,9 @@
 
 namespace
 {
-/// Of the bend of one stretch, before there are enough of them [deg per 100 m]
-constexpr double PRIOR_BEND_SIGMA = 0.45;
-constexpr double PRIOR_SAMPLES = 3.0;
-}  // namespace
+constexpr double MIN_OFFSET = 0.010;  // Mean one of a table, less is none [m]
 
-namespace mola
-{
-void RayCorrectionSizer::Filter::update(
-  const double measured, const double measuredSigma, const double minSigma)
-{
-  const double var = mrpt::square(sigma);
-  const double gain = var / (var + mrpt::square(measuredSigma));
-  value += gain * (measured - value);
-  sigma = std::max(minSigma, std::sqrt((1.0 - gain) * var));
-}
-
-void RayCorrectionSizer::Filter::moveApplied(
-  const double lowest, const double highest, const double maxStep)
-{
-  const double target = std::clamp(value, lowest, highest);
-  applied += std::clamp(target - applied, -maxStep, maxStep);
-}
-
-double RayCorrectionSizer::meanOffset(const RayCorrection & c)
+double meanOffset(const mola::RayCorrection & c)
 {
   // At the ranges of the first meters:
   constexpr double NEAR = 2.5;
@@ -61,35 +39,55 @@ double RayCorrectionSizer::meanOffset(const RayCorrection & c)
   return sum / SAMPLES;
 }
 
-void RayCorrectionSizer::add(const BendMeter::Stretch & s, const RayCorrection & learned)
+mola::BendMeter::Reading fuse(
+  const mola::BendMeter::Reading & a, const mola::BendMeter::Reading & b)
 {
-  if (last_bend_) {
-    sum_sqr_ += 0.5 * mrpt::square(s.bend - *last_bend_);
-    samples_++;
-  }
-  last_bend_ = s.bend;
-  const double sigma = std::sqrt(
-    (sum_sqr_ + PRIOR_SAMPLES * mrpt::square(PRIOR_BEND_SIGMA)) / (samples_ + PRIOR_SAMPLES));
+  const double wa = 1.0 / mrpt::square(a.sigma);
+  const double wb = 1.0 / mrpt::square(b.sigma);
+  return {(wa * a.value + wb * b.value) / (wa + wb), std::sqrt(1.0 / (wa + wb))};
+}
 
-  // Which size would have left no bend:
-  constexpr double MIN_OFFSET = 0.010;  // [m]
+void approach(double & applied, const double target, const double maxStep)
+{
+  applied += std::clamp(target - applied, -maxStep, maxStep);
+}
+}  // namespace
+
+namespace mola
+{
+void RayCorrectionSizer::update(const BendMeter & meter, const RayCorrection & learned)
+{
+  const double advance = meter.path() - path_;
+  path_ = meter.path();
+  bend_ = meter.bend();
+
   const double offset = meanOffset(learned);
   if (std::abs(offset) > MIN_OFFSET) {
-    const double gain = params_.bend_per_offset * offset;
-    size_.update(size_.applied + s.bend / gain, sigma / std::abs(gain), params_.min_size_sigma);
-    size_.moveApplied(0.0, params_.max_size, params_.max_size_step);
-  } else {
-    const double gain = params_.bend_per_elevation;
-    const double inUse = mrpt::RAD2DEG(apply(learned).elevation);
-    elevation_.update(inUse - s.bend / gain, sigma / gain, params_.min_elevation_sigma);
-    elevation_.moveApplied(
-      -params_.max_elevation, params_.max_elevation, params_.max_elevation_step);
-    constexpr double MIN_SIGMAS = 2.0;
-    const bool clear = elevation_.sigma < params_.confident_elevation_sigma &&
-                       std::abs(elevation_.value) > MIN_SIGMAS * elevation_.sigma;
-    // Also one from the start, or from the ground, must come early:
+    auto needed = meter.neededOffset();
+    needed.value /= offset;
+    needed.sigma /= std::abs(offset);
+    size_ = fuse({1.0, params_.size_sigma}, needed);
+    approach(
+      applied_size_, std::clamp(size_.value, 0.0, params_.max_size), params_.size_speed * advance);
+    return;
+  }
+
+  elevation_ = fuse({0.0, params_.elevation_sigma}, meter.neededElevation());
+  const bool isClear = path_ > params_.min_path && bend_.sigma < params_.max_bend_sigma;
+  if (!decides_elevation_) {
+    applied_elevation_ = mrpt::RAD2DEG(learned.elevation);
+    decides_elevation_ = isClear;
+  }
+  if (isClear && !elevation_taken_ && path_ < params_.last_start) {
     elevation_taken_ =
-      elevation_taken_ || ((clear || learned.elevation != 0) && s.path < params_.last_start);
+      learned.elevation != 0 || std::abs(bend_.value) > params_.min_sigmas * bend_.sigma;
+  }
+  if (decides_elevation_) {
+    approach(
+      applied_elevation_,
+      elevation_taken_ ? std::clamp(elevation_.value, -params_.max_elevation, params_.max_elevation)
+                       : 0.0,
+      params_.elevation_speed * advance);
   }
 }
 
@@ -97,25 +95,26 @@ RayCorrection RayCorrectionSizer::apply(const RayCorrection & learned) const
 {
   RayCorrection c = learned;
   for (auto & r : c.range_offsets) {
-    r.offset *= size_.applied;
+    r.offset *= applied_size_;
   }
-  // Once gravity knows, it has the last word on an elevation:
-  if (
-    std::abs(meanOffset(learned)) < 1e-6 && elevation_.sigma < params_.confident_elevation_sigma) {
-    c.elevation = elevation_taken_ ? mrpt::DEG2RAD(elevation_.applied) : 0.0;
+  if (decides_elevation_ && std::abs(meanOffset(learned)) <= MIN_OFFSET) {
+    c.elevation = mrpt::DEG2RAD(applied_elevation_);
   }
   return c;
+}
+
+BendMeter::Correction RayCorrectionSizer::asBendCorrection(const RayCorrection & used)
+{
+  return {mrpt::RAD2DEG(used.elevation), meanOffset(used)};
 }
 
 std::string RayCorrectionSizer::asString() const
 {
   return mrpt::format(
-    "size=%.3f+-%.3f applied_size=%.3f elevation_deg=%+.4f+-%.4f applied_elevation_deg=%+.4f "
-    "bend_deg_per_100m=%+.2f+-%.2f",
-    size_.value, size_.sigma, size_.applied, elevation_.value, elevation_.sigma, elevation_.applied,
-    last_bend_.value_or(0.0),
-    std::sqrt(
-      (sum_sqr_ + PRIOR_SAMPLES * mrpt::square(PRIOR_BEND_SIGMA)) / (samples_ + PRIOR_SAMPLES)));
+    "path_m=%.0f bend_deg_per_100m=%+.2f+-%.2f size=%.2f+-%.2f applied_size=%.2f "
+    "elevation_deg=%+.3f+-%.3f applied_elevation_deg=%+.3f",
+    path_, bend_.value, bend_.sigma, size_.value, size_.sigma, applied_size_, elevation_.value,
+    elevation_.sigma, applied_elevation_);
 }
 
 }  // namespace mola

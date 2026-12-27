@@ -1222,12 +1222,14 @@ Observation filter pipeline
 
 - ``MOLA_RAY_CORRECTION_GRAVITY`` (Default: ``false``): adjust the size of the learned correction so that the registered
   path does not bend against gravity. The ground gives the shape of the error of the first meters, but not always how
-  much of it bends the map (tall grass or gravel look lower from close than from far). The bend is how fast the pitch of
-  the registered path turns against the vertical of the state estimator, which needs an IMU. It scales the table of
-  ranges, between 0 and 1.5 times, or decides an elevation where there is no table: that takes 100 to 200 m of path. It
-  can also deny a value. The smoother must be free to turn in tilt: ``MOLA_REL_POSE_INCR_SIGMA_TILT=1e-4``, which the
-  dataset scripts, the ROS 2 launch file and the offline CLI set with this option. Without an IMU, or with the simple
-  estimator, nothing changes.
+  much of it bends the map (tall grass or gravel look lower from close than from far). The bend is how much the
+  registered path tilts per meter against gravity, which is read from the accelerometer in windows of 4 s, turned with
+  the registered attitudes and without the acceleration of the registered path. It scales the table of ranges, between 0
+  and 1.5 times, or decides an elevation where there is no table. It can also deny a value. It needs an IMU, with its
+  pose in the vehicle known within one or two degrees; the state estimator is not used nor changed.
+
+  An elevation is taken within the first 200 m of path or not at all. What was walked before keeps its bend, so on a loop
+  half a bend is worse than one that is the same all along, which closes. The reading is usually clear after 50 to 150 m.
 
   ``MOLA_RAY_CORRECTION_LOG`` (Default: none) names a text file with one row per decision. The run totals have the
   correction at 20, 50, 100 and 200 m, the first, the last, and the largest change. The last one can be given to later

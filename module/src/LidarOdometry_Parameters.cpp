@@ -183,8 +183,6 @@ void LidarOdometry::Parameters::RayCorrectionParameters::initialize(const Yaml &
     learn = it->second;
   }
   YAML_LOAD_OPT(size_from_gravity, bool);
-  YAML_LOAD_OPT(estimator_frame, std::string);
-  YAML_LOAD_OPT(estimator_tilt_sigma, double);
   YAML_LOAD_OPT(restart_map, bool);
   YAML_LOAD_OPT(log_file, std::string);
 }

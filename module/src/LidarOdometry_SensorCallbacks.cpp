@@ -741,6 +741,10 @@ void LidarOdometry::consumePendingImu(const double upToTime)
         sf.f = raw.sensorPose.rotateVector(f);
         sf.acc_bias = raw.sensorPose.rotateVector(accBias);
         buf.push_back(sf);
+        if (state_.ray_correction_sizer) {
+          const auto at = raw.sensorPose.translation();
+          state_.bend_meter.addSpecificForce(t, {sf.f.x, sf.f.y, sf.f.z}, {at.x, at.y, at.z});
+        }
         if (state_.initial_level_check) {
           state_.initial_level_check->add_specific_force(t, sf.f);
         }

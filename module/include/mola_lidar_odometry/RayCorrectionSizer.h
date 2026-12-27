@@ -11,17 +11,14 @@
 */
 /**
  * @file   RayCorrectionSizer.h
- * @brief  Adjusts the size of a ray correction so that the path does not bend
- *         against gravity
+ * @brief  Decides how much of a ray correction to apply, from the bend of the path
  * @author Jose Luis Blanco Claraco
  */
-
 #pragma once
 
 #include <mola_lidar_odometry/BendMeter.h>
 #include <mola_lidar_odometry/RayCorrection.h>
 
-#include <optional>
 #include <string>
 
 namespace mola
@@ -30,76 +27,62 @@ namespace mola
  *
  *  The ground tells the shape of the error in the first meters of path, but not
  *  always how much of it bends the map. The bend itself, against gravity, does, and
- *  has nothing in common with the errors of the former, but needs 100 to 200 m. So
- *  this class only decides the size of the table of ranges (1: as learned; 0: none).
- *  Where there is no table, it decides an elevation, which causes the same bend.
- *
- *  Both sizes are followed with a filter each: the bend measured on a stretch of
- *  path, with a known correction applied, tells which one would have made it zero,
- *  with the sigma that the scatter between stretches says.
+ *  has nothing in common with the errors of the former. So this class only decides the
+ *  size of the table of ranges (1: as learned; 0: none). Where there is no table, it
+ *  decides an elevation, which causes the same bend.
  */
 class RayCorrectionSizer
 {
 public:
   struct Parameters
   {
-    /** Bend removed by a table, per meter of its mean offset [deg per 100 m] */
-    double bend_per_offset = 24.0;
-    /** And added by an elevation [deg per 100 m, per deg]. The real one changes with
-     *  the sensor: both are used in a loop, so they only set its speed. */
-    double bend_per_elevation = 8.0;
-
-    double size_sigma = 0.3;       //!< Prior: 1 +- this
-    double elevation_sigma = 0.1;  //!< Prior: 0 +- this [deg]
+    double size_sigma = 0.3;        //!< Prior: 1 +- this
+    double elevation_sigma = 0.15;  //!< Prior: 0 +- this [deg]
     double max_size = 1.5;
     double max_elevation = 0.3;  //!< [deg]
-    /** The filters never become more sure than this, to follow changes */
-    double min_size_sigma = 0.08;
-    double min_elevation_sigma = 0.02;  //!< [deg]
-    /** With a sigma under this, an elevation from the ground is not used [deg] */
-    double confident_elevation_sigma = 0.045;
+
+    /** When the reading of gravity decides on an elevation: with this path, and this
+     *  sigma of the bend. It is used if the bend is over these sigmas. */
+    double min_path = 25.0;        //!< [m]
+    double max_bend_sigma = 0.35;  //!< [deg per 100 m]
+    double min_sigmas = 2.5;
     /** An elevation is only taken within the first meters of path. What was walked
      *  before keeps its bend, and the rest of the path is then level with the tilt that
      *  the bend had reached: on a loop, that is worse than a bend that is the same all
      *  along, which closes [m] */
     double last_start = 200.0;
-    /** Largest change with each stretch of path */
-    double max_size_step = 0.15;
-    double max_elevation_step = 0.05;  //!< [deg]
+
+    /** Largest changes, per meter of path */
+    double size_speed = 0.01;
+    double elevation_speed = 0.005;  //!< [deg / m]
   };
 
   RayCorrectionSizer() = default;
   explicit RayCorrectionSizer(const Parameters & p) : params_(p) {}
 
-  /** Takes the bend of a stretch of path.
-   *  \param learned The correction, before apply(), that was in use on it. */
-  void add(const BendMeter::Stretch & s, const RayCorrection & learned);
+  /** To be called after each window of the meter.
+   *  \param learned The present correction, before apply(). */
+  void update(const BendMeter & meter, const RayCorrection & learned);
 
   /** The correction to use */
   [[nodiscard]] RayCorrection apply(const RayCorrection & learned) const;
 
-  /** For the logs: sizes, their sigmas, and the last bend with its sigma */
+  /** For BendMeter::addPose() */
+  [[nodiscard]] static BendMeter::Correction asBendCorrection(const RayCorrection & used);
+
+  /** For the logs: what is needed, with sigmas, and what is applied */
   [[nodiscard]] std::string asString() const;
 
 private:
-  struct Filter
-  {
-    double value = 0;
-    double sigma = 0;
-    double applied = 0;
-    void update(double measured, double measuredSigma, double minSigma);
-    void moveApplied(double lowest, double highest, double maxStep);
-  };
-  [[nodiscard]] static double meanOffset(const RayCorrection & c);
-
   Parameters params_;
-  Filter size_{1.0, params_.size_sigma, 1.0};
-  Filter elevation_{0.0, params_.elevation_sigma, 0.0};  // [deg]
+  double path_ = 0;
+  BendMeter::Reading bend_;
+  BendMeter::Reading size_{1.0, params_.size_sigma};
+  double applied_size_ = 1.0;
+  BendMeter::Reading elevation_{0.0, params_.elevation_sigma};  // [deg]
+  double applied_elevation_ = 0;                                // [deg]
+  bool decides_elevation_ = false;
   bool elevation_taken_ = false;
-  // Scatter of the bends of the stretches, from their differences:
-  std::optional<double> last_bend_;
-  double sum_sqr_ = 0;
-  double samples_ = 0;
 };
 
 }  // namespace mola

@@ -185,12 +185,6 @@ def resolve_state_estimator_config(context, *args, **kwargs):
                             ('MOLA_SMOOTHER_IMU_PREINTEGRATION', 'false')):
             if not os.environ.get(name):
                 actions.append(SetEnvironmentVariable(name=name, value=value))
-    # The ray correction reads the bend of the path in the attitude of the
-    # smoother, which must then be free to follow gravity:
-    if (use_smoother and os.environ.get('MOLA_RAY_CORRECTION_GRAVITY', 'false') == 'true' and
-            not os.environ.get('MOLA_REL_POSE_INCR_SIGMA_TILT')):
-        actions.append(SetEnvironmentVariable(
-            name='MOLA_REL_POSE_INCR_SIGMA_TILT', value='1e-4'))
     return actions
 
 
