@@ -343,6 +343,32 @@ TEST(RayCorrectionSizer, AFalseStartIsDroppedAndNotTurnedAround)
   EXPECT_NEAR(RAD2DEG(used.elevation), 0, 0.01);
 }
 
+TEST(RayCorrectionSizer, NorIfTheOppositeOneIsClearEarly)
+{
+  BendMeter meter;
+  RayCorrectionSizer sizer;
+  RayCorrection used;
+  BendingDrive drive;
+  drive.speed = 2.0;
+  double none = -4.0;
+  double largest = 0;
+  for (const double seconds : {25.0, 200.0}) {
+    drive.drive(
+      meter, seconds, [&]() { return none + 5.0 * RAD2DEG(used.elevation); },
+      [&]() { return RayCorrectionSizer::asBendCorrection(used); },
+      [&]() {
+        sizer.update(meter, {}, false);
+        used = sizer.apply({});
+        largest = std::max(largest, RAD2DEG(used.elevation));
+        EXPECT_GE(used.elevation, 0);
+      });
+    none = 6.0;
+  }
+  EXPECT_GT(largest, 0.02);
+  EXPECT_GT(meter.bend().value, 2.5 * meter.bend().sigma);
+  EXPECT_NEAR(RAD2DEG(used.elevation), 0, 0.01);
+}
+
 TEST(RayCorrectionSizer, NoElevationLateInThePath)
 {
   // A straight path that starts to bend after some 350 m:

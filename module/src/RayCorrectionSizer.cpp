@@ -83,11 +83,12 @@ void RayCorrectionSizer::update(
     applied_elevation_ = mrpt::RAD2DEG(learned.elevation);
     decides_elevation_ = isClear;
   }
-  if (elevation_.value * applied_elevation_ < 0) {
+  if (elevation_taken_ && elevation_.value * applied_elevation_ < 0) {
     // It was a false start, and the opposite one is another elevation:
     elevation_taken_ = false;
+    elevation_rejected_ = true;
   }
-  if (isClear && !elevation_taken_ && path_ < params_.last_start) {
+  if (isClear && !elevation_taken_ && !elevation_rejected_ && path_ < params_.last_start) {
     elevation_taken_ =
       learned.elevation != 0 || std::abs(bend_.value) > params_.min_sigmas * bend_.sigma;
   }

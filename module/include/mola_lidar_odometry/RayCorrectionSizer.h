@@ -97,6 +97,7 @@ private:
   double applied_elevation_ = 0;                                // [deg]
   bool decides_elevation_ = false;
   bool elevation_taken_ = false;
+  bool elevation_rejected_ = false;  //!< It was taken with the wrong sign
 };
 
 }  // namespace mola
