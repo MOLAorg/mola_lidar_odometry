@@ -133,7 +133,7 @@ RayCorrection loop(
     meter, seconds, [&]() { return with(used); },
     [&]() { return RayCorrectionSizer::asBendCorrection(used); },
     [&]() {
-      sizer.update(meter, learned);
+      sizer.update(meter, learned, true);
       used = sizer.apply(learned);
     });
   return used;
@@ -234,7 +234,7 @@ TEST(RayCorrectionSizer, NoElevationLateInThePath)
   const auto none = []() { return BendMeter::Correction(); };
   for (const double bend : {0.0, -0.8}) {
     drive.drive(
-      meter, 80, [&]() { return bend; }, none, [&]() { sizer.update(meter, {}); });
+      meter, 80, [&]() { return bend; }, none, [&]() { sizer.update(meter, {}, false); });
   }
   EXPECT_LT(meter.bend().value, -0.2);
   EXPECT_EQ(sizer.apply({}).elevation, 0);

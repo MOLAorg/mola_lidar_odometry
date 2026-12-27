@@ -24,6 +24,7 @@
 #include <array>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 
 namespace
 {
@@ -49,7 +50,7 @@ constexpr double PRIOR_RANGE_CORRELATION = 4.0;  // [m]
 
 /// The pairs share scans, and the noise of the points is not independent: this
 /// is the part of their information that is taken as new.
-constexpr double INFORMATION_SHARE = 0.1;
+constexpr double INFORMATION_SHARE = 0.05;
 
 /// The range errors are measured only if the ground is seen from close enough: the
 /// largest sigma of the first two of them.
@@ -106,6 +107,38 @@ int64_t cellKey(const double x, const double y)
   return static_cast<int64_t>(std::floor(x / CELL_SIZE)) * STRIDE +
          static_cast<int64_t>(std::floor(y / CELL_SIZE));
 }
+
+/// The times of the points, scaled so that the sweep goes from -0.5 to 0.5
+class SweepTime
+{
+public:
+  explicit SweepTime(const mrpt::maps::CPointsMap & points)
+  : times_(points.getPointsBufferRef_float_field("t"))
+  {
+    if (times_ == nullptr || times_->size() != points.size() || times_->empty()) {
+      times_ = nullptr;
+      return;
+    }
+    const auto [first, last] = std::minmax_element(times_->begin(), times_->end());
+    constexpr float MIN_DURATION = 1e-3F;  // [s]
+    if (*last - *first < MIN_DURATION) {
+      times_ = nullptr;
+      return;
+    }
+    first_ = *first;
+    duration_ = *last - *first;
+  }
+
+  double at(const std::size_t i) const
+  {
+    return times_ == nullptr ? 0.0 : ((*times_)[i] - first_) / duration_ - 0.5;
+  }
+
+private:
+  const mrpt::aligned_std_vector<float> * times_ = nullptr;
+  double first_ = 0;
+  double duration_ = 1;
+};
 
 /// How much a correction moves the ground up, by distance: the error that it
 /// removes, with the opposite sign.
@@ -196,50 +229,65 @@ bool RayErrorEstimator::addScan(
   const bool dense = static_cast<double>(blocks()) * BLOCK_LENGTH < params_.dense_path;
   const double spacing = dense ? params_.scan_spacing : params_.scan_spacing_later;
   const double period = dense ? params_.scan_min_period : params_.scan_min_period_later;
-  if (
-    last_scan_time_ &&
-    (path_ - last_scan_path_ < spacing || timestamp - *last_scan_time_ < period)) {
-    return false;
+  const bool isUsed = !last_scan_time_ || (path_ - last_scan_path_ >= spacing &&
+                                           timestamp - *last_scan_time_ >= period);
+
+  // The pairs of the last scan used, a few at a time if possible:
+  constexpr int PAIRS_PER_CALL = 2;
+  bool completed = false;
+  for (int n = 0; !pending_.empty() && (isUsed || n < PAIRS_PER_CALL); n++) {
+    [[maybe_unused]] const bool ok = addPair(scans_[pending_.back()], scans_.back(), found_);
+    pending_.pop_back();
+    if (pending_.empty()) {
+      completed = addToStretch(std::exchange(found_, {}));
+    }
+  }
+  if (!isUsed) {
+    return completed;
   }
   last_scan_time_ = timestamp;
   last_scan_path_ = path_;
 
-  auto scan = groundOf(points, vehiclePose, sensorPose, applied);
-  if (!scan) {
-    return false;
+  if (auto scan = groundOf(points, vehiclePose, sensorPose, applied); scan) {
+    scan->path = path_;
+    const double maxSeparation = 1.5 * params_.separations.back();
+    while (!scans_.empty() && path_ - scans_.front().path > 2 * maxSeparation) {
+      scans_.pop_front();
+    }
+    scans_.push_back(std::move(*scan));
+    choosePairs();
   }
-  scan->path = path_;
+  return completed;
+}
 
+void RayErrorEstimator::choosePairs()
+{
   // One pair for each of the separations, with the scan closest to it:
   const double maxSeparation = 1.5 * params_.separations.back();
-  while (!scans_.empty() && path_ - scans_.front().path > 2 * maxSeparation) {
-    scans_.pop_front();
-  }
-  Block found;
-  const Scan * previous = nullptr;
   for (const double target : params_.separations) {
-    const Scan * best = nullptr;
+    std::optional<std::size_t> best;
     double bestError = 0;
-    for (const auto & s : scans_) {
-      const double separation = (s.sensor - scan->sensor).norm();
+    for (std::size_t i = 0; i + 1 < scans_.size(); i++) {
+      const double separation = (scans_[i].sensor - scans_.back().sensor).norm();
       const double error = std::abs(separation - target);
       const bool usable =
         separation > 0.8 * params_.separations.front() && separation < maxSeparation;
-      if (usable && (best == nullptr || error < bestError)) {
-        best = &s;
+      if (usable && (!best || error < bestError)) {
+        best = i;
         bestError = error;
       }
     }
-    if (best != nullptr && best != previous) {
-      [[maybe_unused]] const bool ok = addPair(*best, *scan, found);
-      previous = best;
+    if (best && (pending_.empty() || pending_.back() != *best)) {
+      pending_.push_back(*best);
     }
   }
-  scans_.push_back(std::move(*scan));
+}
+
+bool RayErrorEstimator::addToStretch(Block found)
+{
   if (found.pairs == 0) {
     return false;
   }
-
   // By stretches of path with readings:
   if (blocks_.empty() || path_ - blocks_.back().path > BLOCK_LENGTH) {
     // The stretch before this one, if any, is complete:
@@ -262,6 +310,8 @@ bool RayErrorEstimator::addScan(
 void RayErrorEstimator::forgetScans()
 {
   scans_.clear();
+  pending_.clear();
+  found_ = {};
   last_position_.reset();
 }
 
@@ -273,9 +323,16 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
   constexpr double NEAR = 6.0;
 
   // Points under the sensor, as measured:
+  struct Point
+  {
+    Eigen::Vector3d p;
+    double t = 0;
+    [[nodiscard]] double distance() const { return p.head<2>().norm(); }
+  };
   const Eigen::Vector3d s(sensorPose.x(), sensorPose.y(), sensorPose.z());
   const bool corrected = !applied.empty();
-  std::vector<Eigen::Vector3d> low;
+  const SweepTime time(points);
+  std::vector<Point> low;
   std::vector<double> nearHeights;
   std::vector<double> heights;
   const auto & xs = points.getPointsBufferRef_x();
@@ -293,22 +350,21 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
     if (
       p.z() < -MIN_BELOW_SENSOR && d2 > mrpt::square(EDGES.front()) &&
       d2 < mrpt::square(EDGES.back())) {
-      low.push_back(p);
+      low.push_back({p, time.at(i)});
       heights.push_back(p.z());
       if (d2 < mrpt::square(NEAR)) {
         nearHeights.push_back(p.z());
       }
     }
   }
-  const auto distance = [](const Eigen::Vector3d & p) { return p.head<2>().norm(); };
   constexpr std::ptrdiff_t MIN_NEAR_GROUND_POINTS = 100;
-  if (std::count_if(low.begin(), low.end(), [&](const Eigen::Vector3d & p) {
-        return distance(p) < NEAR_GROUND;
+  if (std::count_if(low.begin(), low.end(), [](const Point & p) {
+        return p.distance() < NEAR_GROUND;
       }) > MIN_NEAR_GROUND_POINTS) {
     low.erase(
       std::remove_if(
         low.begin(), low.end(),
-        [&](const Eigen::Vector3d & p) { return distance(p) > MAX_DISTANCE_WITH_NEAR_GROUND; }),
+        [](const Point & p) { return p.distance() > MAX_DISTANCE_WITH_NEAR_GROUND; }),
       low.end());
   }
   if (low.size() < MIN_GROUND_POINTS) {
@@ -326,7 +382,7 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
     Eigen::Matrix3d A = Eigen::Matrix3d::Zero();
     Eigen::Vector3d b = Eigen::Vector3d::Zero();
     std::size_t n = 0;
-    for (const auto & p : low) {
+    for (const auto & [p, t] : low) {
       if (std::abs(residual(p)) < threshold) {
         const Eigen::Vector3d row(1.0, p.x(), p.y());
         A += row * row.transpose();
@@ -354,7 +410,7 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
     std::size_t n = 0;
   };
   std::unordered_map<int64_t, Sum> cells;
-  for (const auto & p : low) {
+  for (const auto & [p, t] : low) {
     if (std::abs(residual(p)) >= GROUND_THICKNESS) {
       continue;
     }
@@ -365,6 +421,7 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
     sum.c.y += q.y();
     sum.c.z += q.z();
     sum.c.d += (p - p.dot(up) * up).norm();
+    sum.c.t += t;
     sum.n++;
   }
   constexpr std::size_t MIN_POINTS_PER_CELL = 2;
@@ -373,7 +430,7 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
       continue;
     }
     const double k = 1.0 / static_cast<double>(sum.n);
-    out.cells.push_back({key, k * sum.c.x, k * sum.c.y, k * sum.c.z, k * sum.c.d});
+    out.cells.push_back({key, k * sum.c.x, k * sum.c.y, k * sum.c.z, k * sum.c.d, k * sum.c.t});
   }
   std::sort(out.cells.begin(), out.cells.end(), [](const Cell & a, const Cell & b) {
     return a.key < b.key;
@@ -385,8 +442,10 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
 bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
 {
   // Unknowns: a plane, a square of the distance (which cannot be told from
-  // another plane), and the profile.
-  constexpr int NUISANCE = 4;
+  // another plane), a constant error in the motion of each sweep, which moves
+  // and tilts the ground along its time, and the profile.
+  constexpr int MOTION = 6;
+  constexpr int NUISANCE = 4 + MOTION;
   constexpr int N = NUISANCE + BINS;
   struct Row
   {
@@ -408,8 +467,11 @@ bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
       continue;
     }
     Row r;
-    r.n << 1.0, ib->x - b.sensor.x(), ib->y - b.sensor.y(),
-      0.01 * (mrpt::square(ib->d) - mrpt::square(ia->d));
+    constexpr double SCALE = 0.1;
+    const Eigen::Vector2d pa = SCALE * (Eigen::Vector2d(ia->x, ia->y) - a.sensor);
+    const Eigen::Vector2d pb = SCALE * (Eigen::Vector2d(ib->x, ib->y) - b.sensor);
+    r.n << 1.0, pb, 0.01 * (mrpt::square(ib->d) - mrpt::square(ia->d)), ib->t, ib->t * pb, ia->t,
+      ia->t * pa;
     r.ia = interpolate(EDGES, ia->d);
     r.ib = interpolate(EDGES, ib->d);
     r.y = ib->z - ia->z;
@@ -446,12 +508,14 @@ bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
       g += r.w * r.y * j;
     }
     H = H.selfadjointView<Eigen::Lower>();
+    // The points may have no times:
+    H.diagonal().segment<MOTION>(NUISANCE - MOTION).array() += 0.1;
     if (it == ITERATIONS) {
       break;
     }
     MatrixN damped = H;
     damped.diagonal().tail<BINS>().array() += 0.1;
-    damped(NUISANCE - 1, NUISANCE - 1) += 1e-3;
+    damped(NUISANCE - MOTION - 1, NUISANCE - MOTION - 1) += 1e-3;
     const VectorN x = damped.ldlt().solve(g);
     std::vector<double> residuals;
     residuals.reserve(rows.size());
@@ -466,7 +530,7 @@ bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
     }
   }
 
-  // Without the plane:
+  // Without the plane and the motion:
   const Eigen::Matrix<double, NUISANCE, NUISANCE> Hnn = H.topLeftCorner<NUISANCE, NUISANCE>();
   const Eigen::Matrix<double, NUISANCE, BINS> Hnp = H.topRightCorner<NUISANCE, BINS>();
   const Eigen::LDLT<Eigen::Matrix<double, NUISANCE, NUISANCE>> solver(Hnn);
@@ -587,8 +651,10 @@ RayErrorEstimator::Estimate RayErrorEstimator::measure(
     e.best.range_offsets.push_back({KNOTS.back(), 0.0});
     e.form = rangeIsClear ? Form::Range : Form::None;
   } else {
-    e.best.elevation = -e.elevation_error;
-    e.form = elevationIsClear ? Form::Elevation : Form::None;
+    if (!params_.only_ranges) {
+      e.best.elevation = -e.elevation_error;
+    }
+    e.form = elevationIsClear && !params_.only_ranges ? Form::Elevation : Form::None;
   }
   if (e.form != Form::None) {
     e.correction = e.best;

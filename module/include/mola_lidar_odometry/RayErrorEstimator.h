@@ -72,6 +72,10 @@ public:
     std::vector<double> separations = {3.5, 5.5, 8.0};
     double min_evidence = 5.0;       //!< Logarithm of the evidence against no error
     double max_elevation_deg = 0.3;  //!< A larger one is not credible
+    /** An error of the elevation is never given as an answer: natural ground looks like
+     *  a bowl to any LiDAR, as if there were one, so gravity is a better judge. If it
+     *  explains what is seen better than the ranges, there is no answer. */
+    bool only_ranges = false;
   };
 
   enum class Form
@@ -109,7 +113,8 @@ public:
   RayErrorEstimator() = default;
   explicit RayErrorEstimator(const Parameters & p) : params_(p) {}
 
-  /** Adds a scan.
+  /** Adds a scan. The work that one gives is spread over the calls until the next
+   *  one that is used.
    *  \param points De-skewed, in the vehicle frame, whose Z axis must be roughly
    *         vertical.
    *  \param vehiclePose As registered.
@@ -158,6 +163,7 @@ private:
     double y = 0;
     double z = 0;
     double d = 0;  //!< Distance to the sensor, along the ground
+    double t = 0;  //!< Time within the sweep, from -0.5 to 0.5
   };
   struct Scan
   {
@@ -181,10 +187,14 @@ private:
     const mrpt::poses::CPose3D & sensorPose, const RayCorrection & applied) const;
   [[nodiscard]] static bool addPair(const Scan & a, const Scan & b, Block & out);
   static void addStretchError(Block & b);
+  void choosePairs();
+  bool addToStretch(Block found);
   [[nodiscard]] Block total(std::size_t first, std::size_t end, std::size_t step) const;
 
   Parameters params_;
   std::deque<Scan> scans_;
+  std::vector<std::size_t> pending_;  //!< Scans to be paired with the last one
+  Block found_;                       //!< What those pairs give
   std::vector<Block> blocks_;
   std::optional<Eigen::Vector2d> last_position_;
   std::optional<double> last_scan_time_;

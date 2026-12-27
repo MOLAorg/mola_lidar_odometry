@@ -101,6 +101,9 @@ public:
   /** The correction to apply */
   [[nodiscard]] const RayCorrection & correction() const { return correction_; }
 
+  /** Whether some reading has agreed with a correction */
+  [[nodiscard]] bool isConfirmed() const { return confirmed_; }
+
   /** See RayErrorEstimator::forgetScans() */
   void forgetScans() { estimator_.forgetScans(); }
 

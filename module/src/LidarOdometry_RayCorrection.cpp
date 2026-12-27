@@ -47,7 +47,9 @@ void LidarOdometry::initRayCorrection()
   if (p.learn == Parameters::RayCorrectionParameters::Learn::Off) {
     return;
   }
-  state_.ray_correction_tracker.emplace(RayCorrectionTracker::Parameters(), p);
+  RayCorrectionTracker::Parameters trackerParams;
+  trackerParams.estimator.only_ranges = p.size_from_gravity;
+  state_.ray_correction_tracker.emplace(trackerParams, p);
   state_.ray_correction_sizer.reset();
   state_.bend_meter = BendMeter();
   if (p.size_from_gravity) {
@@ -126,7 +128,8 @@ void LidarOdometry::updateBend(const mrpt::Clock::time_point & scanTime)
                 RayCorrectionSizer::asBendCorrection(state_.ray_correction))) {
     return;
   }
-  sizer->update(state_.bend_meter, state_.ray_correction_tracker->correction());
+  const auto & tracker = *state_.ray_correction_tracker;
+  sizer->update(state_.bend_meter, tracker.correction(), tracker.isConfirmed());
   if (state_.ray_correction_log) {
     *state_.ray_correction_log << "# gravity " << sizer->asString() << "\n" << std::flush;
   }

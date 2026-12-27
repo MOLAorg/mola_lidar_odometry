@@ -61,8 +61,10 @@ public:
   explicit RayCorrectionSizer(const Parameters & p) : params_(p) {}
 
   /** To be called after each window of the meter.
-   *  \param learned The present correction, before apply(). */
-  void update(const BendMeter & meter, const RayCorrection & learned);
+   *  \param learned The present correction, before apply().
+   *  \param confirmed Whether the ground has ever agreed with it. If not, a table is
+   *         not made larger: it may be wrong, and something else bends the path. */
+  void update(const BendMeter & meter, const RayCorrection & learned, bool confirmed);
 
   /** The correction to use */
   [[nodiscard]] RayCorrection apply(const RayCorrection & learned) const;

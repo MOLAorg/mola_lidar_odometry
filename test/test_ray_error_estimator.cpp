@@ -19,7 +19,7 @@
 #include <mola_lidar_odometry/RayCorrectionTracker.h>
 #include <mola_lidar_odometry/RayErrorEstimator.h>
 #include <mrpt/core/bits_math.h>
-#include <mrpt/maps/CSimplePointsMap.h>
+#include <mrpt/maps/CGenericPointsMap.h>
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +50,9 @@ public:
   double hills = 0.15;  //!< Height of the waves of the ground [m]
   double step = 0.55;   //!< Between scans [m]
   double slope = 0;     //!< Mean slope of the ground
+  /** Error of the motion within each sweep: the standard deviations of how much its
+   *  end is moved up [m] and tilted [rad], with its start as reference */
+  double sweep_error = 0;
   std::mt19937 rng{42};
 
   [[nodiscard]] double ground(const double x, const double y) const
@@ -104,12 +107,17 @@ public:
   }
 
 private:
-  [[nodiscard]] mrpt::maps::CSimplePointsMap scan(
+  [[nodiscard]] mrpt::maps::CGenericPointsMap scan(
     const CPose3D & vehicle, const CPose3D & sensorPose)
   {
     const auto sensor = vehicle + sensorPose;
     std::normal_distribution<double> gauss(0, noise);
-    mrpt::maps::CSimplePointsMap m;
+    mrpt::maps::CGenericPointsMap m;
+    m.registerField_float("t");
+    std::normal_distribution<double> gaussMotion(0, std::max(sweep_error, 1e-9));
+    const double rise = gaussMotion(rng);
+    const double pitch = gaussMotion(rng);
+    const double roll = gaussMotion(rng);
     constexpr int RINGS = 40;
     constexpr int COLUMNS = 720;
     for (int r = 0; r < RINGS; r++) {
@@ -140,7 +148,11 @@ private:
           continue;
         }
         const double measured = range + error.rangeOffsetAt(range) + gauss(rng);
-        m.insertPoint(sensorPose.composePoint(ray(measured, elevation - error.elevation)));
+        auto p = sensorPose.composePoint(ray(measured, elevation - error.elevation));
+        const double t = static_cast<double>(c) / COLUMNS;
+        p.z += t * (rise + pitch * p.x + roll * p.y);
+        m.insertPoint(p);
+        m.insertPointField_float("t", static_cast<float>(0.1 * t));
       }
     }
     return m;
@@ -170,6 +182,36 @@ TEST(RayErrorEstimator, NearRangeError)
   EXPECT_NEAR(e.sensor_height, 1.7, 0.1);
 }
 
+TEST(RayErrorEstimator, MotionErrorsWithinTheSweeps)
+{
+  World w;
+  w.error.setRangeOffsets(DISH);
+  w.sweep_error = 0.01;
+  const auto e = w.measure(29);
+  EXPECT_EQ(e.form, Form::Range) << e.asString();
+  for (const double r : {2.5, 3.25, 4.25, 5.5, 7.0, 30.0}) {
+    EXPECT_NEAR(e.correction.rangeOffsetAt(r), w.error.rangeOffsetAt(r), 0.015) << e.asString();
+  }
+}
+
+TEST(RayErrorEstimator, OnlyRangesIfAskedTo)
+{
+  World w;
+  w.steepest_deg = 22;
+  w.step = 2.0;
+  w.error.elevation = DEG2RAD(-0.25);
+  RayErrorEstimator::Parameters p;
+  p.only_ranges = true;
+  RayErrorEstimator est(p);
+  w.walk(200, {}, [&](auto t, const auto & points, const auto & pose, const auto & sensor) {
+    est.addScan(t, points, pose, sensor, {});
+  });
+  const auto e = est.measure(0, est.blocks());
+  EXPECT_EQ(e.form, Form::None) << e.asString();
+  EXPECT_TRUE(e.correction.empty());
+  EXPECT_TRUE(e.best.empty());
+}
+
 TEST(RayErrorEstimator, ElevationOffset)
 {
   for (const double offset : {0.25, -0.25}) {
@@ -179,7 +221,7 @@ TEST(RayErrorEstimator, ElevationOffset)
     w.steepest_deg = 22;
     w.step = 2.0;
     w.error.elevation = DEG2RAD(-offset);
-    const auto e = w.measure(400);
+    const auto e = w.measure(600);
     EXPECT_FALSE(e.range_is_seen);
     EXPECT_EQ(e.form, Form::Elevation) << e.asString();
     EXPECT_NEAR(RAD2DEG(e.correction.elevation), -offset, 0.1) << e.asString();

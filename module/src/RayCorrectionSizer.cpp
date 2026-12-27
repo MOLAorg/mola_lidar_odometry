@@ -55,7 +55,8 @@ void approach(double & applied, const double target, const double maxStep)
 
 namespace mola
 {
-void RayCorrectionSizer::update(const BendMeter & meter, const RayCorrection & learned)
+void RayCorrectionSizer::update(
+  const BendMeter & meter, const RayCorrection & learned, const bool confirmed)
 {
   const double advance = meter.path() - path_;
   path_ = meter.path();
@@ -67,8 +68,8 @@ void RayCorrectionSizer::update(const BendMeter & meter, const RayCorrection & l
     needed.value /= offset;
     needed.sigma /= std::abs(offset);
     size_ = fuse({1.0, params_.size_sigma}, needed);
-    approach(
-      applied_size_, std::clamp(size_.value, 0.0, params_.max_size), params_.size_speed * advance);
+    const double maxSize = confirmed ? params_.max_size : 1.0;
+    approach(applied_size_, std::clamp(size_.value, 0.0, maxSize), params_.size_speed * advance);
     return;
   }
 
