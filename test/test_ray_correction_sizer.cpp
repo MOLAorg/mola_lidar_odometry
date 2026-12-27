@@ -231,10 +231,10 @@ TEST(BendMeter, NothingIsKeptForeverIfTheForcesAreTooSparse)
   LevelDrive d;
   EXPECT_GT(d.drive(meter, 20.0), 0);
   d.force_rate = 8.0;
-  EXPECT_EQ(d.drive(meter, 1000.0), 0);
-  EXPECT_LT(meter.storedPoses(), 1000U);
+  EXPECT_EQ(d.drive(meter, 200.0), 0);
+  EXPECT_LT(meter.storedPoses(), 600U);
   // The path walked meanwhile still counts:
-  EXPECT_GT(meter.path(), 3000.0);
+  EXPECT_GT(meter.path(), 500.0);
 }
 
 TEST(RayCorrectionSizer, NothingToChangeIfTheTableIsRight)

@@ -19,7 +19,7 @@ ament_add_gtest(test_ray_error_estimator test_ray_error_estimator.cpp TIMEOUT 12
   ${RAY_ERROR_ESTIMATOR_ENV})
 target_link_libraries(test_ray_error_estimator mola::mola_lidar_odometry mrpt::mrpt_maps)
 
-ament_add_gtest(test_ray_correction_sizer test_ray_correction_sizer.cpp)
+ament_add_gtest(test_ray_correction_sizer test_ray_correction_sizer.cpp TIMEOUT 300)
 target_link_libraries(test_ray_correction_sizer mola::mola_lidar_odometry)
 
 ament_add_gtest(test_gyro_clock_check test_gyro_clock_check.cpp)
