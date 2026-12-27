@@ -80,7 +80,7 @@ std::optional<RayCorrectionTracker::Update> RayCorrectionTracker::addScan(
     decide(u);
   } else if (u.path - last_update_path_ > 2 * BLOCK) {
     u.decision = "no_ground";
-    fadeIfUnconfirmed(u.path - last_update_path_);
+    fadeIfUnconfirmed();
   } else {
     return {};
   }
@@ -170,17 +170,18 @@ void RayCorrectionTracker::decide(Update & u)
   // Unless the near ranges are seen, and say that there is no error, an unclear
   // reading is not a reason to change what is in use:
   if (!clear && !u.measured.is_none) {
-    u.decision = fadeIfUnconfirmed(BLOCK) ? "unconfirmed" : "not_clear";
+    u.decision = fadeIfUnconfirmed() ? "unconfirmed" : "not_clear";
     return;
   }
   follow(u.measured.correction());
   u.decision = "follow";
 }
 
-bool RayCorrectionTracker::fadeIfUnconfirmed(const double path)
+bool RayCorrectionTracker::fadeIfUnconfirmed()
 {
-  // Only the part of the stretch after the first meters:
-  const double fades = std::min(path, estimator_.pathWalked() - params_.unconfirmed_path);
+  // Each meter once, and not the first ones:
+  const double fades =
+    estimator_.pathWalked() - std::max(last_update_path_, params_.unconfirmed_path);
   if (!learned_ || confirmed_ || fades <= 0) {
     return false;
   }

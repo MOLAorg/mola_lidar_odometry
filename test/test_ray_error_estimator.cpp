@@ -431,6 +431,40 @@ TEST(RayCorrectionTracker, AValueFadesAlsoWithoutAnyGround)
   }
 }
 
+TEST(RayCorrectionTracker, EachMeterFadesOnce)
+{
+  // Ground that is seen only at times, and that never says anything clear:
+  RayCorrection start;
+  start.setRangeOffsets(DISH);
+  mola::RayCorrectionTracker::Parameters p;
+  p.estimator.min_evidence = 1e9;
+  p.min_harm = 1e9;
+  World w;
+  w.error = start;
+  mola::RayCorrectionTracker tracker(p, start);
+  double path = 0;
+  int unclear = 0;
+  int withoutGround = 0;
+  while (path < 150) {
+    w.sensor_height = std::fmod(path, 40.0) < 20.0 ? 1.7 : 0.4;
+    const RayCorrection applied = tracker.correction();
+    w.walk(1.0, applied, [&](auto t, const auto & points, const auto & pose, const auto & sensor) {
+      const auto u = tracker.addScan(t, points, pose, sensor, applied);
+      if (!u) {
+        return;
+      }
+      path = u->path;
+      unclear += u->decision == "unconfirmed" ? 1 : 0;
+      withoutGround += u->decision == "no_ground" ? 1 : 0;
+      const double fades = std::max(path - 50.0, 0.0);
+      EXPECT_NEAR(
+        tracker.correction().rangeOffsetAt(2.5), 0.06 * std::pow(0.95, fades / 5.0), 1e-6);
+    });
+  }
+  EXPECT_GT(unclear, 0);
+  EXPECT_GT(withoutGround, 0);
+}
+
 TEST(RayCorrectionTracker, ATableWithOtherRangesIsFollowedSlowly)
 {
   RayCorrection peak;

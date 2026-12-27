@@ -120,9 +120,9 @@ public:
 private:
   /// Sets the decision and the correction in `u`.
   void decide(Update & u);
-  /** The initial value, if nothing has confirmed it, after a stretch of path.
-   *  \return Whether it is so */
-  bool fadeIfUnconfirmed(double path);
+  /** The initial value, if nothing has confirmed it, with the path since the last
+   *  update. \return Whether it is so */
+  bool fadeIfUnconfirmed();
   [[nodiscard]] bool halvesAgree(std::size_t first, std::size_t end) const;
   void follow(const RayCorrection & target);
 
