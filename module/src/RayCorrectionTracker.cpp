@@ -179,10 +179,12 @@ void RayCorrectionTracker::decide(Update & u)
 
 bool RayCorrectionTracker::fadeIfUnconfirmed(const double path)
 {
-  if (!learned_ || confirmed_ || estimator_.pathWalked() <= params_.unconfirmed_path) {
+  // Only the part of the stretch after the first meters:
+  const double fades = std::min(path, estimator_.pathWalked() - params_.unconfirmed_path);
+  if (!learned_ || confirmed_ || fades <= 0) {
     return false;
   }
-  const double left = std::pow(1.0 - params_.fading, path / BLOCK);
+  const double left = std::pow(1.0 - params_.fading, fades / BLOCK);
   for (auto & r : correction_.range_offsets) {
     r.offset *= left;
   }

@@ -295,6 +295,8 @@ TEST(RayErrorEstimator, NorInMotion)
       w.error.setRangeOffsets(DISH);
       w.speed = speed;
       answers.push_back(w.measure(25, c).range_errors);
+      ASSERT_EQ(answers.back().size(), RayErrorEstimator::KNOTS.size() - 1);
+      EXPECT_GT(answers.back().front(), 0.04);
     }
     for (size_t i = 0; i < answers[0].size(); i++) {
       EXPECT_NEAR(answers[0][i], answers[1][i], 0.001) << speed << " m/s";
@@ -396,11 +398,22 @@ TEST(RayCorrectionTracker, AValueFadesAlsoWithoutAnyGround)
   w.hills = 0;
   w.step = 2.0;
   mola::RayCorrectionTracker tracker({}, wrong);
-  w.track(tracker, 45);
-  EXPECT_EQ(tracker.correction().rangeOffsetAt(2.5), 0.06);
-  w.track(tracker, 105);
-  // 5 % each 5 m, after the first 50 m:
-  EXPECT_NEAR(tracker.correction().rangeOffsetAt(2.5), 0.06 * std::pow(0.95, 20), 0.004);
+  double path = 0;
+  while (path < 150) {
+    const RayCorrection applied = tracker.correction();
+    w.walk(2.0, applied, [&](auto t, const auto & points, const auto & pose, const auto & sensor) {
+      const auto u = tracker.addScan(t, points, pose, sensor, applied);
+      if (!u) {
+        return;
+      }
+      EXPECT_EQ(u->decision, "no_ground");
+      path = u->path;
+      // 5 % each 5 m, after the first 50 m:
+      const double fades = std::max(path - 50.0, 0.0);
+      EXPECT_NEAR(
+        tracker.correction().rangeOffsetAt(2.5), 0.06 * std::pow(0.95, fades / 5.0), 1e-6);
+    });
+  }
 }
 
 TEST(RayCorrectionTracker, ATableWithOtherRangesIsFollowedSlowly)
