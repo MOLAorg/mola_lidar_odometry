@@ -90,9 +90,11 @@ void RayCorrection::setRangeOffsets(const std::string & text)
     ASSERTMSG_(
       table.empty() || r.range > table.back().range,
       mrpt::format("The ranges of '%s' must increase", text.c_str()));
+    // The corrected ranges must increase too, also with a table that is enlarged later:
+    constexpr double MAX_SLOPE = 0.5;
     ASSERTMSG_(
-      table.empty() || r.range - r.offset > table.back().range - table.back().offset,
-      mrpt::format("The corrected ranges of '%s' must increase", text.c_str()));
+      table.empty() || r.offset - table.back().offset < MAX_SLOPE * (r.range - table.back().range),
+      mrpt::format("The offsets of '%s' grow too fast with the range", text.c_str()));
     table.push_back(r);
   }
   range_offsets = std::move(table);

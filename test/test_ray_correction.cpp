@@ -109,9 +109,11 @@ TEST(RayCorrection, UndoOfASteepTable)
       EXPECT_NEAR(mola::undoRayCorrection({corrected, 0, 0}, c).x, r, 1e-9) << table;
     }
   }
-  // Two ranges with the same corrected one:
+  // Two ranges with the same corrected one, as they are or once enlarged:
   RayCorrection c;
-  EXPECT_THROW(c.setRangeOffsets("2:0,2.1:0.2"), std::exception);
+  for (const char * table : {"2:0,2.1:0.2", "2.5:0,2.6:0.09,7:0"}) {
+    EXPECT_THROW(c.setRangeOffsets(table), std::exception) << table;
+  }
 }
 
 #if defined(HAS_BEAM_CORRECTION_FILTER)
