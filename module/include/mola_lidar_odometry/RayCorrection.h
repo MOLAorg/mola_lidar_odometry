@@ -48,8 +48,12 @@ struct RayCorrection
   /** Offset at a given range [m] */
   [[nodiscard]] double rangeOffsetAt(double range) const;
 
+  /** The measured range that is corrected to a given one [m] */
+  [[nodiscard]] double measuredRange(double corrected) const;
+
   /** Reads `range_offsets` from "range:offset" pairs in meters, e.g.
-   *  "2.5:0.04, 5:0.02, 7:0". \throw std::exception on malformed text. */
+   *  "2.5:0.04, 5:0.02, 7:0". Both the ranges and the corrected ones must increase.
+   *  \throw std::exception on malformed text. */
   void setRangeOffsets(const std::string & text);
 
   [[nodiscard]] std::string rangeOffsetsAsString() const;

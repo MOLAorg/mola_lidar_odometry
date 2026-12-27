@@ -98,6 +98,22 @@ TEST(RayCorrection, Undo)
   }
 }
 
+TEST(RayCorrection, UndoOfASteepTable)
+{
+  // The offset changes by 0.8 m per meter, and by 4 m per meter:
+  for (const char * table : {"2.5:0.04,2.55:0,7:0", "3:0.4,3.1:0"}) {
+    RayCorrection c;
+    c.setRangeOffsets(table);
+    for (double r = 2.0; r < 4.0; r += 0.0125) {
+      const double corrected = r - c.rangeOffsetAt(r);
+      EXPECT_NEAR(mola::undoRayCorrection({corrected, 0, 0}, c).x, r, 1e-9) << table;
+    }
+  }
+  // Two ranges with the same corrected one:
+  RayCorrection c;
+  EXPECT_THROW(c.setRangeOffsets("2:0,2.1:0.2"), std::exception);
+}
+
 #if defined(HAS_BEAM_CORRECTION_FILTER)
 TEST(RayCorrection, EqualToTheBeamCorrectionFilter)
 {

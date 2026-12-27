@@ -53,6 +53,26 @@ double RayCorrection::rangeOffsetAt(const double range) const
   return prev->offset + t * (next->offset - prev->offset);
 }
 
+double RayCorrection::measuredRange(const double corrected) const
+{
+  if (range_offsets.empty()) {
+    return corrected;
+  }
+  const auto correctedOf = [](const RangeOffset & o) { return o.range - o.offset; };
+  const auto next = std::upper_bound(
+    range_offsets.begin(), range_offsets.end(), corrected,
+    [&](const double r, const RangeOffset & o) { return r < correctedOf(o); });
+  if (next == range_offsets.begin()) {
+    return corrected + next->offset;
+  }
+  const auto prev = next - 1;
+  if (next == range_offsets.end()) {
+    return corrected + prev->offset;
+  }
+  const double t = (corrected - correctedOf(*prev)) / (correctedOf(*next) - correctedOf(*prev));
+  return prev->range + t * (next->range - prev->range);
+}
+
 void RayCorrection::setRangeOffsets(const std::string & text)
 {
   std::vector<RangeOffset> table;
@@ -70,6 +90,9 @@ void RayCorrection::setRangeOffsets(const std::string & text)
     ASSERTMSG_(
       table.empty() || r.range > table.back().range,
       mrpt::format("The ranges of '%s' must increase", text.c_str()));
+    ASSERTMSG_(
+      table.empty() || r.range - r.offset > table.back().range - table.back().offset,
+      mrpt::format("The corrected ranges of '%s' must increase", text.c_str()));
     table.push_back(r);
   }
   range_offsets = std::move(table);
@@ -133,12 +156,7 @@ mrpt::math::TPoint3D undoRayCorrection(
   if (correction.empty() || horizontal == 0) {
     return corrected;
   }
-  // The offset is that of the measured range:
-  double measured = range;
-  constexpr int ITERATIONS = 3;
-  for (int i = 0; i < ITERATIONS; i++) {
-    measured = range + correction.rangeOffsetAt(measured);
-  }
+  const double measured = correction.measuredRange(range);
   const double elevation = std::atan2(corrected.z, horizontal) - correction.elevation;
   const double k = measured * std::cos(elevation) / horizontal;
   return {k * corrected.x, k * corrected.y, measured * std::sin(elevation)};
