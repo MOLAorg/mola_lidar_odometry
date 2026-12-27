@@ -104,6 +104,8 @@ public:
   [[nodiscard]] Reading neededOffset() const;
 
   [[nodiscard]] double path() const { return path_; }  //!< Of the windows [m]
+  /** Those kept for the windows to come */
+  [[nodiscard]] std::size_t storedPoses() const { return poses_.size(); }
 
 private:
   struct Force

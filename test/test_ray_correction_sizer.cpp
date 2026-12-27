@@ -177,6 +177,44 @@ TEST(BendMeter, NothingIsReadWithoutInertialData)
   EXPECT_EQ(meter.bend().value, 0);
 }
 
+/// Straight and level, with exact times.
+class LevelDrive
+{
+public:
+  double speed = 4.0;         //!< [m/s]
+  double force_rate = 128.0;  //!< [Hz]
+  bool forces = true;
+
+  /// \return The windows completed
+  int drive(BendMeter & meter, const double seconds)
+  {
+    constexpr double POSE_PERIOD = 0.125;
+    int windows = 0;
+    for (const double end = t_ + seconds; t_ < end; t_ += POSE_PERIOD) {
+      for (double t = t_ - POSE_PERIOD; forces && t < t_; t += 1.0 / force_rate) {
+        meter.addSpecificForce(t + 1.0 / force_rate, {0, 0, 9.81}, {0, 0, 0});
+      }
+      windows += meter.addPose(t_, mrpt::poses::CPose3D(speed * t_, 0, 0, 0, 0, 0), {}) ? 1 : 0;
+    }
+    return windows;
+  }
+
+private:
+  double t_ = 0;
+};
+
+TEST(BendMeter, NothingIsKeptForeverIfTheForcesAreTooSparse)
+{
+  BendMeter meter;
+  LevelDrive d;
+  EXPECT_GT(d.drive(meter, 20.0), 0);
+  d.force_rate = 5.0;
+  EXPECT_EQ(d.drive(meter, 1000.0), 0);
+  EXPECT_LT(meter.storedPoses(), 1000U);
+  // The path walked meanwhile still counts:
+  EXPECT_GT(meter.path(), 3000.0);
+}
+
 TEST(RayCorrectionSizer, NothingToChangeIfTheTableIsRight)
 {
   const auto c =

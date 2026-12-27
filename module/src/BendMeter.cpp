@@ -25,6 +25,7 @@ namespace
 {
 constexpr double MAX_POSE_GAP = 0.5;   // [s]
 constexpr double MAX_FORCE_GAP = 0.1;  // [s]
+constexpr double MAX_HISTORY = 60.0;   // [s]
 constexpr int TILT = 0;
 constexpr int BEND = 2;
 constexpr int PER_ELEVATION = 3;
@@ -128,6 +129,13 @@ bool BendMeter::addPose(
       last_center_ = center;
       used = true;
     }
+  }
+
+  // After a long time without any usable window, go on without it, so the poses since
+  // the last one do not pile up:
+  if (!used && last_center_ && center - *last_center_ > MAX_HISTORY) {
+    predict(*last_center_, center);
+    last_center_ = center;
   }
 
   const double oldest = std::min(last_center_.value_or(from), next_center_ - 0.5 * params_.window);
