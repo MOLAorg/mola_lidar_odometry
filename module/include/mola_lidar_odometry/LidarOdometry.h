@@ -2993,7 +2993,7 @@ private:
    * correction. Caller holds state_mtx_. */
   void learnRayCorrection(
     const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
-    const mrpt::Clock::time_point & scanTime);
+    const RayCorrection & appliedToThem, const mrpt::Clock::time_point & scanTime);
 
   void logRayCorrectionTotals() const;
 

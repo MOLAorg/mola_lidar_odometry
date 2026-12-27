@@ -77,22 +77,26 @@ void LidarOdometry::updateRayCorrection(
     state_.ray_correction = params_.ray_correction;
     return;
   }
+  // The order matters: the estimator has to undo the correction that the points of this
+  // scan have, and updateBend() may change the one in use, for the next scan. So, copy it
+  // before:
+  const RayCorrection applied = state_.ray_correction;
   updateBend(sf, scanTime);
   if (deskewed) {
-    learnRayCorrection(sf, *deskewed, scanTime);
+    learnRayCorrection(sf, *deskewed, applied, scanTime);
   }
 }
 
 void LidarOdometry::learnRayCorrection(
   const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
-  const mrpt::Clock::time_point & scanTime)
+  const RayCorrection & appliedToThem, const mrpt::Clock::time_point & scanTime)
 {
   auto & tracker = state_.ray_correction_tracker;
   const ProfilerEntry tle(profiler_, "onLidar.3d.learn_ray_correction");
   const auto sensorPose = sf.getObservationByIndex(0)->getSensorPose();
   const auto update = tracker->addScan(
     mrpt::Clock::toDouble(scanTime), deskewed, state_.last_lidar_pose.mean, sensorPose,
-    state_.ray_correction);
+    appliedToThem);
   if (!update) {
     return;
   }
