@@ -41,6 +41,15 @@ std::size_t firstSince(const SAMPLES & samples, const double t)
   return static_cast<std::size_t>(it - samples.begin());
 }
 
+/// Index of the first element after a time
+template <class SAMPLES>
+std::size_t firstAfter(const SAMPLES & samples, const double t)
+{
+  const auto it = std::upper_bound(
+    samples.begin(), samples.end(), t, [](double v, const auto & s) { return v < s.stamp; });
+  return static_cast<std::size_t>(it - samples.begin());
+}
+
 /// A state divided by another one, with the errors of both
 mola::BendMeter::Reading ratio(
   const double a, const double b, const double varA, const double varB, const double covAB)
@@ -173,7 +182,8 @@ bool BendMeter::hasGaps(const double from, const double to) const
       return true;
     }
     const std::size_t end = std::min(firstSince(samples, to) + 1, samples.size());
-    for (std::size_t i = firstSince(samples, from) + 1; i < end; i++) {
+    // Also the interval that goes on at the start of the window:
+    for (std::size_t i = std::max<std::size_t>(firstAfter(samples, from), 1); i < end; i++) {
       if (samples[i].stamp - samples[i - 1].stamp > maxGap) {
         return true;
       }

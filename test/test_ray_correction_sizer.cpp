@@ -203,6 +203,19 @@ private:
   double t_ = 0;
 };
 
+TEST(BendMeter, AWindowWithoutItsFirstForcesIsNotUsed)
+{
+  BendMeter meter;
+  LevelDrive d;
+  EXPECT_EQ(d.drive(meter, 0.25), 0);
+  d.forces = false;
+  EXPECT_EQ(d.drive(meter, 5.5), 0);
+  // The window from 2 to 6 s lacks nearly all of them, and so does the next one:
+  d.forces = true;
+  EXPECT_EQ(d.drive(meter, 3.0), 0);
+  EXPECT_GT(d.drive(meter, 6.0), 0);
+}
+
 TEST(BendMeter, NothingIsKeptForeverIfTheForcesAreTooSparse)
 {
   BendMeter meter;
