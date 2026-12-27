@@ -30,7 +30,6 @@
 
 namespace
 {
-using Form = mola::RayErrorEstimator::Form;
 using mola::RayCorrection;
 using mola::RayErrorEstimator;
 using mrpt::DEG2RAD;
@@ -172,13 +171,13 @@ TEST(RayErrorEstimator, NearRangeError)
   w.drift_deg = 0.2;
   const auto e = w.measure(29);
   ASSERT_GT(e.pairs, 0U);
-  EXPECT_EQ(e.form, Form::Range) << e.asString();
+  EXPECT_TRUE(e.is_clear) << e.asString();
   EXPECT_LE(e.path, 25);
-  ASSERT_EQ(e.correction.range_offsets.size(), RayErrorEstimator::KNOTS.size());
+  ASSERT_EQ(e.correction().range_offsets.size(), RayErrorEstimator::KNOTS.size());
   for (const double r : {2.5, 3.25, 4.25, 5.5, 7.0, 30.0}) {
-    EXPECT_NEAR(e.correction.rangeOffsetAt(r), w.error.rangeOffsetAt(r), 0.012) << e.asString();
+    EXPECT_NEAR(e.correction().rangeOffsetAt(r), w.error.rangeOffsetAt(r), 0.012) << e.asString();
   }
-  EXPECT_EQ(e.correction.elevation, 0);
+  EXPECT_EQ(e.correction().elevation, 0);
   EXPECT_NEAR(e.sensor_height, 1.7, 0.1);
 }
 
@@ -188,49 +187,24 @@ TEST(RayErrorEstimator, MotionErrorsWithinTheSweeps)
   w.error.setRangeOffsets(DISH);
   w.sweep_error = 0.01;
   const auto e = w.measure(29);
-  EXPECT_EQ(e.form, Form::Range) << e.asString();
+  EXPECT_TRUE(e.is_clear) << e.asString();
   for (const double r : {2.5, 3.25, 4.25, 5.5, 7.0, 30.0}) {
-    EXPECT_NEAR(e.correction.rangeOffsetAt(r), w.error.rangeOffsetAt(r), 0.015) << e.asString();
+    EXPECT_NEAR(e.correction().rangeOffsetAt(r), w.error.rangeOffsetAt(r), 0.015) << e.asString();
   }
 }
 
-TEST(RayErrorEstimator, OnlyRangesIfAskedTo)
+TEST(RayErrorEstimator, AnElevationOffsetIsNotTakenForAnErrorOfTheRanges)
 {
-  World w;
-  w.steepest_deg = 22;
-  w.step = 2.0;
-  w.error.elevation = DEG2RAD(-0.25);
-  RayErrorEstimator::Parameters p;
-  p.only_ranges = true;
-  RayErrorEstimator est(p);
-  w.walk(200, {}, [&](auto t, const auto & points, const auto & pose, const auto & sensor) {
-    est.addScan(t, points, pose, sensor, {});
-  });
-  const auto e = est.measure(0, est.blocks());
-  EXPECT_EQ(e.form, Form::None) << e.asString();
-  EXPECT_TRUE(e.correction.empty());
-  EXPECT_TRUE(e.best.empty());
-}
-
-TEST(RayErrorEstimator, ElevationOffset)
-{
-  for (const double offset : {0.25, -0.25}) {
-    // The ground is seen from 4 m on, as from the roof of a car. It needs more path
-    // than the ranges:
+  // As from the roof of a car, with the ground in view from 4 m on; and from close:
+  for (const double steepest : {22.0, 50.0}) {
     World w;
-    w.steepest_deg = 22;
-    w.step = 2.0;
-    w.error.elevation = DEG2RAD(-offset);
-    const auto e = w.measure(600);
-    EXPECT_FALSE(e.range_is_seen);
-    EXPECT_EQ(e.form, Form::Elevation) << e.asString();
-    EXPECT_NEAR(RAD2DEG(e.correction.elevation), -offset, 0.1) << e.asString();
-    EXPECT_TRUE(e.correction.range_offsets.empty());
+    w.steepest_deg = steepest;
+    w.error.elevation = DEG2RAD(-0.2);
+    const auto e = w.measure(60);
+    ASSERT_GT(e.pairs, 0U);
+    EXPECT_FALSE(e.is_clear) << e.asString();
+    EXPECT_TRUE(e.correction().empty());
   }
-  // With ground in view from close, it is not mistaken for an error of the ranges:
-  World w;
-  w.error.elevation = DEG2RAD(-0.2);
-  EXPECT_NE(w.measure(60).form, Form::Range);
 }
 
 TEST(RayErrorEstimator, NoErrorNoCorrection)
@@ -242,8 +216,8 @@ TEST(RayErrorEstimator, NoErrorNoCorrection)
     w.slope = hard ? 0.15 : 0.0;
     const auto e = w.measure(40);
     ASSERT_GT(e.pairs, 0U);
-    EXPECT_EQ(e.form, Form::None) << e.asString();
-    EXPECT_TRUE(e.correction.empty());
+    EXPECT_FALSE(e.is_clear) << e.asString();
+    EXPECT_TRUE(e.correction().empty());
   }
 }
 
@@ -256,7 +230,7 @@ TEST(RayErrorEstimator, TheAnswerDoesNotDependOnTheCorrectionInUse)
     World w;
     w.error.setRangeOffsets(DISH);
     const auto e = w.measure(25, c);
-    EXPECT_EQ(e.form, Form::Range) << e.asString();
+    EXPECT_TRUE(e.is_clear) << e.asString();
     answers.push_back(e.range_errors);
   }
   for (size_t i = 0; i < answers[0].size(); i++) {
@@ -279,7 +253,7 @@ TEST(RayErrorEstimator, NearRangesNotSeenAreNotCorrected)
   w.steepest_deg = 17;
   w.error.setRangeOffsets(DISH);
   const auto e = w.measure(40);
-  EXPECT_NE(e.form, Form::Range) << e.asString();
+  EXPECT_FALSE(e.is_clear) << e.asString();
 }
 
 TEST(RayCorrectionTracker, LearnsTheErrorAndKeepsIt)

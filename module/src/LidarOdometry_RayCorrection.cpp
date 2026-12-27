@@ -47,9 +47,7 @@ void LidarOdometry::initRayCorrection()
   if (p.learn == Parameters::RayCorrectionParameters::Learn::Off) {
     return;
   }
-  RayCorrectionTracker::Parameters trackerParams;
-  trackerParams.estimator.only_ranges = p.size_from_gravity;
-  state_.ray_correction_tracker.emplace(trackerParams, p);
+  state_.ray_correction_tracker.emplace(RayCorrectionTracker::Parameters(), p);
   state_.ray_correction_sizer.reset();
   state_.bend_meter = BendMeter();
   if (p.size_from_gravity) {
@@ -99,10 +97,10 @@ bool LidarOdometry::learnRayCorrection(
       "(%.0f). %s",
       applied ? "" : " (not applied)", update->path, update->harm,
       update->measured.asString().c_str());
-  } else if (isFirst || update->decision == "new_form") {
+  } else if (isFirst) {
     MRPT_LOG_INFO_FMT(
-      "Ray correction%s %s after %.0f m of path: %s", applied ? "" : " (not applied)",
-      isFirst ? "learned" : "changes its form", update->path, update->measured.asString().c_str());
+      "Ray correction%s learned after %.0f m of path: %s", applied ? "" : " (not applied)",
+      update->path, update->measured.asString().c_str());
   }
   if (applied) {
     setLearnedRayCorrection();

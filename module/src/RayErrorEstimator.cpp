@@ -32,6 +32,7 @@ constexpr double CELL_SIZE = 0.25;    // [m]
 constexpr double BLOCK_LENGTH = 5.0;  // [m]
 constexpr std::size_t MIN_GROUND_POINTS = 500;
 constexpr std::size_t MIN_COMMON_CELLS = 200;
+constexpr std::size_t MAX_POINTS = 80000;  // Used of a scan, about
 
 /// The ground is used up to 33 m from the sensor (the last of EDGES), but only up to
 /// this distance if it is also seen from close: the far one is a poor reference
@@ -56,9 +57,8 @@ constexpr double INFORMATION_SHARE = 0.05;
 /// largest sigma of the first two of them.
 constexpr double MAX_RANGE_SIGMA = 0.020;  // [m]
 
-/// Errors below these are not worth a correction:
+/// Errors below this are not worth a correction:
 constexpr double MIN_RANGE_ERROR = 0.010;  // [m]
-const double MIN_ELEVATION_ERROR = mrpt::DEG2RAD(0.03);
 
 /// Sigmas of the height errors that neither of the two forms explains: those of
 /// the sensor, always the same, and those of each stretch of path, which change
@@ -198,11 +198,10 @@ const std::vector<double> RayErrorEstimator::KNOTS = {2.5, 3.25, 4.25, 5.5, 7.0}
 
 std::string RayErrorEstimator::Estimate::asString() const
 {
-  const char * name = form == Form::None ? "none" : (form == Form::Range ? "range" : "elevation");
   std::string s = mrpt::format(
     "path_m=%.0f pairs=%zu sensor_height_m=%.2f form=%s elevation_correction_deg=%+.3f "
     "elevation_sigma_deg=%.3f elevation_evidence=%.1f range_evidence=%.1f range_offsets_mm=",
-    path, pairs, sensor_height, name, -mrpt::RAD2DEG(elevation_error),
+    path, pairs, sensor_height, is_clear ? "range" : "none", -mrpt::RAD2DEG(elevation_error),
     mrpt::RAD2DEG(elevation_sigma), elevation_evidence, range_evidence);
   for (std::size_t i = 0; i < range_errors.size(); i++) {
     s += mrpt::format(
@@ -339,7 +338,8 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
   const auto & ys = points.getPointsBufferRef_y();
   const auto & zs = points.getPointsBufferRef_z();
   low.reserve(xs.size() / 2);
-  for (std::size_t i = 0; i < xs.size(); i++) {
+  const std::size_t stride = 1 + xs.size() / MAX_POINTS;
+  for (std::size_t i = 0; i < xs.size(); i += stride) {
     Eigen::Vector3d p(xs[i] - s.x(), ys[i] - s.y(), zs[i] - s.z());
     if (corrected) {
       const auto raw = sensorPose.rotateVector(undoRayCorrection(
@@ -594,7 +594,7 @@ RayErrorEstimator::Estimate RayErrorEstimator::measure(
   }
   e.sensor_height = sum.sum_height / static_cast<double>(sum.pairs);
 
-  // The elevation alone:
+  // The elevation alone, as a rival:
   Eigen::MatrixXd elevationModel(BINS, 1);
   for (int i = 0; i < BINS; i++) {
     elevationModel(i, 0) = EDGES[i];
@@ -630,34 +630,18 @@ RayErrorEstimator::Estimate RayErrorEstimator::measure(
   e.elevation_sigma = elevation.sigma[0];
   e.range_sigmas.assign(range.sigma.data(), range.sigma.data() + nKnots);
 
-  const bool rangeIsClear = e.range_is_seen && range.evidence > params_.min_evidence &&
-                            range.value.cwiseAbs().maxCoeff() > MIN_RANGE_ERROR;
-  const bool elevationIsCredible =
-    std::abs(e.elevation_error) < mrpt::DEG2RAD(params_.max_elevation_deg);
-  const bool elevationIsClear =
-    elevationIsCredible && elevation.evidence > params_.min_evidence &&
-    std::abs(e.elevation_error) > std::max(MIN_ELEVATION_ERROR, 3 * e.elevation_sigma);
-  // Where the near ranges are seen, both forms explain much of the same, and an error
-  // of the elevation is taken only if it is clearly better:
-  constexpr double ELEVATION_MARGIN = 5.0;
-  const bool rangeIsBetter =
-    e.range_is_seen &&
-    (!elevationIsCredible || range.evidence + ELEVATION_MARGIN > elevation.evidence);
-
-  if (rangeIsBetter) {
+  // Both errors explain much of the same, and a rival over this size is not credible:
+  constexpr double MARGIN = 5.0;
+  const double maxElevation = mrpt::DEG2RAD(0.3);
+  const bool isBetter =
+    std::abs(e.elevation_error) > maxElevation || range.evidence + MARGIN > elevation.evidence;
+  if (e.range_is_seen && isBetter) {
     for (int i = 0; i < nKnots; i++) {
       e.best.range_offsets.push_back({KNOTS[i], range.value[i]});
     }
     e.best.range_offsets.push_back({KNOTS.back(), 0.0});
-    e.form = rangeIsClear ? Form::Range : Form::None;
-  } else {
-    if (!params_.only_ranges) {
-      e.best.elevation = -e.elevation_error;
-    }
-    e.form = elevationIsClear && !params_.only_ranges ? Form::Elevation : Form::None;
-  }
-  if (e.form != Form::None) {
-    e.correction = e.best;
+    e.is_clear =
+      range.evidence > params_.min_evidence && range.value.cwiseAbs().maxCoeff() > MIN_RANGE_ERROR;
   }
   return e;
 }

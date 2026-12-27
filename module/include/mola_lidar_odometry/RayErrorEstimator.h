@@ -47,10 +47,16 @@ namespace mola
  *   - ranges that are too long or too short near the sensor, by an amount that
  *     depends on the range and is zero from `KNOTS.back()` on.
  *  Each is fitted alone, with a prior at zero, so a weak measurement gives a
- *  small value. The one with more evidence is taken, if it is clear enough;
- *  otherwise, none. The profile may have an error of its own in every bin, and
- *  another in each stretch of path: the reading changes with the ground, so many
- *  pairs in one place are not worth more than a few in another.
+ *  small value. Only the second one is given as an answer, if it is clear enough.
+ *  The first is its rival: natural ground looks like a bowl to any LiDAR, much as
+ *  if its elevations were wrong, so the ground is a poor judge of them, but if that
+ *  explains what is seen better, then the ranges are not to blame.
+ *
+ *  Two more things are allowed for. The profile may have an error of its own in every
+ *  bin, and another in each stretch of path: the reading changes with the ground, so
+ *  many pairs in one place are not worth more than a few in another. And each sweep
+ *  may have a constant error in its motion, left by the de-skew, which moves and tilts
+ *  the ground along the time of the sweep.
  *
  *  All is done with the points as measured: the correction applied to them is given
  *  with each scan, and undone first. So the answer does not depend on it. The
@@ -70,19 +76,7 @@ public:
     double dense_path = 50.0;
     /** The scans are paired at these distances, or the closest ones [m] */
     std::vector<double> separations = {3.5, 5.5, 8.0};
-    double min_evidence = 5.0;       //!< Logarithm of the evidence against no error
-    double max_elevation_deg = 0.3;  //!< A larger one is not credible
-    /** An error of the elevation is never given as an answer: natural ground looks like
-     *  a bowl to any LiDAR, as if there were one, so gravity is a better judge. If it
-     *  explains what is seen better than the ranges, there is no answer. */
-    bool only_ranges = false;
-  };
-
-  enum class Form
-  {
-    None,
-    Elevation,
-    Range
+    double min_evidence = 5.0;  //!< Logarithm of the evidence against no error
   };
 
   struct Estimate
@@ -91,11 +85,11 @@ public:
     std::size_t pairs = 0;  //!< Pairs of scans
     double sensor_height = 0;
     bool range_is_seen = false;  //!< There is ground close enough to measure the ranges
-    Form form = Form::None;      //!< The error that is clear, if any
-    /** What removes that error, if it is clear */
-    RayCorrection correction;
-    /** The same for the best of the two forms, clear or not */
+    bool is_clear = false;       //!< There is a clear error in the ranges
+    /** What removes the error of the ranges, clear or not */
     RayCorrection best;
+    /** The same if it is clear, or nothing */
+    [[nodiscard]] RayCorrection correction() const { return is_clear ? best : RayCorrection(); }
 
     // Each error alone, clear or not:
     double elevation_error = 0;  //!< Measured minus true [rad]

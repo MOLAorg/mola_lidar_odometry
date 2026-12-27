@@ -48,11 +48,8 @@ class RayCorrectionTracker
 public:
   struct Parameters
   {
-    double min_path = 10.0;  //!< With readings, for the first value [m]
-    double window = 200.0;   //!< [m]
-    /** The same if the near ranges are not seen: an elevation is harder to measure,
-     *  and does not depend on the ground [m] */
-    double window_elevation = 1000.0;
+    double min_path = 10.0;               //!< With readings, for the first value [m]
+    double window = 200.0;                //!< [m]
     double review = 20.0;                 //!< [m]
     double max_range_change = 0.002;      //!< Per meter of path
     double max_elevation_change = 0.008;  //!< [deg] per meter of path
@@ -72,8 +69,7 @@ public:
   {
     double path = 0;           //!< Walked so far [m]
     double path_measured = 0;  //!< Of it, with readings used in this decision [m]
-    /** "first", "follow", "new_form" (it follows another error than before),
-     *  "dropped", or why nothing was changed */
+    /** "first", "follow", "dropped", or why nothing was changed */
     std::string decision;
     /** How much more likely is what was measured since the correction was taken
      *  without any correction than with the one in use (logarithm): negative if it
@@ -131,17 +127,16 @@ private:
   RayErrorEstimator estimator_;
   RayCorrection correction_;
   bool learned_ = false;
-  bool confirmed_ = false;  //!< By readings, those it comes from or later ones
-  RayErrorEstimator::Form form_ = RayErrorEstimator::Form::None;  //!< That is followed
-  std::size_t first_block_ = 0;                                   //!< Of the measurements in use
-  std::size_t learned_block_ = 0;                                 //!< When the correction was taken
+  bool confirmed_ = false;         //!< By readings, those it comes from or later ones
+  std::size_t first_block_ = 0;    //!< Of the measurements in use
+  std::size_t learned_block_ = 0;  //!< When the correction was taken
   int contradictions_ = 0;
   double last_update_path_ = 0;
 
   std::optional<Update> first_;
   std::optional<Update> last_;
-  std::vector<Update> forms_;  //!< Each change of the form of the correction
-  std::vector<Update> at_;     //!< At the lengths of the summary
+  std::vector<Update> changes_;  //!< Each change of the form of the correction
+  std::vector<Update> at_;       //!< At the lengths of the summary
   double largest_range_change_ = 0;
   double largest_elevation_change_ = 0;
   double largest_change_path_ = 0;

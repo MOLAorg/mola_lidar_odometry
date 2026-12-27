@@ -52,18 +52,6 @@ std::string asString(const RayCorrection & c)
   }
   return s;
 }
-
-const char * nameOf(const RayErrorEstimator::Form f)
-{
-  switch (f) {
-    case RayErrorEstimator::Form::Range:
-      return "range";
-    case RayErrorEstimator::Form::Elevation:
-      return "elevation";
-    default:
-      return "none";
-  }
-}
 }  // namespace
 
 namespace mola
@@ -97,8 +85,8 @@ std::optional<RayCorrectionTracker::Update> RayCorrectionTracker::addScan(
   if (u.decision == "first" && !first_) {
     first_ = u;
   }
-  if (u.decision == "first" || u.decision == "new_form" || u.decision == "dropped") {
-    forms_.push_back(u);
+  if (u.decision == "first" || u.decision == "dropped") {
+    changes_.push_back(u);
   }
   if (first_ && u.path > first_->path) {
     double change = 0;
@@ -130,7 +118,7 @@ void RayCorrectionTracker::decide(Update & u)
     const std::size_t n = blocksOf(window);
     return std::max(first_block_, end > n ? end - n : 0);
   };
-  std::size_t first = firstOf(params_.window);
+  const std::size_t first = firstOf(params_.window);
 
   // The correction in use against none, with all that was measured after it was
   // taken, which had no part in it:
@@ -144,7 +132,6 @@ void RayCorrectionTracker::decide(Update & u)
     if (contradictions_ >= MAX_CONTRADICTIONS) {
       correction_ = {};
       learned_ = false;
-      form_ = RayErrorEstimator::Form::None;
       contradictions_ = 0;
       first_block_ = since;
       dropped_++;
@@ -156,12 +143,8 @@ void RayCorrectionTracker::decide(Update & u)
   }
 
   u.measured = estimator_.measure(first, end);
-  if (!u.measured.range_is_seen) {
-    first = firstOf(params_.window_elevation);
-    u.measured = estimator_.measure(first, end);
-  }
   u.path_measured = u.measured.path;
-  const bool clear = u.measured.form != RayErrorEstimator::Form::None;
+  const bool clear = u.measured.is_clear;
   if (!learned_) {
     if (u.measured.path < params_.min_path) {
       u.decision = "short_path";
@@ -170,11 +153,10 @@ void RayCorrectionTracker::decide(Update & u)
     } else if (!halvesAgree(first, end)) {
       u.decision = "halves_disagree";
     } else {
-      correction_ = u.measured.correction;
+      correction_ = u.measured.correction();
       learned_ = true;
       confirmed_ = true;
       learned_block_ = end;
-      form_ = u.measured.form;
       u.decision = "first";
     }
     return;
@@ -192,9 +174,8 @@ void RayCorrectionTracker::decide(Update & u)
     }
     return;
   }
-  follow(u.measured.correction);
-  u.decision = u.measured.form == form_ ? "follow" : "new_form";
-  form_ = u.measured.form;
+  follow(u.measured.correction());
+  u.decision = "follow";
 }
 
 bool RayCorrectionTracker::halvesAgree(const std::size_t first, const std::size_t end) const
@@ -242,8 +223,9 @@ std::string RayCorrectionTracker::logLine(const Update & u)
   return mrpt::format(
     "%.1f %.0f %zu %s %s %s %.1f %s %.4f %.4f %s %s\n", u.path, u.path_measured, m.pairs,
     u.decision.c_str(), asString(u.before).c_str(), asString(u.after).c_str(), u.harm,
-    nameOf(m.form), -mrpt::RAD2DEG(m.elevation_error), mrpt::RAD2DEG(m.elevation_sigma),
-    ranges.empty() ? "-" : ranges.c_str(), sigmas.empty() ? "-" : sigmas.c_str());
+    m.is_clear ? "range" : "none", -mrpt::RAD2DEG(m.elevation_error),
+    mrpt::RAD2DEG(m.elevation_sigma), ranges.empty() ? "-" : ranges.c_str(),
+    sigmas.empty() ? "-" : sigmas.c_str());
 }
 
 std::vector<std::string> RayCorrectionTracker::summary() const
@@ -260,7 +242,7 @@ std::vector<std::string> RayCorrectionTracker::summary() const
   if (first_) {
     add("first", *first_);
   }
-  for (const auto & u : forms_) {
+  for (const auto & u : changes_) {
     add("change", u);
   }
   if (last_) {
