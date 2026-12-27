@@ -135,7 +135,8 @@ void LidarOdometry::updateBend(
   const auto & tracker = *state_.ray_correction_tracker;
   sizer->update(state_.bend_meter, tracker.correction(), tracker.isConfirmed(), axis);
   if (state_.ray_correction_log) {
-    *state_.ray_correction_log << "# gravity " << sizer->asString() << "\n" << std::flush;
+    *state_.ray_correction_log << "# gravity " << sizer->asString(tracker.correction()) << "\n"
+                               << std::flush;
   }
   if (params_.ray_correction.learn == Parameters::RayCorrectionParameters::Learn::On) {
     setLearnedRayCorrection();
@@ -156,7 +157,8 @@ void LidarOdometry::logRayCorrectionTotals() const
     mrpt::RAD2DEG(c.elevation), c.rangeOffsetsAsString().c_str());
   if (state_.ray_correction_sizer) {
     MRPT_LOG_INFO_STREAM(
-      "Run totals: ray_correction gravity " << state_.ray_correction_sizer->asString());
+      "Run totals: ray_correction gravity "
+      << state_.ray_correction_sizer->asString(state_.ray_correction_tracker->correction()));
   }
   if (state_.ray_correction_tracker) {
     for (const auto & line : state_.ray_correction_tracker->summary()) {

@@ -62,8 +62,8 @@ void RayCorrectionSizer::update(
   path_ = meter.path();
   bend_ = meter.bend();
 
-  const double offset = meanOffset(learned);
-  if (std::abs(offset) > MIN_OFFSET) {
+  if (usesTable(learned)) {
+    const double offset = meanOffset(learned);
     auto needed = meter.neededOffset();
     needed.value /= offset;
     needed.sigma /= std::abs(offset);
@@ -100,13 +100,21 @@ void RayCorrectionSizer::update(
   }
 }
 
+bool RayCorrectionSizer::usesTable(const RayCorrection & learned) const
+{
+  return !elevation_taken_ && std::abs(meanOffset(learned)) > MIN_OFFSET;
+}
+
 RayCorrection RayCorrectionSizer::apply(const RayCorrection & learned) const
 {
   RayCorrection c = learned;
+  if (elevation_taken_) {
+    c.range_offsets.clear();
+  }
   for (auto & r : c.range_offsets) {
     r.offset *= applied_size_;
   }
-  if (decides_elevation_ && std::abs(meanOffset(learned)) <= MIN_OFFSET) {
+  if (decides_elevation_ && !usesTable(learned)) {
     c.elevation = mrpt::DEG2RAD(applied_elevation_);
   }
   return c;
@@ -118,13 +126,14 @@ BendMeter::Correction RayCorrectionSizer::asBendCorrection(
   return {axis * mrpt::RAD2DEG(used.elevation), meanOffset(used)};
 }
 
-std::string RayCorrectionSizer::asString() const
+std::string RayCorrectionSizer::asString(const RayCorrection & learned) const
 {
   return mrpt::format(
     "path_m=%.0f bend_deg_per_100m=%+.2f+-%.2f size=%.2f+-%.2f applied_size=%.2f "
     "elevation_deg=%+.3f+-%.3f applied_elevation_deg=%+.3f",
-    path_, bend_.value, bend_.sigma, size_.value, size_.sigma, applied_size_, elevation_.value,
-    elevation_.sigma, applied_elevation_);
+    path_, bend_.value, bend_.sigma, size_.value, size_.sigma,
+    usesTable(learned) ? applied_size_ : 0.0, elevation_.value, elevation_.sigma,
+    mrpt::RAD2DEG(apply(learned).elevation));
 }
 
 }  // namespace mola

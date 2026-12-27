@@ -29,7 +29,8 @@ namespace mola
  *  always how much of it bends the map. The bend itself, against gravity, does, and
  *  has nothing in common with the errors of the former. So this class only decides the
  *  size of the table of ranges (1: as learned; 0: none). Where there is no table, it
- *  decides an elevation, which causes the same bend.
+ *  decides an elevation, which causes the same bend. Never both: once an elevation is
+ *  taken, a table that the ground gives later on does not replace it.
  */
 class RayCorrectionSizer
 {
@@ -81,10 +82,12 @@ public:
   [[nodiscard]] static BendMeter::Correction asBendCorrection(
     const RayCorrection & used, double axis = 1.0);
 
-  /** For the logs: what is needed, with sigmas, and what is applied */
-  [[nodiscard]] std::string asString() const;
+  /** For the logs: what is needed, with sigmas, and what apply() gives */
+  [[nodiscard]] std::string asString(const RayCorrection & learned) const;
 
 private:
+  [[nodiscard]] bool usesTable(const RayCorrection & learned) const;
+
   Parameters params_;
   double path_ = 0;
   BendMeter::Reading bend_;

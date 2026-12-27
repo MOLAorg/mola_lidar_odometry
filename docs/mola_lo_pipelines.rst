@@ -1228,7 +1228,10 @@ Observation filter pipeline
   pose in the vehicle known within one or two degrees; the state estimator is not used nor changed.
 
   An elevation is taken within the first 200 m of path or not at all. What was walked before keeps its bend, so on a loop
-  half a bend is worse than one that is the same all along, which closes. The reading is usually clear after 50 to 150 m.
+  half a bend is worse than one that is the same all along, which closes. For the same reason, one that turns out to have
+  the wrong sign is dropped, and not turned around, and a table that the ground gives later on does not replace one. The
+  reading is usually clear after 50 to 150 m. It needs a LiDAR with rings, which is told from its points, held within
+  30 deg of vertical, upright or upside down.
 
   ``MOLA_RAY_CORRECTION_LOG`` (Default: none) names a text file with one row per decision. The run totals have the
   correction at 20, 50, 100 and 200 m, the first, the last, and the largest change. The last one can be given to later

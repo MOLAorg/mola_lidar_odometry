@@ -245,6 +245,41 @@ TEST(RayCorrectionSizer, AWrongElevationIsDenied)
   EXPECT_LT(std::abs(RAD2DEG(c.elevation)), 0.04);
 }
 
+TEST(RayCorrectionSizer, ATableDoesNotReplaceAnElevation)
+{
+  // Whichever comes first, but a table that comes first may also go:
+  for (const bool tableFirst : {false, true}) {
+    BendMeter meter;
+    RayCorrectionSizer sizer;
+    RayCorrection learned;
+    RayCorrection used;
+    BendingDrive drive;
+    const auto during = [&](const double seconds) {
+      drive.drive(
+        meter, seconds, [&]() { return 5.0 * (RAD2DEG(used.elevation) - 0.12); },
+        [&]() { return RayCorrectionSizer::asBendCorrection(used); },
+        [&]() {
+          sizer.update(meter, learned, true);
+          used = sizer.apply(learned);
+        });
+    };
+    if (tableFirst) {
+      learned = table();
+      during(12);
+      EXPECT_FALSE(used.range_offsets.empty());
+      EXPECT_EQ(used.elevation, 0);
+      learned = {};
+    }
+    during(60);
+    EXPECT_NEAR(RAD2DEG(used.elevation), 0.12, 0.04);
+    learned = table();
+    during(60);
+    EXPECT_NEAR(RAD2DEG(used.elevation), 0.12, 0.04);
+    EXPECT_TRUE(used.range_offsets.empty());
+    EXPECT_NE(sizer.asString(learned).find("applied_size=0.00"), std::string::npos);
+  }
+}
+
 TEST(RayCorrectionSizer, AFalseStartIsDroppedAndNotTurnedAround)
 {
   // The path bends one way in the first 100 m, and then the other way:
