@@ -1726,6 +1726,8 @@ private:
     std::shared_ptr<std::ofstream> ray_correction_log;
     std::optional<RayCorrectionSizer> ray_correction_sizer;
     BendMeter bend_meter;
+    /// Whether the LiDAR has rings, once known.
+    std::optional<bool> lidar_has_rings;
 
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map
 
@@ -2975,7 +2977,7 @@ private:
 
   /** Gives the registered pose of this scan to the meter of the bend, to adjust
    * the size of the correction. Caller holds state_mtx_. */
-  void updateBend(const mrpt::Clock::time_point & scanTime);
+  void updateBend(const mrpt::obs::CSensoryFrame & sf, const mrpt::Clock::time_point & scanTime);
 
   /** Sets the correction in use from what is learned. */
   void setLearnedRayCorrection();

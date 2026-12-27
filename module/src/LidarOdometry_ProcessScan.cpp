@@ -1665,7 +1665,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
     applyMapFrameRelevel();
 
     if (icpIsGood) {
-      updateBend(scan_ref_time);
+      updateBend(sf, scan_ref_time);
     }
     if (icpIsGood && fullCloudForVizAndPublish) {
       learnRayCorrection(sf, *fullCloudForVizAndPublish, scan_ref_time);
@@ -2984,6 +2984,13 @@ mp2p_icp::metric_map_t::Ptr LidarOdometry::observationFromRawSensor(
     ProfilerEntry tlePto(profiler_, "onLidar.0.point_time_outliers");
     const auto pto = rejectPointTimeOutliers(*o, *obsTrg);
     tlePto.stop();
+    if (state_.ray_correction_sizer && !state_.lidar_has_rings) {
+      for (const auto * points : pointCloudLayers(*obsTrg)) {
+        if (const auto r = hasFixedElevations(*points, o->getSensorPose()); r) {
+          state_.lidar_has_rings = r;
+        }
+      }
+    }
     applyRayCorrectionTo(*obsTrg, *o, state_.ray_correction);
     if (pto.rejected > 0) {
       state_.point_time_outlier_scans++;

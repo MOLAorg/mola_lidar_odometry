@@ -21,7 +21,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <sstream>
+#include <vector>
 
 namespace mola
 {
@@ -80,6 +82,47 @@ std::string RayCorrection::rangeOffsetsAsString() const
     s += mrpt::format("%s%.2f:%.4f", s.empty() ? "" : ",", r.range, r.offset);
   }
   return s;
+}
+
+std::optional<bool> hasFixedElevations(
+  const mrpt::maps::CPointsMap & rawPoints, const mrpt::poses::CPose3D & sensorPose)
+{
+  // How many pairs of points share a fine bin of elevation, among those that share a
+  // coarse one. With rings, many more than by chance, even if there are 128 of them:
+  constexpr double FINE = 0.02;  // [deg]
+  constexpr std::size_t FINE_IN_COARSE = 50;
+  constexpr double MAX_ELEVATION = 90.0;  // [deg]
+  constexpr double MIN_RANGE = 5.0;       // [m] The beams do not start at the origin
+  constexpr double MIN_POINTS = 2000;
+  constexpr double MIN_RATIO = 2.0;
+
+  std::vector<double> bins(static_cast<std::size_t>(2 * MAX_ELEVATION / FINE) + 1, 0.0);
+  double n = 0;
+  for (std::size_t i = 0; i < rawPoints.size(); i++) {
+    mrpt::math::TPoint3Df p;
+    rawPoints.getPointFast(i, p.x, p.y, p.z);
+    const auto q = sensorPose.inverseComposePoint(mrpt::math::TPoint3D(p));
+    if (!(q.norm() > MIN_RANGE) || !std::isfinite(q.norm())) {
+      continue;
+    }
+    const double elevation = mrpt::RAD2DEG(std::atan2(q.z, std::hypot(q.x, q.y)));
+    bins[static_cast<std::size_t>((elevation + MAX_ELEVATION) / FINE)]++;
+    n++;
+  }
+  if (n < MIN_POINTS) {
+    return {};
+  }
+  double fine = 0;
+  double coarse = 0;
+  for (std::size_t i = 0; i < bins.size(); i += FINE_IN_COARSE) {
+    double inCoarse = 0;
+    for (std::size_t j = i; j < std::min(i + FINE_IN_COARSE, bins.size()); j++) {
+      fine += bins[j] * (bins[j] - 1);
+      inCoarse += bins[j];
+    }
+    coarse += inCoarse * (inCoarse - 1);
+  }
+  return fine * static_cast<double>(FINE_IN_COARSE) > MIN_RATIO * coarse;
 }
 
 mrpt::math::TPoint3D undoRayCorrection(

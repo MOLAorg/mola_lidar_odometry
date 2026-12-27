@@ -321,7 +321,8 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
   constexpr double MIN_BELOW_SENSOR = 0.5;
   constexpr double NEAR = 6.0;
 
-  // Points under the sensor, as measured:
+  // Points under the sensor, as measured, from it and with the axes of the map: the
+  // vehicle may be a sensor held at any angle.
   struct Point
   {
     Eigen::Vector3d p;
@@ -329,6 +330,7 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
     [[nodiscard]] double distance() const { return p.head<2>().norm(); }
   };
   const Eigen::Vector3d s(sensorPose.x(), sensorPose.y(), sensorPose.z());
+  const Eigen::Matrix3d R = vehiclePose.getRotationMatrix().asEigen();
   const bool corrected = !applied.empty();
   const SweepTime time(points);
   std::vector<Point> low;
@@ -346,6 +348,7 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
         sensorPose.inverseRotateVector(mrpt::math::TVector3D(p.x(), p.y(), p.z())), applied));
       p = {raw.x, raw.y, raw.z};
     }
+    p = R * p;
     const double d2 = p.head<2>().squaredNorm();
     if (
       p.z() < -MIN_BELOW_SENSOR && d2 > mrpt::square(EDGES.front()) &&
@@ -400,7 +403,6 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
   Scan out;
   const Eigen::Vector3d up = Eigen::Vector3d(-plane.y(), -plane.z(), 1.0).normalized();
   out.height = -plane.x() * up.z();
-  const Eigen::Matrix3d R = vehiclePose.getRotationMatrix().asEigen();
   const Eigen::Vector3d sensor =
     R * s + Eigen::Vector3d(vehiclePose.x(), vehiclePose.y(), vehiclePose.z());
   out.sensor = sensor.head<2>();
@@ -414,8 +416,7 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
     if (std::abs(residual(p)) >= GROUND_THICKNESS) {
       continue;
     }
-    const Eigen::Vector3d fromSensor = R * p;
-    const Eigen::Vector3d q = sensor + fromSensor;
+    const Eigen::Vector3d q = sensor + p;
     auto & sum = cells[cellKey(q.x(), q.y())];
     sum.c.x += q.x();
     sum.c.y += q.y();

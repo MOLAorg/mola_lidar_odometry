@@ -109,9 +109,8 @@ public:
 
   /** Adds a scan. The work that one gives is spread over the calls until the next
    *  one that is used.
-   *  \param points De-skewed, in the vehicle frame, whose Z axis must be roughly
-   *         vertical.
-   *  \param vehiclePose As registered.
+   *  \param points De-skewed, in the vehicle frame.
+   *  \param vehiclePose As registered, in a frame whose Z axis must be roughly vertical.
    *  \param applied The correction that the points already have.
    *  \return true if this completed a stretch of path. */
   bool addScan(

@@ -210,6 +210,26 @@ TEST(RayCorrectionSizer, FindsAnElevationIfThereIsNoTable)
   }
 }
 
+TEST(RayCorrectionSizer, TheAxisOfTheSensorCounts)
+{
+  // Its elevations are the opposite ones if it hangs upside down, and do not bend the
+  // path in this way if it is held on its side:
+  for (const double axis : {-1.0, 0.3}) {
+    BendMeter meter;
+    RayCorrectionSizer sizer;
+    RayCorrection used;
+    BendingDrive drive;
+    drive.drive(
+      meter, 120, [&]() { return 5.0 * (axis * RAD2DEG(used.elevation) - 0.1); },
+      [&]() { return RayCorrectionSizer::asBendCorrection(used, axis); },
+      [&]() {
+        sizer.update(meter, {}, false, axis);
+        used = sizer.apply({});
+      });
+    EXPECT_NEAR(RAD2DEG(used.elevation), axis < 0 ? -0.1 : 0.0, 0.03) << axis;
+  }
+}
+
 TEST(RayCorrectionSizer, NoBendNoElevation)
 {
   const auto c = loop([](const RayCorrection & x) { return 5.0 * RAD2DEG(x.elevation); }, {}, 120);

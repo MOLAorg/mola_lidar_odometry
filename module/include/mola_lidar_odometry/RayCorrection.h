@@ -20,6 +20,7 @@
 #include <mrpt/maps/CPointsMap.h>
 #include <mrpt/poses/CPose3D.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,14 @@ struct RayCorrection
 
   [[nodiscard]] std::string rangeOffsetsAsString() const;
 };
+
+/** Whether the rays of a raw scan have a fixed set of elevations, as in a LiDAR with
+ *  rings. Without them, an offset common to all the elevations is not an error to
+ *  expect.
+ *  \param sensorPose That of the sensor in the frame of the points.
+ *  \return Nothing if there are too few points to tell. */
+[[nodiscard]] std::optional<bool> hasFixedElevations(
+  const mrpt::maps::CPointsMap & rawPoints, const mrpt::poses::CPose3D & sensorPose);
 
 /** The point as measured, from one already corrected, both in the sensor frame. */
 [[nodiscard]] mrpt::math::TPoint3D undoRayCorrection(

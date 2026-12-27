@@ -56,7 +56,7 @@ void approach(double & applied, const double target, const double maxStep)
 namespace mola
 {
 void RayCorrectionSizer::update(
-  const BendMeter & meter, const RayCorrection & learned, const bool confirmed)
+  const BendMeter & meter, const RayCorrection & learned, const bool confirmed, const double axis)
 {
   const double advance = meter.path() - path_;
   path_ = meter.path();
@@ -74,7 +74,11 @@ void RayCorrectionSizer::update(
   }
 
   elevation_ = fuse({0.0, params_.elevation_sigma}, meter.neededElevation());
-  const bool isClear = path_ > params_.min_path && bend_.sigma < params_.max_bend_sigma;
+  if (axis < 0) {
+    elevation_.value = -elevation_.value;
+  }
+  const bool isClear = path_ > params_.min_path && bend_.sigma < params_.max_bend_sigma &&
+                       std::abs(axis) > params_.min_axis;
   if (!decides_elevation_) {
     applied_elevation_ = mrpt::RAD2DEG(learned.elevation);
     decides_elevation_ = isClear;
@@ -104,9 +108,10 @@ RayCorrection RayCorrectionSizer::apply(const RayCorrection & learned) const
   return c;
 }
 
-BendMeter::Correction RayCorrectionSizer::asBendCorrection(const RayCorrection & used)
+BendMeter::Correction RayCorrectionSizer::asBendCorrection(
+  const RayCorrection & used, const double axis)
 {
-  return {mrpt::RAD2DEG(used.elevation), meanOffset(used)};
+  return {axis * mrpt::RAD2DEG(used.elevation), meanOffset(used)};
 }
 
 std::string RayCorrectionSizer::asString() const

@@ -136,6 +136,30 @@ TEST(RayCorrection, EqualToTheBeamCorrectionFilter)
   }
 }
 
+TEST(RayCorrection, RingsAreFound)
+{
+  const auto sensorPose = mrpt::poses::CPose3D::FromXYZYawPitchRoll(0.2, 0, 1.0, 0.5, 0.3, 0);
+  std::mt19937 rng(1);
+  std::uniform_real_distribution<double> azimuth(-M_PI, M_PI);
+  std::uniform_real_distribution<double> range(3.0, 40.0);
+  std::uniform_real_distribution<double> elevation(DEG2RAD(-22.0), DEG2RAD(22.0));
+  for (const int rings : {0, 16, 128}) {
+    mrpt::maps::CSimplePointsMap m;
+    for (int i = 0; i < 20000; i++) {
+      const double a = azimuth(rng);
+      const double r = range(rng);
+      const double e =
+        rings == 0 ? elevation(rng) : DEG2RAD(-22.0 + 44.0 * (i % rings) / (rings - 1));
+      m.insertPoint(sensorPose.composePoint(mrpt::math::TPoint3D(
+        r * std::cos(e) * std::cos(a), r * std::cos(e) * std::sin(a), r * std::sin(e))));
+      if (i == 500) {
+        EXPECT_FALSE(mola::hasFixedElevations(m, sensorPose).has_value());
+      }
+    }
+    EXPECT_EQ(mola::hasFixedElevations(m, sensorPose), rings > 0);
+  }
+}
+
 int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);

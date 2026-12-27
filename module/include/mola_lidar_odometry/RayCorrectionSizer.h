@@ -52,6 +52,10 @@ public:
      *  along, which closes [m] */
     double last_start = 200.0;
 
+    /** An elevation only makes a bowl of the ground if the axis of the LiDAR is not far
+     *  from vertical: least cosine of that angle */
+    double min_axis = 0.85;
+
     /** Largest changes, per meter of path */
     double size_speed = 0.01;
     double elevation_speed = 0.005;  //!< [deg / m]
@@ -63,14 +67,18 @@ public:
   /** To be called after each window of the meter.
    *  \param learned The present correction, before apply().
    *  \param confirmed Whether the ground has ever agreed with it. If not, a table is
-   *         not made larger: it may be wrong, and something else bends the path. */
-  void update(const BendMeter & meter, const RayCorrection & learned, bool confirmed);
+   *         not made larger: it may be wrong, and something else bends the path.
+   *  \param axis Vertical component of the axis of the LiDAR (Z): 1 upright, -1 if it
+   *         hangs upside down. Zero for no elevation at all. */
+  void update(
+    const BendMeter & meter, const RayCorrection & learned, bool confirmed, double axis = 1.0);
 
   /** The correction to use */
   [[nodiscard]] RayCorrection apply(const RayCorrection & learned) const;
 
   /** For BendMeter::addPose() */
-  [[nodiscard]] static BendMeter::Correction asBendCorrection(const RayCorrection & used);
+  [[nodiscard]] static BendMeter::Correction asBendCorrection(
+    const RayCorrection & used, double axis = 1.0);
 
   /** For the logs: what is needed, with sigmas, and what is applied */
   [[nodiscard]] std::string asString() const;

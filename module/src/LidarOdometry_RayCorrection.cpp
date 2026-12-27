@@ -50,6 +50,7 @@ void LidarOdometry::initRayCorrection()
   state_.ray_correction_tracker.emplace(RayCorrectionTracker::Parameters(), p);
   state_.ray_correction_sizer.reset();
   state_.bend_meter = BendMeter();
+  state_.lidar_has_rings.reset();
   if (p.size_from_gravity) {
     state_.ray_correction_sizer.emplace();
   }
@@ -112,18 +113,27 @@ void LidarOdometry::setLearnedRayCorrection()
   state_.ray_correction = sizer ? sizer->apply(learned) : learned;
 }
 
-void LidarOdometry::updateBend(const mrpt::Clock::time_point & scanTime)
+void LidarOdometry::updateBend(
+  const mrpt::obs::CSensoryFrame & sf, const mrpt::Clock::time_point & scanTime)
 {
   auto & sizer = state_.ray_correction_sizer;
   const ProfilerEntry tle(profiler_, "onLidar.3d.read_bend");
-  if (
-    !sizer || !state_.bend_meter.addPose(
-                mrpt::Clock::toDouble(scanTime), state_.last_lidar_pose.mean,
-                RayCorrectionSizer::asBendCorrection(state_.ray_correction))) {
+  if (!sizer || sf.empty()) {
+    return;
+  }
+  const auto & pose = state_.last_lidar_pose.mean;
+  // Without rings, there is no common error of the elevations to look for:
+  const double axis =
+    state_.lidar_has_rings.value_or(false)
+      ? pose.rotateVector(sf.getObservationByIndex(0)->getSensorPose().rotateVector({0, 0, 1.0})).z
+      : 0.0;
+  if (!state_.bend_meter.addPose(
+        mrpt::Clock::toDouble(scanTime), pose,
+        RayCorrectionSizer::asBendCorrection(state_.ray_correction, axis))) {
     return;
   }
   const auto & tracker = *state_.ray_correction_tracker;
-  sizer->update(state_.bend_meter, tracker.correction(), tracker.isConfirmed());
+  sizer->update(state_.bend_meter, tracker.correction(), tracker.isConfirmed(), axis);
   if (state_.ray_correction_log) {
     *state_.ray_correction_log << "# gravity " << sizer->asString() << "\n" << std::flush;
   }

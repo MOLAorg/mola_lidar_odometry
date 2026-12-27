@@ -52,6 +52,9 @@ public:
   /** Standard deviations of how much the end of each sweep is moved up [m] and
    *  tilted [rad], with its start as reference */
   double sweep_error = 0;
+  /** How the vehicle frame is held, with respect to a level one; the sensor is not
+   *  affected */
+  CPose3D held;
   std::mt19937 rng{42};
 
   [[nodiscard]] double ground(const double x, const double y) const
@@ -65,12 +68,15 @@ public:
   void walk(const double length, const RayCorrection & applied, const USE & use)
   {
     constexpr double PERIOD = 1.0;
-    const auto sensorPose = CPose3D::FromXYZYawPitchRoll(0.1, 0, 0.3, DEG2RAD(180.0), 0, 0);
+    const auto level = CPose3D::FromXYZYawPitchRoll(0.1, 0, 0.3, DEG2RAD(180.0), 0, 0);
+    const auto sensorPose = (-held) + level;
     const double end = x_ + length;
     for (; x_ < end; x_ += step, t_ += PERIOD) {
       const auto truth = CPose3D::FromXYZYawPitchRoll(
-        x_, 0.5 * std::sin(0.2 * x_), ground(x_, 0) + sensor_height - 0.3, 0.1 * std::sin(0.2 * x_),
-        DEG2RAD(3.0) * std::sin(0.7 * x_), DEG2RAD(3.0) * std::cos(0.5 * x_));
+                           x_, 0.5 * std::sin(0.2 * x_), ground(x_, 0) + sensor_height - 0.3,
+                           0.1 * std::sin(0.2 * x_), DEG2RAD(3.0) * std::sin(0.7 * x_),
+                           DEG2RAD(3.0) * std::cos(0.5 * x_)) +
+                         held;
       auto points = scan(truth, sensorPose);
       mola::applyRayCorrection(points, sensorPose, applied);
       const auto registered =
@@ -179,6 +185,20 @@ TEST(RayErrorEstimator, NearRangeError)
   }
   EXPECT_EQ(e.correction().elevation, 0);
   EXPECT_NEAR(e.sensor_height, 1.7, 0.1);
+}
+
+TEST(RayErrorEstimator, TheVehicleFrameMayBeHeldAtAnyAngle)
+{
+  for (const auto & held :
+       {CPose3D::FromYawPitchRoll(0.3, DEG2RAD(50.0), 0), CPose3D::FromYawPitchRoll(0, 0, M_PI)}) {
+    World w;
+    w.error.setRangeOffsets(DISH);
+    w.held = held;
+    const auto e = w.measure(29);
+    EXPECT_TRUE(e.is_clear) << e.asString();
+    EXPECT_NEAR(e.correction().rangeOffsetAt(2.5), 0.06, 0.015) << e.asString();
+    EXPECT_NEAR(e.sensor_height, 1.7, 0.1);
+  }
 }
 
 TEST(RayErrorEstimator, GroundThatMovesWithinTheSweeps)
