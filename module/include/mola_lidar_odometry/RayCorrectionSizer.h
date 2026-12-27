@@ -49,7 +49,8 @@ public:
     /** An elevation is only taken within the first meters of path. What was walked
      *  before keeps its bend, and the rest of the path is then level with the tilt that
      *  the bend had reached: on a loop, that is worse than a bend that is the same all
-     *  along, which closes [m] */
+     *  along, which closes. So one that turns out to have the wrong sign is dropped, and
+     *  not turned around later [m] */
     double last_start = 200.0;
 
     /** An elevation only makes a bowl of the ground if the axis of the LiDAR is not far
