@@ -203,6 +203,15 @@ private:
   double t_ = 0;
 };
 
+TEST(BendMeter, ThePathIsCountedOnce)
+{
+  BendMeter meter;
+  LevelDrive d;
+  // Centers each 2 s, from 2 s on:
+  EXPECT_EQ(d.drive(meter, 60.0 + 0.125), 29);
+  EXPECT_NEAR(meter.path(), d.speed * (58.0 - 2.0), 1e-3);
+}
+
 TEST(BendMeter, AWindowWithoutItsFirstForcesIsNotUsed)
 {
   BendMeter meter;

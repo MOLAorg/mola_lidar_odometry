@@ -247,7 +247,8 @@ void BendMeter::predict(const double from, const double to)
   Eigen::Vector2d byOffset = Eigen::Vector2d::Zero();
   double length = 0;
   double oldLength = 0;
-  for (std::size_t i = std::max<std::size_t>(firstSince(poses_, from), 1);
+  // Those that end in (from, to], so each one counts only once:
+  for (std::size_t i = std::max<std::size_t>(firstAfter(poses_, from), 1);
        i < poses_.size() && poses_[i].stamp <= to; i++) {
     const Eigen::Vector2d d = (poses_[i].p - poses_[i - 1].p).head<2>();
     length += d.norm();
