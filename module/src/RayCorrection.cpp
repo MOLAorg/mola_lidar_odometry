@@ -154,6 +154,11 @@ void applyRayCorrection(
   const std::size_t n = points.size();
   const double c = std::cos(correction.elevation);
   const double s = std::sin(correction.elevation);
+  const bool hasTable = !correction.range_offsets.empty();
+
+  auto & xs = *points.getPointsBufferRef_float_field("x");
+  auto & ys = *points.getPointsBufferRef_float_field("y");
+  auto & zs = *points.getPointsBufferRef_float_field("z");
 
   // View vectors (unit, from each point to the sensor), if any, follow the points:
   auto * vx = points.getPointsBufferRef_float_field("view_x");
@@ -161,27 +166,54 @@ void applyRayCorrection(
   auto * vz = points.getPointsBufferRef_float_field("view_z");
   const bool hasView = vx && vy && vz && vx->size() == n && vy->size() == n && vz->size() == n;
 
+  // The pose, out of the loop: this runs over all the points of a raw scan.
+  const auto & R = sensorPose.getRotationMatrix();
+  const double r00 = R(0, 0);
+  const double r01 = R(0, 1);
+  const double r02 = R(0, 2);
+  const double r10 = R(1, 0);
+  const double r11 = R(1, 1);
+  const double r12 = R(1, 2);
+  const double r20 = R(2, 0);
+  const double r21 = R(2, 1);
+  const double r22 = R(2, 2);
+  const double tx = sensorPose.x();
+  const double ty = sensorPose.y();
+  const double tz = sensorPose.z();
+
   for (std::size_t i = 0; i < n; i++) {
-    mrpt::math::TPoint3Df p;
-    points.getPointFast(i, p.x, p.y, p.z);
-    if (p.x == 0 && p.y == 0 && p.z == 0) {
+    if (xs[i] == 0 && ys[i] == 0 && zs[i] == 0) {
       continue;
     }
-    auto q = sensorPose.inverseComposePoint(mrpt::math::TPoint3D(p));
-    const double horizontal = std::hypot(q.x, q.y);
-    const double range = std::hypot(horizontal, q.z);
-    if (horizontal == 0) {
+    // In the sensor frame:
+    const double dx = xs[i] - tx;
+    const double dy = ys[i] - ty;
+    const double dz = zs[i] - tz;
+    const double qx = r00 * dx + r10 * dy + r20 * dz;
+    const double qy = r01 * dx + r11 * dy + r21 * dz;
+    const double qz = r02 * dx + r12 * dy + r22 * dz;
+
+    const double horizontal2 = qx * qx + qy * qy;
+    if (horizontal2 == 0) {
       continue;  // no azimuth
     }
-    const double along = (range - correction.rangeOffsetAt(range)) / range;
-    const double across = (horizontal * c - q.z * s) / horizontal;
-    q.z = along * (horizontal * s + q.z * c);
-    q.x *= along * across;
-    q.y *= along * across;
-    const auto corrected = sensorPose.composePoint(q);
-    points.setPointFast(
-      i, static_cast<float>(corrected.x), static_cast<float>(corrected.y),
-      static_cast<float>(corrected.z));
+    const double horizontal = std::sqrt(horizontal2);
+    double along = 1.0;
+    if (hasTable) {
+      const double range = std::sqrt(horizontal2 + qz * qz);
+      along = (range - correction.rangeOffsetAt(range)) / range;
+    }
+    const double across = (horizontal * c - qz * s) / horizontal;
+    const double cx = along * across * qx;
+    const double cy = along * across * qy;
+    const double cz = along * (horizontal * s + qz * c);
+
+    const mrpt::math::TPoint3D corrected(
+      r00 * cx + r01 * cy + r02 * cz + tx, r10 * cx + r11 * cy + r12 * cz + ty,
+      r20 * cx + r21 * cy + r22 * cz + tz);
+    xs[i] = static_cast<float>(corrected.x);
+    ys[i] = static_cast<float>(corrected.y);
+    zs[i] = static_cast<float>(corrected.z);
     if (hasView) {
       const auto v = (sensorPose.translation() - corrected).unitarize();
       (*vx)[i] = static_cast<float>(v.x);
