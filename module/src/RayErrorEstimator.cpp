@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <unordered_map>
 #include <utility>
 
@@ -119,19 +120,29 @@ public:
       times_ = nullptr;
       return;
     }
-    const auto [first, last] = std::minmax_element(times_->begin(), times_->end());
+    // Some points may have no time (NaN):
+    auto first = std::numeric_limits<float>::max();
+    auto last = std::numeric_limits<float>::lowest();
+    for (const float t : *times_) {
+      if (std::isfinite(t)) {
+        first = std::min(first, t);
+        last = std::max(last, t);
+      }
+    }
     constexpr float MIN_DURATION = 1e-3F;  // [s]
-    if (*last - *first < MIN_DURATION) {
+    if (last < first || last - first < MIN_DURATION) {
       times_ = nullptr;
       return;
     }
-    first_ = *first;
-    duration_ = *last - *first;
+    first_ = first;
+    duration_ = last - first;
   }
 
   double at(const std::size_t i) const
   {
-    return times_ == nullptr ? 0.0 : ((*times_)[i] - first_) / duration_ - 0.5;
+    return times_ == nullptr || !std::isfinite((*times_)[i])
+             ? 0.0
+             : ((*times_)[i] - first_) / duration_ - 0.5;
   }
 
 private:

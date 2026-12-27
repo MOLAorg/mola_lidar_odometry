@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -52,6 +53,8 @@ public:
   /** Standard deviations of how much the end of each sweep is moved up [m] and
    *  tilted [rad], with its start as reference */
   double sweep_error = 0;
+  double speed = 0;        //!< Along X, during each sweep of 0.1 s [m/s]
+  bool nan_times = false;  //!< Some points have no time
   /** How the vehicle frame is held, with respect to a level one; the sensor is not
    *  affected */
   CPose3D held;
@@ -79,6 +82,7 @@ public:
                          held;
       auto points = scan(truth, sensorPose);
       mola::applyRayCorrection(points, sensorPose, applied);
+      deskew(points);
       const auto registered =
         CPose3D::FromXYZYawPitchRoll(0, 0, 0.02 * x_, 0, DEG2RAD(0.1 * drift_deg * x_), 0) + truth;
       use(t_, points, registered, sensorPose);
@@ -112,10 +116,25 @@ public:
   }
 
 private:
+  static constexpr double SWEEP = 0.1;  // [s]
+
+  void deskew(mrpt::maps::CGenericPointsMap & m) const
+  {
+    auto & ts = *m.getPointsBufferRef_float_field("t");
+    for (std::size_t i = 0; i < m.size(); i++) {
+      mrpt::math::TPoint3Df p;
+      m.getPointFast(i, p.x, p.y, p.z);
+      m.setPointFast(i, p.x + static_cast<float>(speed * (ts[i] - 0.5 * SWEEP)), p.y, p.z);
+      if (nan_times && i % 10 == 0) {
+        ts[i] = std::numeric_limits<float>::quiet_NaN();
+      }
+    }
+  }
+
+  /// As measured: each point from where the vehicle was at its time.
   [[nodiscard]] mrpt::maps::CGenericPointsMap scan(
     const CPose3D & vehicle, const CPose3D & sensorPose)
   {
-    const auto sensor = vehicle + sensorPose;
     std::normal_distribution<double> gauss(0, noise);
     mrpt::maps::CGenericPointsMap m;
     m.registerField_float("t");
@@ -125,6 +144,11 @@ private:
     const double roll = gaussMotion(rng);
     constexpr int RINGS = 40;
     constexpr int COLUMNS = 720;
+    std::vector<CPose3D> sensors;
+    for (int c = 0; c < COLUMNS; c++) {
+      const double x = speed * SWEEP * (static_cast<double>(c) / COLUMNS - 0.5);
+      sensors.push_back(vehicle + CPose3D::FromTranslation(x, 0, 0) + sensorPose);
+    }
     for (int r = 0; r < RINGS; r++) {
       const double elevation = -DEG2RAD(3.0 + (steepest_deg - 3.0) * r / (RINGS - 1));
       for (int c = 0; c < COLUMNS; c++) {
@@ -138,7 +162,7 @@ private:
         double range = -sensor_height / std::sin(elevation);
         bool hit = false;
         for (int it = 0; it < 30 && range < 60; it++) {
-          const auto p = sensor.composePoint(ray(range, elevation));
+          const auto p = sensors[c].composePoint(ray(range, elevation));
           const double above = p.z - ground(p.x, p.y);
           hit = std::abs(above) < 1e-4;
           if (hit) {
@@ -157,7 +181,7 @@ private:
         const double t = static_cast<double>(c) / COLUMNS;
         p.z += t * (rise + pitch * p.x + roll * p.y);
         m.insertPoint(p);
-        m.insertPointField_float("t", static_cast<float>(0.1 * t));
+        m.insertPointField_float("t", static_cast<float>(SWEEP * t));
       }
     }
     return m;
@@ -258,6 +282,36 @@ TEST(RayErrorEstimator, TheAnswerDoesNotDependOnTheCorrectionInUse)
   }
 }
 
+TEST(RayErrorEstimator, NorInMotion)
+{
+  // The correction is undone from where the sensor is at the time of the scan, and not
+  // of each point, so here the answer changes a little:
+  RayCorrection applied;
+  applied.setRangeOffsets(DISH);
+  for (const double speed : {1.5, 8.0}) {
+    std::vector<std::vector<double>> answers;
+    for (const auto & c : {RayCorrection(), applied}) {
+      World w;
+      w.error.setRangeOffsets(DISH);
+      w.speed = speed;
+      answers.push_back(w.measure(25, c).range_errors);
+    }
+    for (size_t i = 0; i < answers[0].size(); i++) {
+      EXPECT_NEAR(answers[0][i], answers[1][i], 0.001) << speed << " m/s";
+    }
+  }
+}
+
+TEST(RayErrorEstimator, PointsWithoutTime)
+{
+  World w;
+  w.error.setRangeOffsets(DISH);
+  w.nan_times = true;
+  const auto e = w.measure(29);
+  EXPECT_TRUE(e.is_clear) << e.asString();
+  EXPECT_NEAR(e.correction().rangeOffsetAt(2.5), 0.06, 0.012) << e.asString();
+}
+
 TEST(RayErrorEstimator, NothingIsReadWithoutGround)
 {
   World w;
@@ -335,11 +389,6 @@ TEST(RayCorrectionTracker, AValueThatNothingConfirmsFades)
 
 int main(int argc, char ** argv)
 {
-#if !defined(__OPTIMIZE__)
-  // Some fifty times slower, e.g. to measure the coverage:
-  ::testing::GTEST_FLAG(filter) =
-    "RayErrorEstimator.NearRangeError:RayCorrectionTracker.AnErrorThatIsNotThereIsDropped";
-#endif
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
