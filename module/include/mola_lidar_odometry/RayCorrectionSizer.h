@@ -62,7 +62,7 @@ public:
      *  before keeps its bend, and the rest of the path is then level with the tilt that
      *  the bend had reached: on a loop, that is worse than a bend that is the same all
      *  along, which closes [m] */
-    double last_start = 300.0;
+    double last_start = 200.0;
     /** Largest change with each stretch of path */
     double max_size_step = 0.15;
     double max_elevation_step = 0.05;  //!< [deg]
