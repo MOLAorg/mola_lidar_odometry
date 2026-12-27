@@ -389,6 +389,21 @@ TEST(RayCorrectionTracker, AValueThatNothingConfirmsFades)
   EXPECT_LT(std::abs(tracker.correction().rangeOffsetAt(2.5)), 0.03);
 }
 
+TEST(RayCorrectionTracker, AnUnclearReadingIsNotAReadingOfNoError)
+{
+  RayCorrection right;
+  right.setRangeOffsets(DISH);
+  mola::RayCorrectionTracker::Parameters p;
+  p.estimator.min_evidence = 1e9;  // nothing is ever clear
+  World w;
+  w.error.setRangeOffsets(DISH);
+  mola::RayCorrectionTracker tracker(p, right);
+  for (const auto & decision : w.track(tracker, 40)) {
+    EXPECT_EQ(decision, "not_clear");
+  }
+  EXPECT_EQ(tracker.correction().rangeOffsetAt(2.5), 0.06);
+}
+
 TEST(RayCorrectionTracker, AValueFadesAlsoWithoutAnyGround)
 {
   RayCorrection wrong;

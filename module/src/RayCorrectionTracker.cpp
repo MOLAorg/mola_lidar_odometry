@@ -169,7 +169,7 @@ void RayCorrectionTracker::decide(Update & u)
   }
   // Unless the near ranges are seen, and say that there is no error, an unclear
   // reading is not a reason to change what is in use:
-  if (!clear && !u.measured.range_is_seen) {
+  if (!clear && !u.measured.is_none) {
     u.decision = fadeIfUnconfirmed(BLOCK) ? "unconfirmed" : "not_clear";
     return;
   }

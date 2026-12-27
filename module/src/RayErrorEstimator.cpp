@@ -638,6 +638,8 @@ RayErrorEstimator::Estimate RayErrorEstimator::measure(
   e.range_evidence = range.evidence;
   e.range_errors.assign(range.value.data(), range.value.data() + nKnots);
   e.range_is_seen = range.sigma.head<2>().maxCoeff() < MAX_RANGE_SIGMA;
+  const bool isLarge = range.value.cwiseAbs().maxCoeff() > MIN_RANGE_ERROR;
+  e.is_none = e.range_is_seen && !isLarge;
 
   e.elevation_sigma = elevation.sigma[0];
   e.range_sigmas.assign(range.sigma.data(), range.sigma.data() + nKnots);
@@ -652,8 +654,7 @@ RayErrorEstimator::Estimate RayErrorEstimator::measure(
       e.best.range_offsets.push_back({KNOTS[i], range.value[i]});
     }
     e.best.range_offsets.push_back({KNOTS.back(), 0.0});
-    e.is_clear =
-      range.evidence > params_.min_evidence && range.value.cwiseAbs().maxCoeff() > MIN_RANGE_ERROR;
+    e.is_clear = range.evidence > params_.min_evidence && isLarge;
   }
   return e;
 }

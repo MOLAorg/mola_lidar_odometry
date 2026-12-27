@@ -86,6 +86,7 @@ public:
     double sensor_height = 0;
     bool range_is_seen = false;  //!< There is ground close enough to measure the ranges
     bool is_clear = false;       //!< There is a clear error in the ranges
+    bool is_none = false;        //!< They are seen, and their error is negligible
     /** What removes the error of the ranges, clear or not */
     RayCorrection best;
     /** The same if it is clear, or nothing */
