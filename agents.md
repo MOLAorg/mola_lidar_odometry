@@ -1011,10 +1011,12 @@ default), three separate pieces: `RayErrorEstimator` measures the error on any s
 
 The estimator takes the de-skewed cloud and registered pose of each good scan. Two scans that see the
 same ground cells differ by `f(d2) - f(d1)` plus a plane, which is eliminated together with any
-`a + b d^2` (not observable: it is a bend of the map). Hence its two assumptions: no range error from
-7 m on, and one error or the other (near ranges, or elevation), chosen by evidence. The correction in
-use is added back to what is measured, so the answer does not depend on it, and a wrong one cannot
-confirm itself. With `read_only` the trajectories are those of `off`.
+`a + b d^2` (not observable: it is a bend of the map; never add a prior to that term) and with a rise and
+a tilt along the time of each sweep, without which the table changes with the choice of scans. It answers
+only about the near ranges, assumed right from 7 m on. An offset of the elevation is fitted as a rival, but
+never given: natural ground looks like a bowl to any LiDAR. The correction in use is added back to what is
+measured, so the answer does not depend on it, and a wrong one cannot confirm itself. The work of a scan is
+spread over the next calls. With `read_only` the trajectories are those of `off`.
 
 `ray_correction.size_from_gravity` (off by default) adds a second source that shares no error with the
 ground. `BendMeter` reads gravity in the frame of the registered path (raw accelerometer, turned with the

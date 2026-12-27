@@ -1207,8 +1207,8 @@ Observation filter pipeline
   above. ``read_only`` computes and logs it, and applies nothing; ``on`` applies it. It is read from the ground alone: a
   spot seen by two scans from two distances differs in height by the error of the sensor, whatever the shape of the
   ground. It needs no IMU, map, nor flat ground, but it does need ground in view at several distances: without it, or if
-  the reading is not clear, nothing changes. Two errors are told apart: ranges that are wrong under 7 m, and an offset of
-  the elevation, which needs more path. Only for a single LiDAR.
+  the reading is not clear, nothing changes. The ground only answers about ranges that are wrong under 7 m; an offset of
+  the elevation needs gravity (see ``MOLA_RAY_CORRECTION_GRAVITY`` below). Only for a single LiDAR.
 
   The first value is taken after 10 to 20 m of path, if two halves of the readings agree. From then on it is reviewed all
   along: it follows the readings of the last 200 m, slowly, and it is dropped if the last 20 m say that it does more harm

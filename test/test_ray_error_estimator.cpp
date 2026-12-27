@@ -49,8 +49,8 @@ public:
   double hills = 0.15;  //!< Height of the waves of the ground [m]
   double step = 0.55;   //!< Between scans [m]
   double slope = 0;     //!< Mean slope of the ground
-  /** Error of the motion within each sweep: the standard deviations of how much its
-   *  end is moved up [m] and tilted [rad], with its start as reference */
+  /** Standard deviations of how much the end of each sweep is moved up [m] and
+   *  tilted [rad], with its start as reference */
   double sweep_error = 0;
   std::mt19937 rng{42};
 
@@ -181,7 +181,7 @@ TEST(RayErrorEstimator, NearRangeError)
   EXPECT_NEAR(e.sensor_height, 1.7, 0.1);
 }
 
-TEST(RayErrorEstimator, MotionErrorsWithinTheSweeps)
+TEST(RayErrorEstimator, GroundThatMovesWithinTheSweeps)
 {
   World w;
   w.error.setRangeOffsets(DISH);

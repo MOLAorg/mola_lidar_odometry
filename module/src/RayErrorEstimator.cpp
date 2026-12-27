@@ -442,10 +442,10 @@ std::optional<RayErrorEstimator::Scan> RayErrorEstimator::groundOf(
 bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
 {
   // Unknowns: a plane, a square of the distance (which cannot be told from
-  // another plane), a constant error in the motion of each sweep, which moves
-  // and tilts the ground along its time, and the profile.
-  constexpr int MOTION = 6;
-  constexpr int NUISANCE = 4 + MOTION;
+  // another plane), a constant rate at which the ground moves and tilts along the
+  // time of each sweep, and the profile.
+  constexpr int RATES = 6;
+  constexpr int NUISANCE = 4 + RATES;
   constexpr int N = NUISANCE + BINS;
   struct Row
   {
@@ -509,13 +509,13 @@ bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
     }
     H = H.selfadjointView<Eigen::Lower>();
     // The points may have no times:
-    H.diagonal().segment<MOTION>(NUISANCE - MOTION).array() += 0.1;
+    H.diagonal().segment<RATES>(NUISANCE - RATES).array() += 0.1;
     if (it == ITERATIONS) {
       break;
     }
     MatrixN damped = H;
     damped.diagonal().tail<BINS>().array() += 0.1;
-    damped(NUISANCE - MOTION - 1, NUISANCE - MOTION - 1) += 1e-3;
+    damped(NUISANCE - RATES - 1, NUISANCE - RATES - 1) += 1e-3;
     const VectorN x = damped.ldlt().solve(g);
     std::vector<double> residuals;
     residuals.reserve(rows.size());
@@ -530,7 +530,7 @@ bool RayErrorEstimator::addPair(const Scan & a, const Scan & b, Block & out)
     }
   }
 
-  // Without the plane and the motion:
+  // Without the plane and the rates:
   const Eigen::Matrix<double, NUISANCE, NUISANCE> Hnn = H.topLeftCorner<NUISANCE, NUISANCE>();
   const Eigen::Matrix<double, NUISANCE, BINS> Hnp = H.topRightCorner<NUISANCE, BINS>();
   const Eigen::LDLT<Eigen::Matrix<double, NUISANCE, NUISANCE>> solver(Hnn);

@@ -54,9 +54,9 @@ namespace mola
  *
  *  Two more things are allowed for. The profile may have an error of its own in every
  *  bin, and another in each stretch of path: the reading changes with the ground, so
- *  many pairs in one place are not worth more than a few in another. And each sweep
- *  may have a constant error in its motion, left by the de-skew, which moves and tilts
- *  the ground along the time of the sweep.
+ *  many pairs in one place are not worth more than a few in another. And in each sweep
+ *  the ground may move and tilt along its time, that is, with the azimuth: by what is
+ *  left of its motion, or because the ground is of another kind on each side.
  *
  *  All is done with the points as measured: the correction applied to them is given
  *  with each scan, and undone first. So the answer does not depend on it. The
