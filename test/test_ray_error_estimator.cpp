@@ -431,6 +431,20 @@ TEST(RayCorrectionTracker, AValueFadesAlsoWithoutAnyGround)
   }
 }
 
+TEST(RayCorrectionTracker, RangesWithoutErrorDoNotMoveTheElevation)
+{
+  for (const double deg : {-0.1, 0.1}) {
+    RayCorrection right;
+    right.elevation = DEG2RAD(deg);
+    World w;
+    w.error = right;
+    mola::RayCorrectionTracker tracker({}, right);
+    const auto decisions = w.track(tracker, 45);
+    EXPECT_GT(std::count(decisions.begin(), decisions.end(), "follow"), 0);
+    EXPECT_NEAR(RAD2DEG(tracker.correction().elevation), deg, 1e-6);
+  }
+}
+
 TEST(RayCorrectionTracker, EachMeterFadesOnce)
 {
   // Ground that is seen only at times, and that never says anything clear:

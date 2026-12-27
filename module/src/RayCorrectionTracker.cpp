@@ -167,13 +167,19 @@ void RayCorrectionTracker::decide(Update & u)
     }
     return;
   }
-  // Unless the near ranges are seen, and say that there is no error, an unclear
-  // reading is not a reason to change what is in use:
-  if (!clear && !u.measured.is_none) {
-    u.decision = fadeIfUnconfirmed() ? "unconfirmed" : "not_clear";
-    return;
+  auto target = u.measured.correction();
+  if (!clear) {
+    // Unless the near ranges are seen, and say that there is no error, an unclear
+    // reading is not a reason to change what is in use:
+    const bool fades = fadeIfUnconfirmed();
+    if (!u.measured.is_none) {
+      u.decision = fades ? "unconfirmed" : "not_clear";
+      return;
+    }
+    // And they say nothing of the elevation:
+    target.elevation = correction_.elevation;
   }
-  follow(u.measured.correction());
+  follow(target);
   u.decision = "follow";
 }
 
