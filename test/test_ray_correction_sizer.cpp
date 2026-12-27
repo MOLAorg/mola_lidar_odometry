@@ -208,7 +208,7 @@ TEST(BendMeter, NothingIsKeptForeverIfTheForcesAreTooSparse)
   BendMeter meter;
   LevelDrive d;
   EXPECT_GT(d.drive(meter, 20.0), 0);
-  d.force_rate = 5.0;
+  d.force_rate = 8.0;
   EXPECT_EQ(d.drive(meter, 1000.0), 0);
   EXPECT_LT(meter.storedPoses(), 1000U);
   // The path walked meanwhile still counts:
