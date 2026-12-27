@@ -119,6 +119,7 @@ void LidarOdometry::setLearnedRayCorrection()
 void LidarOdometry::updateBend(const mrpt::Clock::time_point & scanTime)
 {
   auto & sizer = state_.ray_correction_sizer;
+  const ProfilerEntry tle(profiler_, "onLidar.3d.read_bend");
   if (
     !sizer || !state_.bend_meter.addPose(
                 mrpt::Clock::toDouble(scanTime), state_.last_lidar_pose.mean,

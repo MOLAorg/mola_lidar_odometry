@@ -36,9 +36,9 @@ class RayCorrectionSizer
 public:
   struct Parameters
   {
-    double size_sigma = 0.3;        //!< Prior: 1 +- this
+    double size_sigma = 0.4;        //!< Prior: 1 +- this
     double elevation_sigma = 0.15;  //!< Prior: 0 +- this [deg]
-    double max_size = 1.5;
+    double max_size = 1.8;
     double max_elevation = 0.3;  //!< [deg]
 
     /** When the reading of gravity decides on an elevation: with this path, and this

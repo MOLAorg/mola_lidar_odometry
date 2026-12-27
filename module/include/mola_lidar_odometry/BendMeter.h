@@ -57,7 +57,7 @@ public:
 
     double bend_sigma = 1.5;  //!< Prior: 0 +- this [deg per 100 m]
     /** It changes with the ground [deg per 100 m, each sqrt(100 m)] */
-    double bend_walk = 0.15;
+    double bend_walk = 0.08;
     double body_sigma = 1.5;  //!< Prior of the part fixed to the body: 0 +- this [deg]
 
     /** Bend added by an elevation [deg per 100 m, per deg] */

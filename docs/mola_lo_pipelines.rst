@@ -1225,7 +1225,7 @@ Observation filter pipeline
   much of it bends the map (tall grass or gravel look lower from close than from far). The bend is how much the
   registered path tilts per meter against gravity, which is read from the accelerometer in windows of 4 s, turned with
   the registered attitudes and without the acceleration of the registered path. It scales the table of ranges, between 0
-  and 1.5 times, or decides an elevation where there is no table. It can also deny a value. It needs an IMU, with its
+  and 1.8 times, or decides an elevation where there is no table. It can also deny a value. It needs an IMU, with its
   pose in the vehicle known within one or two degrees; the state estimator is not used nor changed.
 
   An elevation is taken within the first 200 m of path or not at all. What was walked before keeps its bend, so on a loop
