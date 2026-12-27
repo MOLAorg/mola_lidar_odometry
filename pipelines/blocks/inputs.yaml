@@ -113,8 +113,6 @@ params:
     # Adjust the size of the learned correction so that the path does not bend against
     # gravity. Needs an IMU: without it, nothing changes.
     size_from_gravity: ${MOLA_RAY_CORRECTION_GRAVITY|false}
-    # Start a new local map when the first value is applied, or dropped:
-    restart_map: ${MOLA_RAY_CORRECTION_RESTART_MAP|false}
     # Optional text file, one row per decision:
     log_file: "${MOLA_RAY_CORRECTION_LOG|}"
 

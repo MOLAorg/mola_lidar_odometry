@@ -906,9 +906,6 @@ void LidarOdometry::processLidarScan(  // NOLINT
   // A bad ICP right after an empty-map start restarts the map from scratch:
   bool restartFromScratch = false;
 
-  // The first scan with another ray correction starts a new map (optional):
-  bool restartMapWithThisScan = false;
-
   // A stall long enough restarts the local map at the current pose:
   bool recoverFromStallNow = false;
   // The same for a map in its first scans, which do not fit well enough:
@@ -1671,10 +1668,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
       updateBend(scan_ref_time);
     }
     if (icpIsGood && fullCloudForVizAndPublish) {
-      restartMapWithThisScan = std::exchange(state_.ray_correction_restarts_map, false);
-      // From the next scan on:
-      state_.ray_correction_restarts_map =
-        learnRayCorrection(sf, *fullCloudForVizAndPublish, scan_ref_time);
+      learnRayCorrection(sf, *fullCloudForVizAndPublish, scan_ref_time);
     }
 
     // Update for stats in CSV format:
@@ -1954,21 +1948,6 @@ void LidarOdometry::processLidarScan(  // NOLINT
     updateLocalMap = false;
     updateBetweenKeyframes = false;
     updateSimpleMap = false;
-  }
-
-  if (restartMapWithThisScan) {
-    MRPT_LOG_INFO("Starting a new local map with the new ray correction.");
-#if defined(MOLA_LO_HAS_LOCAL_MAP_REBUILD)
-    invalidateLocalMapRebuild();
-#endif
-    {
-      auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
-      state_.local_map->clear();
-    }
-    state_.kf_decider_local_map.reset();
-    state_.kf_decider_between_keyframes.reset();
-    updateLocalMap = params_.local_map_updates.enabled;
-    updateBetweenKeyframes = false;
   }
 
   // Stage 3: a new keyframe into the local map, or a top-up of some of its

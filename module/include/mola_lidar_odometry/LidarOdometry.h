@@ -373,10 +373,6 @@ public:
        * It needs an IMU. */
       bool size_from_gravity = false;
 
-      /** Start a new local map when a correction is applied for the first time,
-       * or dropped: the points of the old one have another error. */
-      bool restart_map = false;
-
       /** If not empty, a text file with one row per decision. */
       std::string log_file;
 
@@ -1730,7 +1726,6 @@ private:
     std::shared_ptr<std::ofstream> ray_correction_log;
     std::optional<RayCorrectionSizer> ray_correction_sizer;
     BendMeter bend_meter;
-    bool ray_correction_restarts_map = false;
 
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map
 
@@ -2986,9 +2981,8 @@ private:
   void setLearnedRayCorrection();
 
   /** Gives a registered scan to the tracker of the ray errors, and takes its
-   * correction. Caller holds state_mtx_.
-   * \return Whether a new local map must start with the next scan. */
-  [[nodiscard]] bool learnRayCorrection(
+   * correction. Caller holds state_mtx_. */
+  void learnRayCorrection(
     const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
     const mrpt::Clock::time_point & scanTime);
 

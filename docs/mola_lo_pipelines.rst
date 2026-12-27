@@ -1212,8 +1212,7 @@ Observation filter pipeline
 
   The first value is taken after 10 to 20 m of path, if two halves of the readings agree. From then on it is reviewed all
   along: it follows the readings of the last 200 m, slowly, and it is dropped if the last 20 m say that it does more harm
-  than none. The readings are always those of the raw points, so a wrong value does not confirm itself. The map made
-  before the first value is kept, unless ``MOLA_RAY_CORRECTION_RESTART_MAP`` (Default: ``false``) is set.
+  than none. The readings are always those of the raw points, so a wrong value does not confirm itself.
 
   A given start that no reading has ever confirmed fades to zero: it loses 5 % every 5 m, after the first 50 m. This is
   the case of a vehicle whose LiDAR never sees the ground from close, e.g. along a tunnel: a wrong table is down to a

@@ -62,17 +62,17 @@ void LidarOdometry::initRayCorrection()
   }
 }
 
-bool LidarOdometry::learnRayCorrection(
+void LidarOdometry::learnRayCorrection(
   const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
   const mrpt::Clock::time_point & scanTime)
 {
   auto & tracker = state_.ray_correction_tracker;
   if (!tracker) {
-    return false;
+    return;
   }
   if (sf.size() != 1) {
     MRPT_LOG_ONCE_WARN("ray_correction: cannot be learned with several LiDARs at once.");
-    return false;
+    return;
   }
   const ProfilerEntry tle(profiler_, "onLidar.3d.learn_ray_correction");
   const auto sensorPose = sf.getObservationByIndex(0)->getSensorPose();
@@ -80,7 +80,7 @@ bool LidarOdometry::learnRayCorrection(
     mrpt::Clock::toDouble(scanTime), deskewed, state_.last_lidar_pose.mean, sensorPose,
     state_.ray_correction);
   if (!update) {
-    return false;
+    return;
   }
   if (state_.ray_correction_log) {
     *state_.ray_correction_log << RayCorrectionTracker::logLine(*update) << std::flush;
@@ -88,16 +88,14 @@ bool LidarOdometry::learnRayCorrection(
 
   using Learn = Parameters::RayCorrectionParameters::Learn;
   const bool applied = params_.ray_correction.learn == Learn::On;
-  const bool isFirst = update->decision == "first";
-  const bool isDropped = update->decision == "dropped";
-  if (isDropped) {
+  if (update->decision == "dropped") {
     MRPT_LOG_WARN_FMT(
       "Ray correction%s dropped after %.0f m of path: in the last meters it does more harm than "
       "none "
       "(%.0f). %s",
       applied ? "" : " (not applied)", update->path, update->harm,
       update->measured.asString().c_str());
-  } else if (isFirst) {
+  } else if (update->decision == "first") {
     MRPT_LOG_INFO_FMT(
       "Ray correction%s learned after %.0f m of path: %s", applied ? "" : " (not applied)",
       update->path, update->measured.asString().c_str());
@@ -105,8 +103,6 @@ bool LidarOdometry::learnRayCorrection(
   if (applied) {
     setLearnedRayCorrection();
   }
-  return applied && params_.ray_correction.restart_map && !state_.map_has_been_loaded &&
-         (isFirst || isDropped);
 }
 
 void LidarOdometry::setLearnedRayCorrection()
