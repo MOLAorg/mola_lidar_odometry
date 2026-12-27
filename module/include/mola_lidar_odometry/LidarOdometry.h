@@ -1098,6 +1098,27 @@ public:
         /// the vehicle is assumed still during the search.
         std::string motion_odometry_sensor_label;
 
+        /// Also search for the pose of a scan that comes after a gap in the
+        /// scans, if the state estimator has no usable prediction for it (e.g.
+        /// all the sensors stopped, or for longer than it can predict): in the
+        /// local map, around the last pose. The result is only the start of
+        /// the regular registration of that scan. The motion of the state
+        /// estimator starts again there. It does not depend on `enabled` above.
+        bool after_gap = false;
+
+        /// Gaps shorter than this are not searched
+        double after_gap_min_time = 0.3;  // [s]
+
+        /// What the platform can do in the gap, for the size of the region:
+        /// yaw rate (not used if the gyroscope measured the rotation), and
+        /// change of speed (mean over the gap)
+        double after_gap_max_yaw_rate_deg = 60.0;  // [deg/s]
+        double after_gap_speed_change = 1.0;       // [m/s]
+
+        /// A larger region is not searched, and the registration starts at
+        /// the last pose, as without this option
+        double after_gap_max_half_width_xy = 50.0;  // [m]
+
         void initialize(const Yaml & c);
       };
       GlobalSearch global_search;
@@ -1740,6 +1761,11 @@ private:
     /// The instant `last_lidar_pose` refers to [s], if known (the reference
     /// time of the scan it was registered or predicted for).
     std::optional<double> last_lidar_pose_stamp;
+
+    /// global_search.after_gap: running average of the number of points of the
+    /// scans, and how many partial ones have been skipped in a row.
+    double usual_scan_points = 0;
+    int partial_scans_after_gap = 0;
 
     /// Parameters::prior_cov_from_innovation: per-axis running mean of the
     /// squared prior-free innovation rates, in the solver tangent order.
@@ -2520,6 +2546,23 @@ private:
   /// assumed still).
   void doGlobalSearchForInitialPose(
     const mp2p_icp::metric_map_t & observation, const mrpt::Clock::time_point & scan_ref_time);
+
+  /// global_search.after_gap: the time [s] since the last pose, if it is a gap
+  /// after which the pose of a scan has to be searched. Only meaningful for
+  /// scans without a motion model.
+  std::optional<double> gapToSearchAfter(double scanTime) const;
+
+  /// global_search.after_gap: whether this scan, the first one after a gap, has
+  /// too few points, so it is better to wait for the next one: a partial scan
+  /// may fit in many places. To be called for all the scans.
+  bool isPartialScanAfterGap(const mp2p_icp::metric_map_t & observation, bool afterGap);
+
+  /// global_search.after_gap: searches for the pose of a (filtered) scan in the
+  /// local map, `gap` seconds after the last pose. If it fits well nowhere,
+  /// that of the same motion as before the gap. Empty if there was no search.
+  std::optional<mrpt::math::TPose3D> searchPoseAfterGap(
+    const mp2p_icp::metric_map_t & observation, double scanTime, double gap);
+
   MapServer::ReturnStatus map_load_impl(const std::string & path);
   MapServer::ReturnStatus map_save_impl(const std::string & path);
 

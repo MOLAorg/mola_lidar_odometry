@@ -984,6 +984,17 @@ void LidarOdometry::processLidarScan(  // NOLINT
   }
   state_.last_motion_model_used = hasMotionModel;
 
+  // After a gap in the scans, the pose may have to be searched (see below), with a whole scan:
+  std::optional<double> gapToSearch;
+  if (params_.initial_localization.global_search.after_gap) {
+    if (!hasMotionModel) {
+      gapToSearch = gapToSearchAfter(mrpt::Clock::toDouble(scan_ref_time));
+    }
+    if (isPartialScanAfterGap(*observation, gapToSearch.has_value())) {
+      return;
+    }
+  }
+
   tleMotion.stop();
 
   // Stage 2: the first scan initializes the map; any other is registered with
@@ -1104,6 +1115,19 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // If we don't have a valid twist estimation, use a larger ICP
     // correspondence threshold:
     in.align_kind = hasMotionModel ? AlignKind::RegularOdometry : AlignKind::NoMotionModel;
+
+    // After a gap, the scan may be too far from that guess to converge:
+    if (gapToSearch) {
+      const ProfilerEntry tleSearch(profiler_, "onLidar.2d.search_after_gap");
+      const auto found =
+        searchPoseAfterGap(*observation, mrpt::Clock::toDouble(scan_ref_time), *gapToSearch);
+      if (found) {
+        in.init_guess_local_wrt_global = *found;
+        // The estimator knows nothing of the motion in the gap: do not let it join both sides.
+        resetNavStateMotion();
+        restartPlausibilityCheck();
+      }
+    }
 
     // Run totals (reported at shutdown). Counted here rather than where the
     // warning is emitted, because that one is throttled.

@@ -83,6 +83,17 @@ TEST(PendingImuBuffer, WindowIsIndependentOfInsertionOrder)
   EXPECT_EQ(outOfOrder.size(), 2U);
 }
 
+TEST(PendingImuBuffer, TellsWhetherAnythingWasConsumed)
+{
+  mola::PendingImuBuffer buf;
+  buf.add(1.0, makeImu(1.0), 10.0);
+  EXPECT_FALSE(buf.consumed_any());
+  buf.take_up_to(1.0);
+  EXPECT_TRUE(buf.consumed_any());
+  buf.clear();
+  EXPECT_FALSE(buf.consumed_any());
+}
+
 // A sample is consumed exactly once, and the boundary is inclusive.
 TEST(PendingImuBuffer, ConsumesEachSampleOnce)
 {

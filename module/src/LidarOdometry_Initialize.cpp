@@ -23,6 +23,7 @@
 #include <mola_lidar_odometry/LidarOdometry.h>
 
 // MOLA:
+#include <mola_relocalization/relocalization.h>
 #include <mola_yaml/yaml_helpers.h>
 
 // MP2P_ICP:
@@ -484,8 +485,16 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
         icpCase.icp_parameters.maxIterations, params_.max_icp_iterations_without_motion_model);
     }
 
-    // Own ICP pipeline instance for the initial pose global search:
-    if (params_.initial_localization.global_search.enabled) {
+#if !defined(MOLA_RELOCALIZATION_HAS_SCAN_SEARCH)
+    ASSERTMSG_(
+      !params_.initial_localization.global_search.after_gap,
+      "initial_localization.global_search.after_gap needs a newer version of mola_relocalization");
+#endif
+
+    // Own ICP pipeline instances for the global searches of the pose:
+    if (
+      params_.initial_localization.global_search.enabled ||
+      params_.initial_localization.global_search.after_gap) {
       const auto & icpCfg = c.has("icp_settings_without_vel") ? c["icp_settings_without_vel"]
                                                               : c["icp_settings_with_vel"];
       const auto [icp, icpParams] = mp2p_icp::icp_pipeline_from_yaml(icpCfg);

@@ -90,6 +90,9 @@ public:
 
   std::size_t size() const { return samples_.size(); }
 
+  /// Whether take_up_to() has been called since the start, or the last clear().
+  bool consumed_any() const { return consumed_up_to_ > -std::numeric_limits<double>::infinity(); }
+
 private:
   std::multimap<double /*timestamp*/, mrpt::obs::CObservationIMU::ConstPtr> samples_;
 

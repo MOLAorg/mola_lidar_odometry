@@ -55,6 +55,10 @@ namespace
 /// processed, since each scan consumes everything up to its own end of sweep.
 constexpr double kPendingImuMaxAge = 2.0;
 
+/// The same [s], after the first scan, if the pose is to be searched after a gap in the scans
+/// (global_search.after_gap): the gyroscope then tells the rotation over the gap.
+constexpr double kPendingImuMaxAgeInGap = 30.0;
+
 /// Increments a counter while alive.
 class LiveTaskToken
 {
@@ -590,7 +594,9 @@ void LidarOdometry::onIMUImpl(const CObservation::ConstPtr & o)
   bool stored = false;
   {
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
-    stored = pending_imu_.add(imuTim, imu, kPendingImuMaxAge);
+    const bool keepForGap =
+      params_.initial_localization.global_search.after_gap && pending_imu_.consumed_any();
+    stored = pending_imu_.add(imuTim, imu, keepForGap ? kPendingImuMaxAgeInGap : kPendingImuMaxAge);
 
     // Rate stats are pure instrumentation, so they are updated on arrival: they
     // must keep reporting a live IMU even while no scan is being processed.
@@ -755,10 +761,11 @@ void LidarOdometry::consumePendingImu(const double upToTime)
       }
     }
 
-    // 4) Gyroscope attitude, for the ICP rotation prior:
-    if (params_.gyro_rotation_prior.enabled) {
+    // 4) Gyroscope attitude, for the ICP rotation prior, and for the search after a gap:
+    if (
+      params_.gyro_rotation_prior.enabled || params_.initial_localization.global_search.after_gap) {
       integrateGyroAttitude(imu, state_.gyro_attitude);
-      if (params_.gyro_rotation_prior.check_clock) {
+      if (params_.gyro_rotation_prior.enabled && params_.gyro_rotation_prior.check_clock) {
         // Raw readings: their bias is constant, that of the source is not.
         integrateGyroAttitude(raw, state_.raw_gyro_attitude);
       }
@@ -823,7 +830,10 @@ void LidarOdometry::integrateGyroAttitude(
   buf.push_back(s);
 
   // Keep the longest usable interval, plus margin:
-  const double maxAge = gp.max_interval + 1.0;
+  double maxAge = gp.max_interval + 1.0;
+  if (params_.initial_localization.global_search.after_gap) {
+    maxAge = std::max(maxAge, kPendingImuMaxAgeInGap);
+  }
   while (buf.front().stamp < t - maxAge) {
     buf.pop_front();
   }

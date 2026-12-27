@@ -571,6 +571,11 @@ void LidarOdometry::Parameters::InitialLocalizationOptions::GlobalSearch::initia
   YAML_LOAD_OPT(min_quality_margin, double);
   YAML_LOAD_OPT(retry_period, double);
   YAML_LOAD_OPT(motion_odometry_sensor_label, std::string);
+  YAML_LOAD_OPT(after_gap, bool);
+  YAML_LOAD_OPT(after_gap_min_time, double);
+  YAML_LOAD_OPT(after_gap_max_yaw_rate_deg, double);
+  YAML_LOAD_OPT(after_gap_speed_change, double);
+  YAML_LOAD_OPT(after_gap_max_half_width_xy, double);
   if (mrpt::system::lowerCase(mrpt::system::trim(motion_odometry_sensor_label)) == "none") {
     motion_odometry_sensor_label.clear();
   }

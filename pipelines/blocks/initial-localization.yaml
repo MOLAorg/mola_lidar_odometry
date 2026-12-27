@@ -76,3 +76,11 @@ initial_localization:
     # forward_ros_tf_odom_to_mola), if any: set it to "none" to opt out (e.g. a GNSS-fused
     # odometry topic).
     motion_odometry_sensor_label: "${MOLA_LO_INIT_GLOBAL_SEARCH_MOTION_ODOMETRY|}"
+    # Also find in the local map the first scan after a gap in the scans, if the state estimator
+    # has no usable prediction for it, as the start of its registration. The region is around the
+    # last pose, as large as the platform may have moved in the gap.
+    after_gap: "${MOLA_LO_SEARCH_AFTER_GAP|false}"
+    after_gap_min_time: "${MOLA_LO_SEARCH_AFTER_GAP_MIN_TIME|0.3}"
+    after_gap_max_yaw_rate_deg: "${MOLA_LO_SEARCH_AFTER_GAP_MAX_YAW_RATE|60.0}"
+    after_gap_speed_change: "${MOLA_LO_SEARCH_AFTER_GAP_SPEED_CHANGE|1.0}"
+    after_gap_max_half_width_xy: "${MOLA_LO_SEARCH_AFTER_GAP_MAX_XY|50.0}"
