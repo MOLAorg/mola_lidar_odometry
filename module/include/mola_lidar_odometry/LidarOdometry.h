@@ -61,6 +61,9 @@
 #include <mola_lidar_odometry/MapFrameRelevel.h>
 #include <mola_lidar_odometry/PointTimeOutlierFilter.h>
 #include <mola_lidar_odometry/PriorInnovation.h>
+#include <mola_lidar_odometry/RayCorrection.h>
+#include <mola_lidar_odometry/RayCorrectionSizer.h>
+#include <mola_lidar_odometry/RayCorrectionTracker.h>
 
 // MP2P_ICP
 #include <mp2p_icp/ICP.h>
@@ -351,6 +354,31 @@ public:
       void initialize(const Yaml & cfg);
     };
     SparseScanRefilter sparse_scan_refilter;
+
+    /** Correction of all the LiDAR points, before the de-skew: an offset of the
+     * range against the range, and one of the elevation. None by default. With
+     * several LiDARs, all get the same. Optionally, it is learned from the
+     * ground while running: see RayCorrectionTracker. */
+    struct RayCorrectionParameters : public RayCorrection
+    {
+      enum class Learn : uint8_t
+      {
+        Off = 0,
+        ReadOnly,  //!< The correction is computed and logged, but not applied
+        On         //!< It replaces the given one, once there is a clear reading
+      };
+      Learn learn = Learn::Off;
+
+      /** Adjust the size of what is learned with gravity: see RayCorrectionSizer.
+       * It needs an IMU. */
+      bool size_from_gravity = false;
+
+      /** If not empty, a text file with one row per decision. */
+      std::string log_file;
+
+      void initialize(const Yaml & cfg);
+    };
+    RayCorrectionParameters ray_correction;
 
     /** If enabled (slower), vehicle twist will be optimized during ICP
          *  enabling better and more robust odometry in high dynamics motion.
@@ -1691,6 +1719,16 @@ private:
     /// Protected by state_mtx_.
     std::optional<mrpt::Clock::time_point> last_fused_scan_ref_time;
 
+    /// The correction in use: that of the parameters, or the one learned.
+    /// Protected by state_mtx_, as the estimator.
+    RayCorrection ray_correction;
+    std::optional<RayCorrectionTracker> ray_correction_tracker;
+    std::shared_ptr<std::ofstream> ray_correction_log;
+    std::optional<RayCorrectionSizer> ray_correction_sizer;
+    BendMeter bend_meter;
+    /// Whether the LiDAR has rings, once known.
+    std::optional<bool> lidar_has_rings;
+
     mrpt::poses::CPose3DPDFGaussian last_lidar_pose;  //!< in local map
 
     /// The last pose registered by a good ICP, or where the map started: the
@@ -2350,6 +2388,8 @@ private:
     /// Copies of the scan thread filters (one per LiDAR sensor label), taken
     /// at each rebuild: old keyframes are checked against them, not learned.
     std::map<std::string, PointTimeOutlierFilter> point_time_filters;
+    /// The correction in use when the rebuild started.
+    RayCorrection ray_correction;
   };
   std::unique_ptr<RebuildPipelines> rebuild_pipelines_;
 
@@ -2927,6 +2967,35 @@ private:
 
   /// The point cloud layers of `m`.
   static std::vector<mrpt::maps::CPointsMap *> pointCloudLayers(mp2p_icp::metric_map_t & m);
+
+  /** Applies a correction to the points of observation `o`, in `m`. */
+  static void applyRayCorrectionTo(
+    mp2p_icp::metric_map_t & m, const mrpt::obs::CObservation & o,
+    const RayCorrection & correction);
+
+  void initRayCorrection();
+
+  /** After a registered scan, if the ray correction is to be learned. With several
+   * LiDARs it is not: each one has its own error. Caller holds state_mtx_.
+   * \param deskewed Its points, if any. */
+  void updateRayCorrection(
+    const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap::Ptr & deskewed,
+    const mrpt::Clock::time_point & scanTime);
+
+  /** Gives the registered pose of this scan to the meter of the bend, to adjust
+   * the size of the correction. Caller holds state_mtx_. */
+  void updateBend(const mrpt::obs::CSensoryFrame & sf, const mrpt::Clock::time_point & scanTime);
+
+  /** Sets the correction in use from what is learned. */
+  void setLearnedRayCorrection();
+
+  /** Gives a registered scan to the tracker of the ray errors, and takes its
+   * correction. Caller holds state_mtx_. */
+  void learnRayCorrection(
+    const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
+    const RayCorrection & appliedToThem, const mrpt::Clock::time_point & scanTime);
+
+  void logRayCorrectionTotals() const;
 
   mrpt::obs::CSensoryFrame collectRawObservations(const mrpt::obs::CObservation::ConstPtr & obs);
 

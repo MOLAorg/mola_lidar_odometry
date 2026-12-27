@@ -559,6 +559,10 @@ void LidarOdometry::applyMapFrameRelevel()
   if (state_.initial_pose) {
     state_.initial_pose = b + *state_.initial_pose;
   }
+  if (state_.ray_correction_tracker) {
+    state_.ray_correction_tracker->forgetScans();
+  }
+  state_.bend_meter.clear();
   if (state_.last_motion_model_output) {
     state_.last_motion_model_output->pose.changeCoordinatesReference(b);
     // `twist` is in the vehicle frame, hence invariant.
@@ -1660,6 +1664,10 @@ void LidarOdometry::processLidarScan(  // NOLINT
     // written in the frame that is about to be replaced.
     applyMapFrameRelevel();
 
+    if (icpIsGood) {
+      updateRayCorrection(sf, fullCloudForVizAndPublish, scan_ref_time);
+    }
+
     // Update for stats in CSV format:
     {
       auto lckImu = mrpt::lockHelper(imu_state_mtx_);
@@ -2730,6 +2738,7 @@ void LidarOdometry::resetNavState()
   state_.navstate_fuse->reset();
   // Its twist at an earlier fused scan is no longer available:
   state_.last_fused_scan_ref_time.reset();
+  state_.bend_meter.breakPath();
   restartPlausibilityCheck();
 }
 
@@ -2972,6 +2981,14 @@ mp2p_icp::metric_map_t::Ptr LidarOdometry::observationFromRawSensor(
     ProfilerEntry tlePto(profiler_, "onLidar.0.point_time_outliers");
     const auto pto = rejectPointTimeOutliers(*o, *obsTrg);
     tlePto.stop();
+    if (state_.ray_correction_sizer && !state_.lidar_has_rings) {
+      for (const auto * points : pointCloudLayers(*obsTrg)) {
+        if (const auto r = hasFixedElevations(*points, o->getSensorPose()); r) {
+          state_.lidar_has_rings = r;
+        }
+      }
+    }
+    applyRayCorrectionTo(*obsTrg, *o, state_.ray_correction);
     if (pto.rejected > 0) {
       state_.point_time_outlier_scans++;
       state_.point_time_outlier_points += pto.rejected;

@@ -21,6 +21,7 @@
 
 #include <exception>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -97,4 +98,33 @@ TEST(AdaptiveThresholdValidation, RejectsNegativeMaxSigmaStep)
 TEST(AdaptiveThresholdValidation, RejectsSetpointOutsideUnitInterval)
 {
   expectRejected("icp_quality_controller_setpoint", {-0.1, 1.1});
+}
+
+TEST(RayCorrectionValidation, Values)
+{
+  using RayCorrection = mola::LidarOdometry::Parameters::RayCorrectionParameters;
+  using Learn = RayCorrection::Learn;
+  EXPECT_EQ(RayCorrection().learn, Learn::Off);
+  EXPECT_TRUE(RayCorrection().empty());
+
+  // Also as YAML gives them, quoted or not:
+  const std::vector<std::pair<std::string, Learn>> modes = {
+    {"off", Learn::Off}, {"'off'", Learn::Off}, {"read_only", Learn::ReadOnly},
+    {"on", Learn::On},   {"'on'", Learn::On},   {"false", Learn::Off},
+    {"true", Learn::On}};
+  for (const auto & [text, learn] : modes) {
+    RayCorrection params;
+    params.initialize(mrpt::containers::yaml::FromText("learn: " + text));
+    EXPECT_EQ(params.learn, learn) << text;
+  }
+
+  RayCorrection params;
+  params.initialize(
+    mrpt::containers::yaml::FromText("{range_offsets: '2.5:0.04,7:0', elevation_deg: 0.1}"));
+  EXPECT_EQ(params.range_offsets.size(), 2U);
+  EXPECT_FALSE(params.empty());
+
+  for (const char * text : {"learn: maybe", "range_offsets: '3'", "range_offsets: '3:0.1,2:0'"}) {
+    EXPECT_THROW(params.initialize(mrpt::containers::yaml::FromText(text)), std::exception) << text;
+  }
 }

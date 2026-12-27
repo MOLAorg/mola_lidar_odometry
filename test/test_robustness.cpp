@@ -1047,6 +1047,62 @@ TEST(Robustness, RotationBeyondTheGyroscopeIsRefused)
   }
 }
 
+// With several LiDARs, no correction of the rays is learned, neither from the ground
+// nor from gravity, also in the scans where one of them is missing.
+TEST(Robustness, RayCorrectionIsLearnedWithOneLidarOnly)
+{
+  constexpr int NUM_SCANS = 90;
+  constexpr double IMU_PERIOD = 0.02;  // [s]
+  struct Case
+  {
+    int configured = 1;
+    int seen = 1;
+  };
+  for (const auto & c : {Case{1, 1}, Case{2, 2}, Case{2, 1}}) {
+    const auto log = mrpt::system::getTempFileName() + "_rays.txt";
+    set_env("MOLA_RAY_CORRECTION_LEARN", "on");
+    set_env("MOLA_RAY_CORRECTION_GRAVITY", "true");
+    set_env("MOLA_RAY_CORRECTION_LOG", log);
+    set_env("MOLA_LIDAR_COUNT", std::to_string(c.configured));
+    set_env("MOLA_LIDAR_NAME", "lidar.*");
+    {
+      Fixture f;
+      for (int i = 0; i < NUM_SCANS; i++) {
+        for (double t = 0; t < 0.1; t += IMU_PERIOD) {
+          auto reading = imu(kStartPose, scanTime(i) + t);
+          reading->set(mrpt::obs::IMU_X_ACC, 0);
+          reading->set(mrpt::obs::IMU_Y_ACC, 0);
+          reading->set(mrpt::obs::IMU_Z_ACC, 9.81);
+          f.liodom->onNewObservation(reading);
+        }
+        for (int k = 0; k < c.seen; k++) {
+          const auto obs = scan(f.world, kStartPose, scanTime(i));
+          obs->sensorLabel = k == 0 ? "lidar" : "lidar2";
+          f.liodom->onNewObservation(obs);
+        }
+        wait_idle(*f.liodom);
+      }
+      f.liodom->onQuit();
+    }
+    for (const char * name :
+         {"MOLA_RAY_CORRECTION_LEARN", "MOLA_RAY_CORRECTION_GRAVITY", "MOLA_RAY_CORRECTION_LOG",
+          "MOLA_LIDAR_COUNT", "MOLA_LIDAR_NAME"}) {
+      ::unsetenv(name);
+    }
+    std::ifstream file(log);
+    ASSERT_TRUE(file.is_open());
+    int readings = 0;
+    for (std::string line; std::getline(file, line);) {
+      readings += line.find("# gravity") == 0 ? 1 : 0;
+    }
+    if (c.configured == 1) {
+      EXPECT_GT(readings, 1);
+    } else {
+      EXPECT_EQ(readings, 0) << c.seen << " LiDARs seen";
+    }
+  }
+}
+
 // Malformed input (an observation of the wrong class for its sensor label, an
 // unreadable scan, non-finite readings) must be dropped and counted, not stop
 // the odometry.
