@@ -63,18 +63,31 @@ void LidarOdometry::initRayCorrection()
   }
 }
 
+void LidarOdometry::updateRayCorrection(
+  const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap::Ptr & deskewed,
+  const mrpt::Clock::time_point & scanTime)
+{
+  if (!state_.ray_correction_tracker || sf.empty()) {
+    return;
+  }
+  if (sf.size() > 1 || params_.multiple_lidars.lidar_count > 1) {
+    MRPT_LOG_WARN("ray_correction: it cannot be learned with several LiDARs, only given.");
+    state_.ray_correction_tracker.reset();
+    state_.ray_correction_sizer.reset();
+    state_.ray_correction = params_.ray_correction;
+    return;
+  }
+  updateBend(sf, scanTime);
+  if (deskewed) {
+    learnRayCorrection(sf, *deskewed, scanTime);
+  }
+}
+
 void LidarOdometry::learnRayCorrection(
   const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap & deskewed,
   const mrpt::Clock::time_point & scanTime)
 {
   auto & tracker = state_.ray_correction_tracker;
-  if (!tracker) {
-    return;
-  }
-  if (sf.size() != 1) {
-    MRPT_LOG_ONCE_WARN("ray_correction: cannot be learned with several LiDARs at once.");
-    return;
-  }
   const ProfilerEntry tle(profiler_, "onLidar.3d.learn_ray_correction");
   const auto sensorPose = sf.getObservationByIndex(0)->getSensorPose();
   const auto update = tracker->addScan(
@@ -118,7 +131,7 @@ void LidarOdometry::updateBend(
 {
   auto & sizer = state_.ray_correction_sizer;
   const ProfilerEntry tle(profiler_, "onLidar.3d.read_bend");
-  if (!sizer || sf.empty()) {
+  if (!sizer) {
     return;
   }
   const auto & pose = state_.last_lidar_pose.mean;

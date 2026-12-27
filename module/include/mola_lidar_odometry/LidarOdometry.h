@@ -2975,6 +2975,13 @@ private:
 
   void initRayCorrection();
 
+  /** After a registered scan, if the ray correction is to be learned. With several
+   * LiDARs it is not: each one has its own error. Caller holds state_mtx_.
+   * \param deskewed Its points, if any. */
+  void updateRayCorrection(
+    const mrpt::obs::CSensoryFrame & sf, const mrpt::maps::CPointsMap::Ptr & deskewed,
+    const mrpt::Clock::time_point & scanTime);
+
   /** Gives the registered pose of this scan to the meter of the bend, to adjust
    * the size of the correction. Caller holds state_mtx_. */
   void updateBend(const mrpt::obs::CSensoryFrame & sf, const mrpt::Clock::time_point & scanTime);

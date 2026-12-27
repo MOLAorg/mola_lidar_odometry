@@ -1665,10 +1665,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
     applyMapFrameRelevel();
 
     if (icpIsGood) {
-      updateBend(sf, scan_ref_time);
-    }
-    if (icpIsGood && fullCloudForVizAndPublish) {
-      learnRayCorrection(sf, *fullCloudForVizAndPublish, scan_ref_time);
+      updateRayCorrection(sf, fullCloudForVizAndPublish, scan_ref_time);
     }
 
     // Update for stats in CSV format:
