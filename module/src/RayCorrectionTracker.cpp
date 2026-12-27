@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <set>
 
 namespace
 {
@@ -32,12 +33,16 @@ using mola::RayErrorEstimator;
 constexpr double BLOCK = RayErrorEstimator::BLOCK_LENGTH;
 constexpr std::array<double, 4> SUMMARY_PATHS = {20, 50, 100, 200};  // [m]
 
-/// The same correction, with its table at the ranges of the estimator.
-RayCorrection atKnots(const RayCorrection & c)
+/// The same correction, with its table also at the ranges of the estimator.
+RayCorrection withKnots(const RayCorrection & c)
 {
+  std::set<double> ranges(RayErrorEstimator::KNOTS.begin(), RayErrorEstimator::KNOTS.end());
+  for (const auto & r : c.range_offsets) {
+    ranges.insert(r.range);
+  }
   RayCorrection out;
   out.elevation = c.elevation;
-  for (const double r : RayErrorEstimator::KNOTS) {
+  for (const double r : ranges) {
     out.range_offsets.push_back({r, c.rangeOffsetAt(r)});
   }
   return out;
@@ -75,6 +80,7 @@ std::optional<RayCorrectionTracker::Update> RayCorrectionTracker::addScan(
     decide(u);
   } else if (u.path - last_update_path_ > 2 * BLOCK) {
     u.decision = "no_ground";
+    fadeIfUnconfirmed(u.path - last_update_path_);
   } else {
     return {};
   }
@@ -164,18 +170,24 @@ void RayCorrectionTracker::decide(Update & u)
   // Unless the near ranges are seen, and say that there is no error, an unclear
   // reading is not a reason to change what is in use:
   if (!clear && !u.measured.range_is_seen) {
-    u.decision = "not_clear";
-    if (!confirmed_ && u.path > params_.unconfirmed_path) {
-      u.decision = "unconfirmed";
-      for (auto & r : correction_.range_offsets) {
-        r.offset *= 1.0 - params_.fading;
-      }
-      correction_.elevation *= 1.0 - params_.fading;
-    }
+    u.decision = fadeIfUnconfirmed(BLOCK) ? "unconfirmed" : "not_clear";
     return;
   }
   follow(u.measured.correction());
   u.decision = "follow";
+}
+
+bool RayCorrectionTracker::fadeIfUnconfirmed(const double path)
+{
+  if (!learned_ || confirmed_ || estimator_.pathWalked() <= params_.unconfirmed_path) {
+    return false;
+  }
+  const double left = std::pow(1.0 - params_.fading, path / BLOCK);
+  for (auto & r : correction_.range_offsets) {
+    r.offset *= left;
+  }
+  correction_.elevation *= left;
+  return true;
 }
 
 bool RayCorrectionTracker::halvesAgree(const std::size_t first, const std::size_t end) const
@@ -195,7 +207,7 @@ void RayCorrectionTracker::follow(const RayCorrection & target)
 {
   const double maxRange = params_.max_range_change * BLOCK;
   const double maxElevation = mrpt::DEG2RAD(params_.max_elevation_change) * BLOCK;
-  auto next = atKnots(correction_);
+  auto next = withKnots(correction_);
   for (auto & r : next.range_offsets) {
     r.offset += std::clamp(target.rangeOffsetAt(r.range) - r.offset, -maxRange, maxRange);
   }

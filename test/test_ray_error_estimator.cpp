@@ -387,6 +387,39 @@ TEST(RayCorrectionTracker, AValueThatNothingConfirmsFades)
   EXPECT_LT(std::abs(tracker.correction().rangeOffsetAt(2.5)), 0.03);
 }
 
+TEST(RayCorrectionTracker, AValueFadesAlsoWithoutAnyGround)
+{
+  RayCorrection wrong;
+  wrong.setRangeOffsets(DISH);
+  World w;
+  w.sensor_height = 0.4;  // too close to it
+  w.hills = 0;
+  w.step = 2.0;
+  mola::RayCorrectionTracker tracker({}, wrong);
+  w.track(tracker, 45);
+  EXPECT_EQ(tracker.correction().rangeOffsetAt(2.5), 0.06);
+  w.track(tracker, 105);
+  // 5 % each 5 m, after the first 50 m:
+  EXPECT_NEAR(tracker.correction().rangeOffsetAt(2.5), 0.06 * std::pow(0.95, 20), 0.004);
+}
+
+TEST(RayCorrectionTracker, ATableWithOtherRangesIsFollowedSlowly)
+{
+  RayCorrection peak;
+  peak.setRangeOffsets("2.5:0,3:0.06,3.25:0,7:0");
+  World w;
+  mola::RayCorrectionTracker tracker({}, peak);
+  std::vector<std::string> decisions;
+  while (std::count(decisions.begin(), decisions.end(), "follow") == 0 && decisions.size() < 20) {
+    const auto d = w.track(tracker, 0.5);
+    decisions.insert(decisions.end(), d.begin(), d.end());
+  }
+  ASSERT_FALSE(decisions.empty());
+  ASSERT_EQ(decisions.back(), "follow");
+  // At most 2 mm per meter, in stretches of 5 m:
+  EXPECT_NEAR(tracker.correction().rangeOffsetAt(3.0), 0.05, 1e-6);
+}
+
 int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);
