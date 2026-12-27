@@ -9,7 +9,14 @@ target_link_libraries(test_prior_innovation mola::mola_lidar_odometry)
 ament_add_gtest(test_ray_correction test_ray_correction.cpp)
 target_link_libraries(test_ray_correction mola::mola_lidar_odometry mrpt::mrpt_maps)
 
-ament_add_gtest(test_ray_error_estimator test_ray_error_estimator.cpp TIMEOUT 600)
+# Without optimization (e.g. to measure the coverage) it takes most of an hour, so only
+# some of its cases are run by default:
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(RAY_ERROR_ESTIMATOR_ENV ENV
+    GTEST_FILTER=*.NearRangeError:*.NothingIsReadWithoutGround:*.AnErrorThatIsNotThereIsDropped)
+endif()
+ament_add_gtest(test_ray_error_estimator test_ray_error_estimator.cpp TIMEOUT 1200
+  ${RAY_ERROR_ESTIMATOR_ENV})
 target_link_libraries(test_ray_error_estimator mola::mola_lidar_odometry mrpt::mrpt_maps)
 
 ament_add_gtest(test_ray_correction_sizer test_ray_correction_sizer.cpp)
