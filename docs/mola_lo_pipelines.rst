@@ -1309,6 +1309,12 @@ ICP settings
 - ``MOLA_ICP_COV_DEFAULT_POINT_SIGMA`` (Default: ``0.01`` [m]; GICP pipeline only): Per-point sigma used in
   covariance estimation.
 
+- ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (Default: ``1.4142`` [m]; GICP pipelines only): Upper bound of the sigma of each
+  pairing in the ``Censi3D`` method, ``0`` for none. That method weighs all the pairings alike, so those with a
+  negligible weight would otherwise add their huge variance to the covariance of the registration. Do not set it to
+  ``0`` unless ``MOLA_LOCALMAP_NEW_SURFACE_PATH`` is ``0`` too. The default is the sigma of a regular pairing within its
+  plane. In ``lidar3d-cells.yaml`` it is ``0``.
+
 - ``MOLA_ICP_COV_FLOOR_XYZ`` (Default: ``0.001`` [m]; GICP pipeline only): Floor on the XYZ diagonal of the output
   covariance, to keep downstream filters numerically stable.
 
@@ -1357,7 +1363,7 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
 
 - ``MOLA_INCREMENTAL_MAP_RESERVE_POINTS`` (Default: ``8000000``): Room reserved for this many points. If the map
   outgrows it, all its buffers are copied in one insertion, a stop of more than 100 ms with 2 million points. The
-  memory is only taken as it is used, so a large value costs address space only, some 80 bytes per point. Reduce it if
+  memory is only taken as it is used, so a large value costs address space only, some 120 bytes per point. Reduce it if
   the address space or the committed memory of the process is limited (e.g. ``ulimit -v``, or
   ``vm.overcommit_memory=2``). With ``ASYNC_REBUILD`` enabled this also prevents the mapping thread from ever having to
   wait for the background worker, which it must do before the point buffers can be reallocated.
@@ -1373,6 +1379,21 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
   grows much denser than the scan decimation, and matching, rebuild and memory costs grow with revisits rather than
   with the area covered. The default was accuracy-neutral on average over 36 sequences of 6 datasets, with ~20%
   less CPU and about half the memory; larger values save more but start to hurt accuracy on some sequences.
+
+- ``MOLA_LOCALMAP_JOINT_PAIR_DIRECTION`` (Default: ``true``): The direction along which a pair of points holds the
+  pose is the normal of the plane that best fits the neighbors of both points together, each side counting as much
+  as its own flatness allows. With ``false`` it is that of the sum of the covariances of both points, as in GICP:
+  halfway between their normals, even if one of them is much worse known. It applies to the local map and to the scan,
+  which need the same ``MOLA_LOCALMAP_PLANE_REG_LAMBDA`` and ``MOLA_OBSLAYER_PLANE_REG_LAMBDA``; otherwise, it is as if
+  it were ``false``.
+
+- ``MOLA_LOCALMAP_NEW_SURFACE_PATH`` (Default: ``0.22`` [m]): Path that the sensor must travel, since a surface first
+  appeared, for its points to count as any other in the registration; ``0`` disables it. What has just appeared was
+  placed with the last poses, and it may be moving along with the sensor, like a person walking next to it, so it says
+  little about the motion. Such pairs only count by their excess over the others, hence fully if there is nothing else.
+
+  Versions of ``mola_metric_maps`` up to 3.8.0 ignore these last two variables. A local map loaded from a file keeps its
+  own options.
 
 
 GICP local map parameters

@@ -87,6 +87,16 @@ localmap_generator:
           view_direction_filter: "${MOLA_LOCALMAP_VIEW_DIRECTION_FILTER|}"
           max_view_angle_deg: ${MOLA_LOCALMAP_VIEW_DIRECTION_FILTER_ANGLE_DEG|120}
           # --- mola::IncrementalPointCloud only ---
+          # The direction of a pair is the normal of the plane that best fits the
+          # neighbors of both points together, instead of that of the sum of
+          # their covariances. It must be enabled in the scan too, see
+          # blocks/observations-gicp.yaml.
+          joint_pair_direction: ${MOLA_LOCALMAP_JOINT_PAIR_DIRECTION|true}
+          # Surfaces that appeared less than this path ago [m], and with nothing
+          # older so close, only count in the registration by their excess over the
+          # rest of pairs: they were placed with the last poses, and may be moving
+          # with the sensor, like a person walking next to it. 0 disables it.
+          new_surface_path: ${MOLA_LOCALMAP_NEW_SURFACE_PATH|0.22} # [m]
           # Neighbors a point must have been found with for its covariance to
           # enter the cache. The map only ever gains points around an existing
           # one, so an estimate made while the neighborhood was still thin is
@@ -158,7 +168,7 @@ localmap_generator:
           # Room reserved for this many points. If the map outgrows it, all its
           # buffers are copied in one insertion, a stop of more than 100 ms with 2
           # million points. The memory is only taken as it is used, so a large
-          # value costs address space only (some 80 bytes per point). With
+          # value costs address space only (some 120 bytes per point). With
           # async_rebuild it also keeps the mapping thread from having to wait for
           # the background worker, which it must do before the buffers can move:
           reserve_points: ${MOLA_INCREMENTAL_MAP_RESERVE_POINTS|8000000}

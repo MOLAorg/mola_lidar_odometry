@@ -38,7 +38,11 @@ icp_settings_with_vel:
     covariance:
       method: ${MOLA_ICP_COVARIANCE_METHOD|Censi3D}
       defaultPointSigma: ${MOLA_ICP_COV_DEFAULT_POINT_SIGMA|0.01} # [m]
-      max_pair_sigma: ${MOLA_ICP_COV_MAX_PAIR_SIGMA|0} # [m] upper bound per pairing (0: none)
+      # Upper bound per pairing (0: none). Censi3D weighs all the pairings alike, so
+      # one with a negligible weight (see new_surface_path in the local map) would add
+      # its huge variance instead of nothing. This is the sigma of a regular pairing
+      # within its plane, so regular ones do not change:
+      max_pair_sigma: ${MOLA_ICP_COV_MAX_PAIR_SIGMA|1.4142} # [m]
       floor_sigma_xyz: ${MOLA_ICP_COV_FLOOR_XYZ|0.001} # [m]
       floor_sigma_angles_deg: ${MOLA_ICP_COV_FLOOR_ANGLES_DEG|0.1} # [deg]
 
