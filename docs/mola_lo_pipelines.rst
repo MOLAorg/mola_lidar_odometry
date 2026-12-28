@@ -1592,6 +1592,27 @@ Initial localization
   Minimum ICP quality of a match, and by how much the best match must beat any other distinct pose. Otherwise
   (e.g. identical crop rows), the search is retried later and no pose is reported.
 
+- ``MOLA_LO_SEARCH_AFTER_GAP`` (Default: ``false``): With any initial localization method, search in the local map
+  (with ``mola_relocalization``) for the pose of the first scan after a gap in the scans, if the state estimator has
+  no usable prediction for it, e.g. all the sensors stopped, or the LiDAR did for longer than the estimator can
+  predict with the IMU. Without it, that scan is registered from the last pose, and the path is usually lost if the
+  platform moved some meters, or turned some tens of degrees, during the gap. The found pose is only the start of the
+  regular registration. If the scan does not fit well anywhere, the start is that of the same motion as before the gap.
+  It does not always succeed: it is less reliable the longer the gap and the faster the platform (e.g. a car), and in
+  repetitive scenes (stairwells, corridors, tunnels, parking lots) the found place may be a wrong one that looks the same. It has no
+  effect while there are no gaps. A search takes from a fraction of a second to a few seconds: the scans that arrive
+  meanwhile wait, or are dropped, as with any other slow scan.
+
+- ``MOLA_LO_SEARCH_AFTER_GAP_MIN_TIME`` (Default: ``0.3`` [s]): Shorter gaps are not searched.
+
+- ``MOLA_LO_SEARCH_AFTER_GAP_SPEED_CHANGE``, ``MOLA_LO_SEARCH_AFTER_GAP_MAX_YAW_RATE`` (Default: ``1.0`` [m/s],
+  ``60.0`` [deg/s]): What the platform may do during the gap, for the size of the searched region: it covers from
+  standing still to 1.5 times the motion before the gap, plus this change of speed. If the gyroscope went on during
+  the gap, and its rotation is in use (``MOLA_GYRO_ROTATION_PRIOR``), the yaw is taken from it, instead.
+
+- ``MOLA_LO_SEARCH_AFTER_GAP_MAX_XY`` (Default: ``50.0`` [m]): If the half-width of that region is larger than this
+  (a long gap), there is no search.
+
 
 .. _mola_lo_pipeline_visualization:
 

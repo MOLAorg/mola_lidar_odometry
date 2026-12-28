@@ -196,6 +196,24 @@ if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
   endforeach()
 endif()
 
+# Test: recovery after a gap in the scans, on synthetic data generated on the
+# fly: no dataset needed.
+# ------------------------------------------------------------------------------
+if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
+  ament_add_gtest(test_search_after_gap test_search_after_gap.cpp
+    TIMEOUT 600
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
+    ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
+    ENV MOLA_PROFILER=false
+  )
+  target_link_libraries(test_search_after_gap
+    mrpt::mrpt_obs
+    mola::mola_state_estimation_simple
+    mola::mola_lidar_odometry
+    mola::mola_relocalization
+  )
+endif()
+
 # Test: initial localization from a poor GNSS (with or without IMU), with the
 # real smoother and a global search. Synthetic world and sensor data are
 # generated on the fly: no dataset needed.
