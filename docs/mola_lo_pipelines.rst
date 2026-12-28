@@ -476,9 +476,24 @@ registration along the directions that it does not observe. Eight more defaults 
 ``MOLA_MAX_ICP_ITERATIONS_NO_MOTION_MODEL`` (50) and ``MOLA_ONLY_FIRST_MATCHER_NO_MOTION_MODEL`` (``true``). Two environment
 variables select its blocks:
 
-- ``MOLA_CELLS_FEED``: ``between`` (default), the cell layer gets the point map's keyframes and, between them, a scan
-  every 0.5 m / 10 deg (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``, ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``), while the point
-  map keeps its keyframe spacing; ``keyframes``, the keyframes only.
+- ``MOLA_CELLS_FEED``: which scans each layer takes.
+
+  - ``keyframes``: both layers, the keyframes of ``blocks/localmap-updates.yaml``.
+  - ``between``: also, between keyframes, the cells take a scan every 0.5 m / 10 deg
+    (``MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES``, ``MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES``).
+  - ``points`` (default): as ``between``, and from every scan between keyframes the point map takes the points that
+    fall where it has none closer than ``MOLA_POINTS_MIN_DISTANCE_TO_MAP`` (Default: ``0.11`` [m]). The keyframe
+    distance grows with the turn rate and with the farthest return, and a surface that is not in the point map yet is
+    paired with its neighbors, e.g. the next tread of a staircase with the one below. The rest of the scan is not
+    inserted: a second copy of what the map has, placed with the last poses, would pull the next scans toward them. It
+    needs an mp2p_icp whose ``FilterMerge`` has ``min_distance_to_target``; with an older one, a warning is shown and
+    ``points`` is the same as ``between``.
+
+    Only the scans de-skewed with an IMU are inserted this way, since the others are less reliable if taken while
+    turning. With the rest ``points`` is the same as ``between``: with the ``Linear`` method, with ``None`` (e.g. clouds
+    that arrive already corrected), and for clouds without a time per point. The pipeline variable
+    ``DESKEW_WITHOUT_IMU`` is 1 for them, and 0 for the scans de-skewed with an IMU. Nor does ``points`` differ from
+    ``between`` with ``MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap``, where each insertion is a keyframe.
 - ``MOLA_CELLS_SCAN_SIDE``: ``keypoints`` (default), a scan layer of its own (``decimated_for_cells``): one point per
   1 m voxel (``MOLA_CELLS_KEYPOINT_VOXEL``), the representative closest to the voxel average, chosen among those of a
   0.25 m grid (``MOLA_CELLS_KEYPOINT_FINE_VOXEL``, layer ``cells_keypoints_fine``): evenly spread points from the
@@ -1153,7 +1168,10 @@ Local map update
   A pipeline file can also feed some layers between keyframes (e.g. a map of cell statistics, whose update is cheap):
   an ``insert_observation_between_keyframes`` filter list, in the format of ``insert_observation_into_local_map``,
   with its own distance policy in ``params.local_map_updates.between_keyframes`` (the same keys), measured against
-  the scans inserted by either list.
+  the keyframes and the scans inserted by that list. More lists take consecutive numbers
+  (``insert_observation_between_keyframes_2`` with ``between_keyframes_2``, and so on), each with its own policy; a
+  gap in the numbers is an error. A list never acts while its ``min_translation_between_keyframes`` is ``1e6`` or more,
+  whatever the rotation, nor if it feeds a ``mola::KeyframePointCloudMap``, where each insertion is a keyframe.
 
 - ``MOLA_LOCAL_MAP_MAX_SIZE`` (In meters; default: heuristic formula, see YAML file): Parts of the local metric map farther
   away than this distance, measured from the current robot pose, will be removed. This saves memory and avoids
@@ -1361,12 +1379,12 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
   depend on thread scheduling, so ``mola-lidar-odometry-cli`` defaults it to ``false`` (an explicit setting still
   wins).
 
-- ``MOLA_INCREMENTAL_MAP_RESERVE_POINTS`` (Default: ``8000000``): Room reserved for this many points. If the map
+- ``MOLA_INCREMENTAL_MAP_RESERVE_POINTS`` (Default: ``20000000``): Room reserved for this many points. If the map
   outgrows it, all its buffers are copied in one insertion, a stop of more than 100 ms with 2 million points. The
-  memory is only taken as it is used, so a large value costs address space only, some 120 bytes per point. Reduce it if
-  the address space or the committed memory of the process is limited (e.g. ``ulimit -v``, or
-  ``vm.overcommit_memory=2``). With ``ASYNC_REBUILD`` enabled this also prevents the mapping thread from ever having to
-  wait for the background worker, which it must do before the point buffers can be reallocated.
+  memory is only taken as it is used, so a large value costs address space only, some 120 bytes per point (2.4 GB with
+  the default). Reduce it if the address space or the committed memory of the process is limited (e.g. ``ulimit -v``,
+  or ``vm.overcommit_memory=2``). With ``ASYNC_REBUILD`` enabled this also prevents the mapping thread from ever having
+  to wait for the background worker, which it must do before the point buffers can be reallocated.
 
 - ``MOLA_INCREMENTAL_MAP_ALPHA_BALANCE`` (Default: ``0.75``, ``KDTree`` index only): A subtree is rebuilt when its larger child holds
   more than this fraction of its points. Lower values keep queries faster at the price of more frequent rebuilds.

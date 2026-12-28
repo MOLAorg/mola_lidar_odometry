@@ -1,0 +1,41 @@
+# =====================================================================================
+# Pipeline block: lidar3d-gicp-dual-cells.yaml, MOLA_CELLS_FEED=points
+#
+# As blocks/cells-dual-feed-between.yaml (the keyframes of both layers and, between
+# them, a scan for the cells every 0.5 m / 10 deg), plus one more list between
+# keyframes: from every scan, the point map takes the points that fall where it has
+# none closer than 0.11 m.
+#
+# The keyframe distance grows with the turn rate and with the farthest return, so the
+# keyframes can come meters apart where new surface appears fastest. A surface that is
+# not in the point map yet is paired with its neighbors (e.g. the next tread of a
+# staircase with the one below). Only the holes are filled: a second copy of what the
+# map has, placed with the last poses, would pull the next scans toward them.
+#
+# Only with scans de-skewed by an IMU. Those that are not (DESKEW_WITHOUT_IMU = 1) are
+# less reliable if taken while turning: with them the list never acts, which is what a
+# distance of 1e6 m means, and this block is blocks/cells-dual-feed-between.yaml. Nor
+# does it act if the point map is a mola::KeyframePointCloudMap, where each insertion
+# is a keyframe.
+# =====================================================================================
+
+$import:
+  - cells-dual-feed-between.yaml
+
+params:
+  local_map_updates:
+    between_keyframes_2:
+      min_translation_between_keyframes: "if(DESKEW_WITHOUT_IMU > 0.5, 1e6, 0)" # [m]
+      min_rotation_between_keyframes: 0 # [deg]
+      # Otherwise there would be as many poses to search as scans:
+      measure_from_last_kf_only: true
+
+insert_observation_between_keyframes_2:
+  - class_name: mp2p_icp_filters::FilterMerge
+    params:
+      name: "FilterMerge (holes of localmap, between keyframes)"
+      input_pointcloud_layer: "decimated_for_map"
+      target_layer: "${MOLA_LOCALMAP_LAYER_NAME|localmap}"
+      min_distance_to_target: "${MOLA_POINTS_MIN_DISTANCE_TO_MAP|0.11}" # [m]
+      input_layer_in_local_coordinates: true
+      robot_pose: [robot_x, robot_y, robot_z, robot_yaw, robot_pitch, robot_roll]

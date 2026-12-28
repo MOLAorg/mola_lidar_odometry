@@ -30,6 +30,7 @@
 #include <mp2p_icp/IcpPrepareCapable.h>
 #include <mp2p_icp/Results.h>
 #include <mp2p_icp/icp_pipeline_from_yaml.h>
+#include <mp2p_icp_filters/FilterMerge.h>
 
 // MRPT:
 #include <mrpt/core/get_env.h>
@@ -173,22 +174,36 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
 
     ASSERT_(!state_.obs2map_merge.empty());
 
-    // Optional: a second insertion pipeline between keyframes, with its own
+    // Optional: more insertion pipelines between keyframes, each with its own
     // distance policy:
-    state_.obs2map_merge_between_keyframes.clear();
-    if (
-      c.has("insert_observation_between_keyframes") &&
-      !c["insert_observation_between_keyframes"].isNullNode()) {
-      ASSERT_(c["insert_observation_between_keyframes"].isSequence());
+    auto & between = state_.obs2map_merge_between_keyframes;
+    between.clear();
+    for (const auto & key :
+         Parameters::MapUpdateOptions::numberedKeys(c, "insert_observation_between_keyframes")) {
+      // Its policy: `between_keyframes`, `between_keyframes_2`...
+      const std::string policy = key.substr(std::string("insert_observation_").size());
+      ASSERT_(c[key].isSequence());
       ASSERTMSG_(
-        cfg.has("local_map_updates") && cfg["local_map_updates"].has("between_keyframes") &&
-          !cfg["local_map_updates"]["between_keyframes"].isNullNode(),
-        "`insert_observation_between_keyframes` needs "
-        "`params.local_map_updates.between_keyframes`");
-      state_.obs2map_merge_between_keyframes = mp2p_icp_filters::filter_pipeline_from_yaml(
-        c["insert_observation_between_keyframes"], this->getMinLoggingLevel());
-      mp2p_icp::AttachToParameterSource(
-        state_.obs2map_merge_between_keyframes, state_.parameter_source);
+        cfg.has("local_map_updates") && cfg["local_map_updates"].has(policy) &&
+          !cfg["local_map_updates"][policy].isNullNode(),
+        "`" + key + "` needs `params.local_map_updates." + policy + "`");
+#if !defined(MP2P_ICP_HAS_MERGE_MIN_DISTANCE)
+      // FilterMerge would ignore that parameter, and insert the scans whole:
+      const auto filters = c[key].asSequence();
+      if (std::any_of(filters.begin(), filters.end(), [](const auto & f) {
+            const mrpt::containers::yaml filter(f);
+            return filter["params"].has("min_distance_to_target");
+          })) {
+        MRPT_LOG_WARN_STREAM(
+          "`" << key << "` is not used: it needs a newer mp2p_icp, whose FilterMerge has "
+              << "`min_distance_to_target`");
+        between.emplace_back();
+        continue;
+      }
+#endif
+      between.push_back(
+        mp2p_icp_filters::filter_pipeline_from_yaml(c[key], this->getMinLoggingLevel()));
+      mp2p_icp::AttachToParameterSource(between.back(), state_.parameter_source);
     }
 
     // Deskew for visualization in fallback mode (see gicp.yaml comments)

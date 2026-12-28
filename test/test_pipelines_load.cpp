@@ -249,7 +249,8 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
      {"MOLA_CELLS_SCAN_SIDE", nullptr},
      {"MOLA_CELLS_MAP_INPUT_LAYER", nullptr},
      {"MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES", nullptr},
-     {"MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES", nullptr}});
+     {"MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES", nullptr},
+     {"MOLA_POINTS_MIN_DISTANCE_TO_MAP", nullptr}});
 
   // The cells are fed from their own scan layer, whatever is matched to them:
   const auto cellsMapInput = [](const mrpt::containers::yaml & cfg, const char * pipeline) {
@@ -292,12 +293,59 @@ TEST(Pipelines, DualCellsBlocksFromEnvironment)
       "decimated_for_cells");
   }
 
+  // Default feed: that of MOLA_CELLS_FEED=between, plus a second pipeline
+  // between keyframes for the point map alone.
+  {
+    const auto def = mola::load_yaml_file(file);
+    const auto between = [&file]() {
+      const ScopedEnv variant({{"MOLA_CELLS_FEED", "between"}});
+      return mola::load_yaml_file(file);
+    }();
+    const auto & lmu = def["params"]["local_map_updates"];
+    const auto & lmuBetween = between["params"]["local_map_updates"];
+    // The same keyframes, and the same rule for the cells:
+    for (const char * key :
+         {"min_translation_between_keyframes", "min_rotation_between_keyframes"}) {
+      EXPECT_EQ(lmu[key].as<std::string>(), lmuBetween[key].as<std::string>()) << key;
+      EXPECT_EQ(
+        lmu["between_keyframes"][key].as<std::string>(),
+        lmuBetween["between_keyframes"][key].as<std::string>())
+        << key;
+    }
+    EXPECT_EQ(def["insert_observation_into_local_map"].asSequence().size(), 2U);
+    ASSERT_TRUE(def.has("insert_observation_between_keyframes"));
+    EXPECT_EQ(cellsMapInput(def, "insert_observation_between_keyframes"), "cells_keypoints_fine");
+    EXPECT_FALSE(between.has("insert_observation_between_keyframes_2"));
+    EXPECT_FALSE(lmuBetween.has("between_keyframes_2"));
+
+    // The new pipeline feeds the point map, and only with an IMU de-skew:
+    ASSERT_TRUE(def.has("insert_observation_between_keyframes_2"));
+    EXPECT_EQ(def["insert_observation_between_keyframes_2"].asSequence().size(), 1U);
+    EXPECT_EQ(cellsMapInput(def, "insert_observation_between_keyframes_2"), "decimated_for_map");
+    const auto & bk2 = lmu["between_keyframes_2"];
+    EXPECT_TRUE(bk2["measure_from_last_kf_only"].as<bool>());
+    EXPECT_EQ(
+      bk2["min_translation_between_keyframes"].as<std::string>(),
+      "if(DESKEW_WITHOUT_IMU > 0.5, 1e6, 0)");
+    // Not the whole scan:
+    const auto distance = [&file]() {
+      const auto cfg = mola::load_yaml_file(file);
+      const mrpt::containers::yaml filter(
+        cfg["insert_observation_between_keyframes_2"].asSequence().at(0));
+      return filter["params"]["min_distance_to_target"].as<double>();
+    };
+    EXPECT_DOUBLE_EQ(distance(), 0.11);
+    const ScopedEnv variant({{"MOLA_POINTS_MIN_DISTANCE_TO_MAP", "0.2"}});
+    EXPECT_DOUBLE_EQ(distance(), 0.2);
+  }
+
   const auto cfg = [&file]() {
-    const ScopedEnv variant({{"MOLA_CELLS_SCAN_SIDE", "point_covs"}});
+    const ScopedEnv variant(
+      {{"MOLA_CELLS_SCAN_SIDE", "point_covs"}, {"MOLA_CELLS_FEED", "between"}});
     return mola::load_yaml_file(file);
   }();
 
-  // The cell layer is fed at keyframes and between them (default):
+  // MOLA_CELLS_FEED=between: the cell layer is fed at keyframes and between them:
   EXPECT_EQ(cfg["insert_observation_into_local_map"].asSequence().size(), 2U);
   ASSERT_TRUE(cfg.has("insert_observation_between_keyframes"));
   EXPECT_EQ(cfg["insert_observation_between_keyframes"].asSequence().size(), 1U);

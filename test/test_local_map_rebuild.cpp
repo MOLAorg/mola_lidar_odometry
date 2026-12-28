@@ -195,23 +195,6 @@ void set_env(const std::string & name, const std::string & value)
   ::setenv(name.c_str(), value.c_str(), 1);
 }
 
-mp2p_icp::metric_map_t save_local_map(mola::LidarOdometry & lo)
-{
-  // map_save() waits for the request to run in spinOnce():
-  const auto base = mrpt::system::getTempFileName();
-  auto saving = std::async(std::launch::async, [&]() { return lo.map_save(base); });
-  while (saving.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
-    lo.spinOnce();
-  }
-  const auto ret = saving.get();
-  EXPECT_TRUE(ret.success) << ret.error_message;
-  mp2p_icp::metric_map_t mm;
-  EXPECT_TRUE(mm.load_from_file(base + ".mm"));
-  mrpt::system::deleteFile(base + ".mm");
-  mrpt::system::deleteFile(base + ".simplemap");
-  return mm;
-}
-
 /// Points of the map within an axis-aligned box.
 std::size_t points_in_box(
   const mp2p_icp::metric_map_t & mm, const mrpt::math::TPoint3D & lo,
@@ -402,6 +385,72 @@ TEST(LocalMapRebuild, RebuildsNdtMapWithoutPoseJump)
     mrpt::system::extractFileDirectory(mrpt::get_env<std::string>("LO_PIPELINE_YAML")) +
     "/lidar3d-ndt.yaml";
   reuses_earlier_visit_without_pose_jump(f, false);
+}
+
+// The lists that act between keyframes start over with the rebuilt map: that of the cells
+// takes the next scan, and that of the point map still none, since there is no IMU.
+TEST(LocalMapRebuild, BetweenKeyframesAfterIt)
+{
+  const auto p0 = CPose3D::FromXYZYawPitchRoll(3.0, 14.0, 0, 0, 0, 0);
+  set_env("MOLA_LO_INITIAL_LOCALIZATION_METHOD", "InitLocalization::FixedPose");
+  set_env("MOLA_INITIAL_X", std::to_string(p0.x()));
+  set_env("MOLA_INITIAL_Y", std::to_string(p0.y()));
+  set_env("MOLA_INITIAL_YAW", "0");
+  set_env("MOLA_MIN_XYZ_BETWEEN_MAP_UPDATES", "1.5");
+  const auto cfg = mola::load_yaml_file(mrpt::get_env<std::string>("LO_PIPELINE_YAML"));
+  ::unsetenv("MOLA_MIN_XYZ_BETWEEN_MAP_UPDATES");
+  if (!cfg.has("insert_observation_between_keyframes_2")) {
+    GTEST_SKIP() << "Nothing between keyframes in this pipeline";
+  }
+  mrpt::random::Randomize(1234);
+
+  auto liodom = mola::LidarOdometry::Create();
+  auto stateEstimator = mola::state_estimation_simple::StateEstimationSimple::Create();
+  auto central = std::make_shared<mola::MockCentralMap>();
+  mola::MinimalModuleContainer moduleContainer = {{liodom, stateEstimator, central}};
+  stateEstimator->initialize(
+    mola::load_yaml_file(mrpt::get_env<std::string>("LO_STATE_ESTIM_YAML")));
+  liodom->setMinLoggingLevel(mrpt::system::LVL_WARN);
+  liodom->initialize(cfg);
+  liodom->params_.simplemap.generate = false;
+  liodom->params_.estimated_trajectory.output_file.clear();
+
+  const auto world = unique_hall();
+  int next = 0;
+  const auto drive = [&](int scans) {
+    for (int i = 0; i < scans; i++, next++) {
+      const auto p = p0 + CPose3D::FromTranslation(0.2 * next, 0, 0);
+      liodom->onNewObservation(odometry(mrpt::poses::CPose2D(p), 0.1 * next));
+      liodom->onNewObservation(scan(world, p, 0.1 * next));
+      wait_idle(*liodom);
+      liodom->spinOnce();
+    }
+  };
+  // The points of the point map, and the scans of the cells:
+  const auto content = [&]() {
+    const auto mm = save_local_map(*liodom);
+    const auto cells = mm.layers.at("cells")->asString();
+    return std::make_pair(
+      mp2p_icp::MapToPointsMap(*mm.layers.at("localmap"))->size(),
+      cells.substr(cells.rfind(" scans=")));
+  };
+
+  // Until shortly after a keyframe:
+  drive(16);
+  central->correct();
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (liodom->localMapRebuildCount() == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  ASSERT_EQ(liodom->localMapRebuildCount(), 1U);
+
+  const auto rebuilt = content();
+  drive(1);
+  const auto first = content();
+  EXPECT_EQ(first.first, rebuilt.first);
+  EXPECT_NE(first.second, rebuilt.second);
+  drive(2);
+  EXPECT_EQ(content(), first);
 }
 
 #else

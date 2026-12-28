@@ -214,11 +214,14 @@ void LidarOdometry::updatePipelineDynamicVariables(const mrpt::Clock::time_point
 
   state_.parameter_source.updateVariable("ICP_ITERATION", 0);
 
-  const auto ensureVarIsDefined = [&](const std::string & varName) {
+  const auto ensureVarIsDefined = [&](const std::string & varName, double value = 0) {
     if (!state_.parameter_source.hasVariable(varName)) {
-      state_.parameter_source.updateVariable(varName, 0);
+      state_.parameter_source.updateVariable(varName, value);
     }
   };
+
+  // Updated in preprocessScan(), once each scan is de-skewed:
+  ensureVarIsDefined("DESKEW_WITHOUT_IMU", 1);
 
   // For stats generation in CSV
   ensureVarIsDefined("icp_iterations");
