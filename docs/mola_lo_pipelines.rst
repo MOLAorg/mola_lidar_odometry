@@ -1357,7 +1357,7 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
 
 - ``MOLA_INCREMENTAL_MAP_RESERVE_POINTS`` (Default: ``8000000``): Room reserved for this many points. If the map
   outgrows it, all its buffers are copied in one insertion, a stop of more than 100 ms with 2 million points. The
-  memory is only taken as it is used, so a large value costs address space only, some 80 bytes per point. Reduce it if
+  memory is only taken as it is used, so a large value costs address space only, some 120 bytes per point. Reduce it if
   the address space or the committed memory of the process is limited (e.g. ``ulimit -v``, or
   ``vm.overcommit_memory=2``). With ``ASYNC_REBUILD`` enabled this also prevents the mapping thread from ever having to
   wait for the background worker, which it must do before the point buffers can be reallocated.
@@ -1373,6 +1373,16 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
   grows much denser than the scan decimation, and matching, rebuild and memory costs grow with revisits rather than
   with the area covered. The default was accuracy-neutral on average over 36 sequences of 6 datasets, with ~20%
   less CPU and about half the memory; larger values save more but start to hurt accuracy on some sequences.
+
+- ``MOLA_LOCALMAP_JOINT_PAIR_DIRECTION`` (Default: ``true``): The direction along which a pair of points holds the
+  pose is the normal of the plane that best fits the neighbors of both points together, each side counting as much
+  as its own flatness allows. With ``false`` it is that of the sum of the covariances of both points, as in GICP:
+  halfway between their normals, even if one of them is much worse known. It applies to the local map and to the scan.
+
+- ``MOLA_LOCALMAP_NEW_SURFACE_PATH`` (Default: ``0.22`` [m]): Path that the sensor must travel, since a surface first
+  appeared, for its points to count as any other in the registration; ``0`` disables it. What has just appeared was
+  placed with the last poses, and it may be moving along with the sensor, like a person walking next to it, so it says
+  little about the motion. Such pairs only count by their excess over the others, hence fully if there is nothing else.
 
 
 GICP local map parameters
