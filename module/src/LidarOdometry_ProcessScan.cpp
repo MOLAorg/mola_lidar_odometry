@@ -302,6 +302,20 @@ bool hasPointTimes(const mp2p_icp::metric_map_t & m, const std::string & layerNa
          std::any_of(ts->begin(), ts->end(), [ts](float t) { return t != ts->front(); });
 }
 
+/// Whether the de-skew stage of a pipeline, if any, uses an IMU-based method.
+bool deskewsWithImu(const mp2p_icp_filters::FilterPipeline & pipeline)
+{
+  for (const auto & stage : pipeline) {
+    auto deskew = std::dynamic_pointer_cast<mp2p_icp_filters::FilterDeskew>(stage);
+    if (!deskew) {
+      continue;
+    }
+    return deskew->method != mp2p_icp_filters::MotionCompensationMethod::None &&
+           deskew->method != mp2p_icp_filters::MotionCompensationMethod::Linear;
+  }
+  return false;
+}
+
 /// Whether a pipeline merges scans into a layer that keeps each one as a keyframe.
 bool feedsKeyframeMap(
   const mp2p_icp_filters::FilterPipeline & pipeline, const mp2p_icp::metric_map_t & m)
@@ -327,22 +341,9 @@ bool LidarOdometry::isPipelineUsingIMU_locked() const
     return *state_.isPipelinesUsingIMU;
   }
 
-  const auto hasDeskewStage = [](const mp2p_icp_filters::FilterPipeline & pipeline) {
-    for (const auto & stage : pipeline) {
-      auto deskew = std::dynamic_pointer_cast<mp2p_icp_filters::FilterDeskew>(stage);
-      if (!deskew) {
-        continue;
-      }
-      // It's deskew: we need IMU if using IMU-based methods:
-      return deskew->method != mp2p_icp_filters::MotionCompensationMethod::None &&
-             deskew->method != mp2p_icp_filters::MotionCompensationMethod::Linear;
-    }
-    return false;
-  };
-
   state_.isPipelinesUsingIMU =
-    hasDeskewStage(state_.pc_filter1) || hasDeskewStage(state_.pc_filter2) ||
-    hasDeskewStage(state_.pc_filter3) || hasDeskewStage(state_.pc_deskew);
+    deskewsWithImu(state_.pc_filter1) || deskewsWithImu(state_.pc_filter2) ||
+    deskewsWithImu(state_.pc_filter3) || deskewsWithImu(state_.pc_deskew);
 
   return *state_.isPipelinesUsingIMU;
 }
@@ -1923,6 +1924,9 @@ void LidarOdometry::processLidarScan(  // NOLINT
         bkDecider.insert(lidarPoseInWorld, obsTimestamp);
         continue;
       }
+      if (state_.obs2map_merge_between_keyframes.at(i).empty()) {
+        continue;
+      }
       if (feedsKeyframeMap(state_.obs2map_merge_between_keyframes.at(i), *state_.local_map)) {
         MRPT_LOG_ONCE_INFO(
           "Nothing is inserted between keyframes into a mola::KeyframePointCloudMap, since each "
@@ -2249,8 +2253,11 @@ std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
   // Scans taken while turning are less reliable if not de-skewed with an IMU, so
   // a pipeline may feed the map less often with them:
   {
+    // The final pass is only for the keyframes:
+    const bool usesImu = deskewsWithImu(state_.pc_deskew) || deskewsWithImu(state_.pc_filter1) ||
+                         deskewsWithImu(state_.pc_filter2);
     const bool deskewedWithImu =
-      isPipelineUsingIMU_locked() && !motionNotFound && hasPointTimes(observationRawForViz, "raw");
+      usesImu && !motionNotFound && hasPointTimes(observationRawForViz, "raw");
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
     state_.parameter_source.updateVariable("DESKEW_WITHOUT_IMU", deskewedWithImu ? 0 : 1);
     state_.parameter_source.realize();

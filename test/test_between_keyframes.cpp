@@ -234,7 +234,8 @@ TEST(BetweenKeyframes, EachLayerFollowsItsOwnRule)
 
 TEST(BetweenKeyframes, WithoutTheListOfThePointMap)
 {
-  const auto states = Vehicle({{"MOLA_CELLS_FEED", "between"}}).drive(NUM_SCANS);
+  const Env env = {{"MOLA_CELLS_FEED", "between"}};
+  const auto states = Vehicle(env).drive(NUM_SCANS);
   EXPECT_EQ(growth(states, &MapState::numPoints), KEYFRAMES);
   EXPECT_EQ(growth(states, &MapState::cellScans), CELL_SCANS);
 }
@@ -246,8 +247,8 @@ TEST(BetweenKeyframes, OnlyTheHolesOfThePointMap)
     GTEST_SKIP() << "Not with this mp2p_icp";
   }
   for (const double distance : {0.11, 0.30}) {
-    const auto states =
-      Vehicle({{"MOLA_POINTS_MIN_DISTANCE_TO_MAP", std::to_string(distance)}}).drive(NUM_SCANS);
+    const Env env = {{"MOLA_POINTS_MIN_DISTANCE_TO_MAP", std::to_string(distance)}};
+    const auto states = Vehicle(env).drive(NUM_SCANS);
     std::size_t added = 0;
     for (int i = 1; i < NUM_SCANS; i++) {
       const auto & before = *states[i - 1].points;
@@ -288,7 +289,8 @@ TEST(BetweenKeyframes, OnlyScansDeskewedWithImu)
     const auto traces = mrpt::system::getTempFileName() + "_traces.csv";
     std::vector<MapState> states;
     {
-      Vehicle v({{"MOLA_DESKEW_METHOD", "MotionCompensationMethod::" + c.method}}, traces);
+      const Env env = {{"MOLA_DESKEW_METHOD", "MotionCompensationMethod::" + c.method}};
+      Vehicle v(env, traces);
       states = v.drive(NUM_SCANS, c.pointTimes ? 0.02f : 0.0f);
     }
     EXPECT_EQ(growth(states, &MapState::numPoints), withImu ? point_map_scans() : KEYFRAMES);
@@ -352,7 +354,8 @@ TEST(BetweenKeyframes, OnlyWhenAKeyframeCould)
 TEST(BetweenKeyframes, FrozenMap)
 {
   constexpr int FROZEN = 10;
-  Vehicle v({{"MOLA_LO_INIT_MAP_FREEZE_STEPS", std::to_string(FROZEN)}});
+  const Env env = {{"MOLA_LO_INIT_MAP_FREEZE_STEPS", std::to_string(FROZEN)}};
+  Vehicle v(env);
   const auto states = v.drive(FROZEN + 5);
   EXPECT_EQ(states[FROZEN].numPoints, states[0].numPoints);
   EXPECT_EQ(states[FROZEN].cellScans, states[0].cellScans);
