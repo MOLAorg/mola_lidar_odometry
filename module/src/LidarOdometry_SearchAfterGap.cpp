@@ -37,11 +37,20 @@ namespace
 using mrpt::math::TPose3D;
 using mrpt::math::TVector3D;
 
+/// The points of a layer or, without a layer of that name, those of the first one that has any.
 const mrpt::maps::CPointsMap * points_of_layer(
   const mp2p_icp::metric_map_t & m, const std::string & layer)
 {
-  const auto it = m.layers.find(layer);
-  return it != m.layers.end() ? mrpt::maps::asPointsMap(*it->second) : nullptr;
+  if (const auto it = m.layers.find(layer); it != m.layers.end()) {
+    return mrpt::maps::asPointsMap(*it->second);
+  }
+  for (const auto & [name, anyLayer] : m.layers) {
+    const auto * points = mrpt::maps::asPointsMap(*anyLayer);
+    if (points && !points->empty()) {
+      return points;
+    }
+  }
+  return nullptr;
 }
 #if defined(MOLA_RELOCALIZATION_HAS_SCAN_SEARCH)
 /// What is known of the pose of a scan after a gap
@@ -151,8 +160,13 @@ std::optional<mrpt::math::TPose3D> LidarOdometry::searchPoseAfterGap(
     constexpr double TILT_MIN_CHANGE_DEG = 3.0;  // to try both
     constexpr double TILT_MAX_ERROR_DEG = 10.0;  // of the accelerometer, in motion
 
-    const bool wrongClock = params_.gyro_rotation_prior.enabled &&
-                            gyroRotationPriorVerdict() == GyroClockCheck::Verdict::WrongClock;
+    // Until the clocks are checked, not if a delay between them could exceed the margin:
+    const auto verdict = params_.gyro_rotation_prior.enabled ? gyroRotationPriorVerdict()
+                                                             : GyroClockCheck::Verdict::SharedClock;
+    const bool wrongClock =
+      verdict == GyroClockCheck::Verdict::WrongClock ||
+      (verdict == GyroClockCheck::Verdict::Undecided &&
+       gyroRotationDependsOnClock(tLast, scanTime, mrpt::DEG2RAD(MARGIN_YAW_DEG)));
 
     auto lckImu = mrpt::lockHelper(imu_state_mtx_);
     const auto R0 = gyroAttitudeAtLocked(tLast, state_.gyro_attitude);

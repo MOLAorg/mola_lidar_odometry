@@ -858,12 +858,11 @@ void LidarOdometry::processLidarScan(  // NOLINT
     state_.last_lidar_sensor_poses[o->sensorLabel] = sp;
   }
 
-  // Stage 1: points, de-skew and filters:
-  std::optional<PreprocessedScan> preprocessed = preprocessScan(*obs, sf);
-  if (!preprocessed) {
-    // A scan dropped here was never registered: with a single LiDAR, the last
-    // registered one stays the reference of min_time_between_scans, so a
-    // dropped scan does not stretch the gap between registrations.
+  // For the scans dropped from here on, without being registered:
+  const auto onScanDropped = [&]() {
+    // With a single LiDAR, the last registered scan stays the reference of
+    // min_time_between_scans, so a dropped one does not stretch the gap
+    // between registrations.
     if (sf.size() == 1) {
       if (last_obs_tim) {
         state_.last_obs_tim_by_label[obs->sensorLabel] = *last_obs_tim;
@@ -874,6 +873,12 @@ void LidarOdometry::processLidarScan(  // NOLINT
     if (params_.adaptive_decimation.enabled) {
       state_.adaptive_decimation.onScanDropped();
     }
+  };
+
+  // Stage 1: points, de-skew and filters:
+  std::optional<PreprocessedScan> preprocessed = preprocessScan(*obs, sf);
+  if (!preprocessed) {
+    onScanDropped();
     return;
   }
   // The stages below read and update these:
@@ -991,6 +996,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
       gapToSearch = gapToSearchAfter(mrpt::Clock::toDouble(scan_ref_time));
     }
     if (isPartialScanAfterGap(*observation, gapToSearch.has_value())) {
+      onScanDropped();
       return;
     }
   }
@@ -1117,15 +1123,14 @@ void LidarOdometry::processLidarScan(  // NOLINT
     in.align_kind = hasMotionModel ? AlignKind::RegularOdometry : AlignKind::NoMotionModel;
 
     // After a gap, the scan may be too far from that guess to converge:
+    bool poseWasSearched = false;
     if (gapToSearch) {
       const ProfilerEntry tleSearch(profiler_, "onLidar.2d.search_after_gap");
       const auto found =
         searchPoseAfterGap(*observation, mrpt::Clock::toDouble(scan_ref_time), *gapToSearch);
       if (found) {
         in.init_guess_local_wrt_global = *found;
-        // The estimator knows nothing of the motion in the gap: do not let it join both sides.
-        resetNavStateMotion();
-        restartPlausibilityCheck();
+        poseWasSearched = true;
       }
     }
 
@@ -1622,6 +1627,12 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
     if (icpIsGood) {
       // Good ICP, update state estimation filter with new data from ICP:
+
+      if (poseWasSearched) {
+        // The estimator knows nothing of the motion in the gap: do not let it join both sides.
+        resetNavStateMotion();
+        restartPlausibilityCheck();
+      }
 
       // Skip during post-relocalization, except its last step (unless it is
       // also the first one): the next scan already takes its initial guess

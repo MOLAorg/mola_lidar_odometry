@@ -484,12 +484,13 @@ searched in the local map before its registration (`searchPoseAfterGap()`, in
 grid of poses (`mola::search_scan_in_map()`), registration from the best
 places and from the likely poses, and refinement and selection as in the
 initial search, with the same ICP instances. The result only replaces the
-initial guess of the regular registration, and the motion of the state
-estimator is reset (`resetNavStateMotion()`), so that it does not join both
-sides of the gap. Places that need a large change of speed are penalized,
+initial guess of the regular registration and, if that one is accepted, the
+motion of the state estimator is reset (`resetNavStateMotion()`), so that it
+does not join both sides of the gap. Places that need a large change of speed are penalized,
 and if none fits well the start is that of the same motion as before.
 The attitude over the gap comes from the gyroscope if its readings go on (so
-with this option they are kept for up to 30 s without scans), else roll and
+with this option they are kept for up to 30 s without scans) and its clock is
+the one of the LiDAR, or does not matter much for that motion, else roll and
 pitch come from the accelerometer and yaw is searched. Partial scans right
 after the gap are skipped, at most three in a row. It needs
 `MOLA_RELOCALIZATION_HAS_SCAN_SEARCH` (refused at initialization otherwise).

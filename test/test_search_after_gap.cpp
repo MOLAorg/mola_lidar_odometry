@@ -55,7 +55,9 @@ struct Scenario
   bool searchAfterGap = true;
   bool withGap = true;
   bool withImu = false;          //!< its readings do not stop in the gap
+  double imuDelay = 0;           //!< [s] of its readings
   int partialScansAfterGap = 0;  //!< with only a sector of the points
+  bool nameOfLayer = true;       //!< if false, the pipeline does not tell which layer to use
   double maxHalfWidthXY = 50.0;
 };
 
@@ -65,7 +67,8 @@ mrpt::obs::CObservationIMU::Ptr gyro_and_accelerometer(const Scenario & sc, doub
 {
   auto & rng = mrpt::random::getRandomGenerator();
   constexpr double H = 1e-3;
-  const double rate = mrpt::math::wrapToPi(sc.path(t + H).yaw - sc.path(t - H).yaw) / (2 * H);
+  const double tm = t - sc.imuDelay;
+  const double rate = mrpt::math::wrapToPi(sc.path(tm + H).yaw - sc.path(tm - H).yaw) / (2 * H);
 
   auto obs = mrpt::obs::CObservationIMU::Create();
   obs->sensorLabel = "imu";
@@ -105,6 +108,9 @@ Path run(const Scenario & sc)
   liodom->params_.estimated_trajectory.output_file.clear();
   liodom->params_.lidar_sensor_labels.assign(1, std::regex("lidar"));
   liodom->params_.imu_sensor_label = std::regex("imu");
+  if (!sc.nameOfLayer) {
+    liodom->params_.observation_radius_layer.clear();
+  }
 
   stateEstimator->setMinLoggingLevel(mrpt::system::LVL_WARN);
   stateEstimator->initialize(
@@ -159,7 +165,10 @@ struct Error
 
 Error error_at_end(const Scenario & sc, const Path & path)
 {
-  EXPECT_FALSE(path.empty());
+  if (path.empty()) {
+    ADD_FAILURE() << "Empty path";
+    return {};
+  }
   const auto & [t, p] = *path.rbegin();
   EXPECT_GT(t, DURATION - 0.25);
   const auto truth = sc.path(t);
@@ -173,6 +182,13 @@ Error error_at_end(const Scenario & sc, const Path & path)
 mrpt::math::TPose3D path_with_turn(double t)
 {
   const double k = std::clamp((t - GAP_START) / (GAP_END - GAP_START), 0.0, 1.0);
+  return {4.0 + 1.0 * t, 14.5, 0, mrpt::DEG2RAD(120.0) * k, 0, 0};
+}
+
+/// The same, but turning faster: the turn ends half a second before the gap does.
+mrpt::math::TPose3D path_with_fast_turn(double t)
+{
+  const double k = std::clamp(t - (GAP_END - 1.5), 0.0, 1.0);
   return {4.0 + 1.0 * t, 14.5, 0, mrpt::DEG2RAD(120.0) * k, 0, 0};
 }
 
@@ -248,6 +264,28 @@ TEST_F(SearchAfterGap, RecoversThePoseWithTheImuGoingOn)
   EXPECT_LT(e.yaw_deg, 1.0);
 }
 
+// The clocks can't be compared before the first turn, which is the one of the gap: when it ends,
+// the readings show only half of it.
+TEST_F(SearchAfterGap, RecoversThePoseWithTheClockOfTheImuNotCheckedYet)
+{
+  auto sc = hall();
+  sc.path = path_with_fast_turn;
+  sc.withImu = true;
+  sc.imuDelay = 1.0;
+  const auto e = error_at_end(sc, run(sc));
+  EXPECT_LT(e.xy, 0.1);
+  EXPECT_LT(e.yaw_deg, 1.0);
+}
+
+TEST_F(SearchAfterGap, RecoversThePoseWithoutTheNameOfTheLayer)
+{
+  auto sc = hall();
+  sc.nameOfLayer = false;
+  const auto e = error_at_end(sc, run(sc));
+  EXPECT_LT(e.xy, 0.1);
+  EXPECT_LT(e.yaw_deg, 1.0);
+}
+
 TEST_F(SearchAfterGap, RecoversThePoseIfItStartsToMoveInTheGap)
 {
   auto sc = hall();
@@ -312,6 +350,7 @@ TEST_F(SearchAfterGap, TooLargeARegionIsNotSearched)
   const auto with = run(sc);
   sc.searchAfterGap = false;
   const auto without = run(sc);
+  ASSERT_FALSE(with.empty());
   ASSERT_EQ(with.size(), without.size());
   EXPECT_EQ(with.rbegin()->second.asTPose(), without.rbegin()->second.asTPose());
 }
