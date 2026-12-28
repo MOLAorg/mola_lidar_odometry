@@ -635,6 +635,12 @@ Incoming LiDAR scans reach a single worker thread (`worker_lidar_`) via
 `onNewObservation` -> `sendLidarScanToProcessQueue`
 (`LidarOdometry_SensorCallbacks.cpp`). Two routes:
 
+`onNewObservation` first looks the observation's input roles up in
+`SensorLabelCache` (filled from the parameters at `initialize()`), so each
+sensor label is matched against the IMU/attitude-IMU/GNSS/LiDAR regexes once
+instead of on every reading, then hands the observation to each matching
+input.
+
 - **No IMU received (yet):** the scan is ready immediately and goes straight to
   `submitReadyLidarScanToWorker()`.
 - **With IMU:** the scan is parked on `worker_lidar_wait_for_imu_list_` until IMU

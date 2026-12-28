@@ -129,47 +129,39 @@ void LidarOdometry::onNewObservation(const CObservation::ConstPtr & o)
     }
   }
 
-  // Is it an IMU obs?
-  if (
-    params_.imu_sensor_label &&
-    std::regex_match(o->sensorLabel, params_.imu_sensor_label.value())) {
-    // Yes, it's an IMU obs. Handled inline, not on a worker: onIMU() only
-    // buffers the reading, and doing so in the caller's thread is what keeps
-    // the buffer contents (and hence which scans are ready to run) a function
-    // of the input sequence alone. The costly part of using an IMU reading
-    // happens later, on the LiDAR worker thread, in consumePendingImu().
+  // Which inputs this observation feeds, from the label. The first lookup of a
+  // label matches it against the regexes; later ones are cached.
+  const SensorLabelCache::Roles roles = sensor_label_cache_.roles(o->sensorLabel);
+
+  // Is it an IMU obs? Handled inline, not on a worker: onIMU() only buffers the
+  // reading, and doing so in the caller's thread is what keeps the buffer
+  // contents (and hence which scans are ready to run) a function of the input
+  // sequence alone. The costly part of using an IMU reading happens later, on
+  // the LiDAR worker thread, in consumePendingImu().
+  if (roles.imu) {
     onIMU(o);
   }
 
   // Is it the IMU whose readings are only stored in simplemap keyframes
   // (absolute attitude for geo-referencing)? Inline, it only buffers.
-  if (
-    params_.attitude_imu_sensor_label &&
-    std::regex_match(o->sensorLabel, params_.attitude_imu_sensor_label.value())) {
+  if (roles.attitude_imu) {
     onAttitudeIMU(o);
   }
 
   // Is it the odometry source for de-skew velocities? Inline, for the same
   // reason as the IMU above.
-  if (
-    params_.deskew_odometry_sensor_label &&
-    o->sensorLabel == params_.deskew_odometry_sensor_label.value()) {
+  if (roles.deskew_odometry) {
     onDeskewOdometry(o);
   }
 
   // Is it the odometry source for the vehicle motion during a global search?
   // Inline, for the same reason as the IMU above.
-  if (
-    params_.initial_localization.global_search.enabled &&
-    !params_.initial_localization.global_search.motion_odometry_sensor_label.empty() &&
-    o->sensorLabel == params_.initial_localization.global_search.motion_odometry_sensor_label) {
+  if (roles.global_search_odometry) {
     onGlobalSearchOdometry(o);
   }
 
   // Is it GNSS? Inline, for the same reason as the IMU above: it only buffers.
-  if (
-    params_.gnss_sensor_label &&
-    std::regex_match(o->sensorLabel, params_.gnss_sensor_label.value())) {
+  if (roles.gnss) {
     onGPS(o);
   }
 
@@ -181,15 +173,8 @@ void LidarOdometry::onNewObservation(const CObservation::ConstPtr & o)
   }
 
   // Is it a LIDAR obs?
-  for (const auto & re : params_.lidar_sensor_labels) {
-    if (!std::regex_match(o->sensorLabel, re)) {
-      continue;
-    }
-
-    // Yes, it's a LIDAR obs:
+  if (roles.lidar) {
     sendLidarScanToProcessQueue(o);
-
-    break;  // do not keep processing the list
   }
 
   MRPT_TRY_END

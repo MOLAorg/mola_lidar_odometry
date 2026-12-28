@@ -64,6 +64,7 @@
 #include <mola_lidar_odometry/RayCorrection.h>
 #include <mola_lidar_odometry/RayCorrectionSizer.h>
 #include <mola_lidar_odometry/RayCorrectionTracker.h>
+#include <mola_lidar_odometry/SensorLabelCache.h>
 
 // MP2P_ICP
 #include <mp2p_icp/ICP.h>
@@ -1344,6 +1345,10 @@ public:
 
   /** Algorithm parameters */
   Parameters params_;
+
+  /** Which input roles each sensor label has, keyed by the label and filled
+   *  from the parameters at initialize(). */
+  SensorLabelCache sensor_label_cache_;
 
   /** True while a LiDAR scan is queued or being processed. Scans held back
    *  waiting for IMU data do not count: see flushPendingLidarScans(). */

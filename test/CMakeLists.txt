@@ -58,6 +58,9 @@ target_link_libraries(test_adaptive_decimation mola::mola_lidar_odometry)
 ament_add_gtest(test_point_time_outlier_filter test_point_time_outlier_filter.cpp)
 target_link_libraries(test_point_time_outlier_filter mola::mola_lidar_odometry)
 
+ament_add_gtest(test_sensor_label_cache test_sensor_label_cache.cpp)
+target_link_libraries(test_sensor_label_cache mola::mola_lidar_odometry)
+
 # Every shipped pipeline, with its blocks, must resolve to a complete config:
 ament_add_gtest(test_pipelines_load test_pipelines_load.cpp
   ENV LO_PIPELINES_DIR=${mola_lidar_odometry_SOURCE_DIR}/pipelines

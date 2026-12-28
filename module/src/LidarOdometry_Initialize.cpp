@@ -772,6 +772,21 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     updateStatusSnapshot();
   }
 
+  // Classify each sensor label once, from the parameters just loaded, instead
+  // of matching the label regexes again for every incoming observation:
+  {
+    SensorLabelCache::Patterns patterns;
+    patterns.lidar = params_.lidar_sensor_labels;
+    patterns.imu = params_.imu_sensor_label;
+    patterns.attitude_imu = params_.attitude_imu_sensor_label;
+    patterns.gnss = params_.gnss_sensor_label;
+    patterns.deskew_odometry = params_.deskew_odometry_sensor_label;
+    patterns.global_search_odometry =
+      params_.initial_localization.global_search.motion_odometry_sensor_label;
+    patterns.global_search_enabled = params_.initial_localization.global_search.enabled;
+    sensor_label_cache_.configure(std::move(patterns));
+  }
+
   // end of initialization:
   {
     auto lckStateFlags = mrpt::lockHelper(state_flags_mtx_);
