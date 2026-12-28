@@ -1608,7 +1608,7 @@ Initial localization
 - ``MOLA_LO_SEARCH_AFTER_GAP_SPEED_CHANGE``, ``MOLA_LO_SEARCH_AFTER_GAP_MAX_YAW_RATE`` (Default: ``1.0`` [m/s],
   ``60.0`` [deg/s]): What the platform may do during the gap, for the size of the searched region: it covers from
   standing still to 1.5 times the motion before the gap, plus this change of speed. If the gyroscope went on during
-  the gap, the yaw is taken from it, instead.
+  the gap, and its rotation is in use (``MOLA_GYRO_ROTATION_PRIOR``), the yaw is taken from it, instead.
 
 - ``MOLA_LO_SEARCH_AFTER_GAP_MAX_XY`` (Default: ``50.0`` [m]): If the half-width of that region is larger than this
   (a long gap), there is no search.

@@ -160,9 +160,9 @@ std::optional<mrpt::math::TPose3D> LidarOdometry::searchPoseAfterGap(
     constexpr double TILT_MIN_CHANGE_DEG = 3.0;  // to try both
     constexpr double TILT_MAX_ERROR_DEG = 10.0;  // of the accelerometer, in motion
 
-    // Until the clocks are checked, not if a delay between them could exceed the margin:
-    const auto verdict = params_.gyro_rotation_prior.enabled ? gyroRotationPriorVerdict()
-                                                             : GyroClockCheck::Verdict::SharedClock;
+    // (WrongClock also if gyro_rotation_prior is disabled.) Until the clocks are checked, not if a
+    // delay between them could exceed the margin:
+    const auto verdict = gyroRotationPriorVerdict();
     const bool wrongClock =
       verdict == GyroClockCheck::Verdict::WrongClock ||
       (verdict == GyroClockCheck::Verdict::Undecided &&

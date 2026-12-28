@@ -1123,14 +1123,14 @@ void LidarOdometry::processLidarScan(  // NOLINT
     in.align_kind = hasMotionModel ? AlignKind::RegularOdometry : AlignKind::NoMotionModel;
 
     // After a gap, the scan may be too far from that guess to converge:
-    bool poseWasSearched = false;
+    bool startsAfterGap = false;
     if (gapToSearch) {
       const ProfilerEntry tleSearch(profiler_, "onLidar.2d.search_after_gap");
       const auto found =
         searchPoseAfterGap(*observation, mrpt::Clock::toDouble(scan_ref_time), *gapToSearch);
       if (found) {
         in.init_guess_local_wrt_global = *found;
-        poseWasSearched = true;
+        startsAfterGap = true;
       }
     }
 
@@ -1628,8 +1628,9 @@ void LidarOdometry::processLidarScan(  // NOLINT
     if (icpIsGood) {
       // Good ICP, update state estimation filter with new data from ICP:
 
-      if (poseWasSearched) {
-        // The estimator knows nothing of the motion in the gap: do not let it join both sides.
+      if (startsAfterGap) {
+        // The estimator knows nothing of the motion in the gap: do not let it join both sides,
+        // whether the start of the registration was a place found in the map or not.
         resetNavStateMotion();
         restartPlausibilityCheck();
       }
