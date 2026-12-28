@@ -1311,8 +1311,9 @@ ICP settings
 
 - ``MOLA_ICP_COV_MAX_PAIR_SIGMA`` (Default: ``1.4142`` [m]; GICP pipelines only): Upper bound of the sigma of each
   pairing in the ``Censi3D`` method, ``0`` for none. That method weighs all the pairings alike, so those with a
-  negligible weight, as with ``MOLA_LOCALMAP_NEW_SURFACE_PATH``, would otherwise add their huge variance to the
-  covariance of the registration: do not disable both. The default is the sigma of a regular pairing within its plane.
+  negligible weight would otherwise add their huge variance to the covariance of the registration. Do not set it to
+  ``0`` unless ``MOLA_LOCALMAP_NEW_SURFACE_PATH`` is ``0`` too. The default is the sigma of a regular pairing within its
+  plane. In ``lidar3d-cells.yaml`` it is ``0``.
 
 - ``MOLA_ICP_COV_FLOOR_XYZ`` (Default: ``0.001`` [m]; GICP pipeline only): Floor on the XYZ diagonal of the output
   covariance, to keep downstream filters numerically stable.
