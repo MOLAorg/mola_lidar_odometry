@@ -27,6 +27,7 @@
 // mp2p_icp:
 #include <mp2p_icp/optimal_tf_gauss_newton.h>
 #include <mp2p_icp_filters/FilterDeskew.h>
+#include <mp2p_icp_filters/FilterMerge.h>
 #if __has_include(<mp2p_icp/keyframe_metadata.h>)
 #include <mp2p_icp/keyframe_metadata.h>
 #endif
@@ -62,6 +63,7 @@
 #include <mutex>
 #include <ostream>
 #include <string>
+#include <string_view>
 
 namespace mola
 {
@@ -287,6 +289,29 @@ std::string yamlVectorString(const std::string & s)
 #else
   return "'" + s + "'";
 #endif
+}
+
+/// Whether the points of a layer have times, and not all of them the same one.
+/// A cloud without them is not de-skewed.
+bool hasPointTimes(const mp2p_icp::metric_map_t & m, const std::string & layerName)
+{
+  const auto it = m.layers.find(layerName);
+  const auto * pts = it != m.layers.end() ? mp2p_icp::MapToPointsMap(*it->second) : nullptr;
+  const auto * ts = pts != nullptr ? pts->getPointsBufferRef_float_field("t") : nullptr;
+  return ts != nullptr &&
+         std::any_of(ts->begin(), ts->end(), [ts](float t) { return t != ts->front(); });
+}
+
+/// Whether a pipeline merges scans into a layer that keeps each one as a keyframe.
+bool feedsKeyframeMap(
+  const mp2p_icp_filters::FilterPipeline & pipeline, const mp2p_icp::metric_map_t & m)
+{
+  return std::any_of(pipeline.begin(), pipeline.end(), [&m](const auto & filter) {
+    const auto merge = std::dynamic_pointer_cast<mp2p_icp_filters::FilterMerge>(filter);
+    const auto it = merge ? m.layers.find(merge->params.target_layer) : m.layers.end();
+    return it != m.layers.end() && it->second->GetRuntimeClass()->className ==
+                                     std::string_view("mola::KeyframePointCloudMap");
+  });
 }
 }  // namespace
 
@@ -570,8 +595,8 @@ void LidarOdometry::applyMapFrameRelevel()
   if (state_.kf_decider_local_map) {
     state_.kf_decider_local_map->transform_left_multiply(b);
   }
-  if (state_.kf_decider_between_keyframes) {
-    state_.kf_decider_between_keyframes->transform_left_multiply(b);
+  for (auto & decider : state_.kf_decider_between_keyframes) {
+    decider.transform_left_multiply(b);
   }
   if (state_.kf_decider_simplemap) {
     state_.kf_decider_simplemap->transform_left_multiply(b);
@@ -900,8 +925,9 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
   // local map: used for LIDAR odometry:
   bool updateLocalMap = false;
-  // Only with insert_observation_between_keyframes: a top-up of some layers.
-  bool updateBetweenKeyframes = false;
+  // Only with insert_observation_between_keyframes: the pipelines that top up
+  // some layers with this scan.
+  std::vector<size_t> updateBetweenKeyframes;
 
   // Simplemap: an optional map to be saved to disk at the end of the mapping
   // session:
@@ -1875,37 +1901,43 @@ void LidarOdometry::processLidarScan(  // NOLINT
         const auto nFinal = state_.kf_decider_local_map->size();
         MRPT_LOG_DEBUG_STREAM("removeAllFartherThan: " << nInit << " => " << nFinal << " KFs");
 
-        if (state_.kf_decider_between_keyframes) {
-          state_.kf_decider_between_keyframes->removeAllFartherThan(
+        for (auto & decider : state_.kf_decider_between_keyframes) {
+          decider.removeAllFartherThan(
             lidarPoseInWorld, params_.local_map_updates.max_distance_to_keep_keyframes);
         }
       }
     }
 
-    // Optional insertions between keyframes, with their own distance policy,
-    // measured against the scans inserted by either pipeline:
-    if (!state_.obs2map_merge_between_keyframes.empty()) {
-      const auto & bkOpts = params_.local_map_updates.between_keyframes.value();
-      if (!state_.kf_decider_between_keyframes) {
-        state_.kf_decider_between_keyframes.emplace(bkOpts);
+    // Optional insertions between keyframes, each pipeline with its own
+    // distance policy, measured against the keyframes and its own scans:
+    const auto & bkAllOpts = params_.local_map_updates.between_keyframes;
+    if (state_.kf_decider_between_keyframes.empty()) {
+      for (const auto & opts : bkAllOpts) {
+        state_.kf_decider_between_keyframes.emplace_back(opts);
       }
-      auto & bkDecider = *state_.kf_decider_between_keyframes;
+    }
+    for (size_t i = 0; i < state_.obs2map_merge_between_keyframes.size(); i++) {
+      const auto & bkOpts = bkAllOpts.at(i);
+      auto & bkDecider = state_.kf_decider_between_keyframes.at(i);
       if (updateLocalMap) {
         bkDecider.insert(lidarPoseInWorld, obsTimestamp);
-      } else {
-        // The keyframe conditions, with the other distance test:
-        // clang-format off
-        updateBetweenKeyframes =
-          (icpIsGood &&
-           params_.local_map_updates.enabled &&
-           hasMotionModel &&
-           !mapFrozenPostReloc &&
-           bkDecider.check(bkOpts, lidarPoseInWorld, obsTimestamp).create
-           );
-        // clang-format on
-        if (updateBetweenKeyframes) {
-          bkDecider.insert(lidarPoseInWorld, obsTimestamp);
-        }
+        continue;
+      }
+      if (feedsKeyframeMap(state_.obs2map_merge_between_keyframes.at(i), *state_.local_map)) {
+        MRPT_LOG_ONCE_INFO(
+          "Nothing is inserted between keyframes into a mola::KeyframePointCloudMap, since each "
+          "insertion would be one more keyframe.");
+        continue;
+      }
+      // The keyframe conditions, with the other distance test. An empty decider
+      // accepts any pose, so the distance that means never is tested apart:
+      if (
+        icpIsGood && params_.local_map_updates.enabled && hasMotionModel && !mapFrozenPostReloc &&
+        bkOpts.min_translation_between_keyframes <
+          Parameters::MapUpdateOptions::NEVER_BETWEEN_KEYFRAMES &&
+        bkDecider.check(bkOpts, lidarPoseInWorld, obsTimestamp).create) {
+        bkDecider.insert(lidarPoseInWorld, obsTimestamp);
+        updateBetweenKeyframes.push_back(i);
       }
     }
 
@@ -1966,7 +1998,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
   if (restartFromScratch) {
     restartLocalMapFromScratch();
     updateLocalMap = false;
-    updateBetweenKeyframes = false;
+    updateBetweenKeyframes.clear();
   }
 
   if (recoverFromStallNow || restartUnreliableStart) {
@@ -1979,14 +2011,15 @@ void LidarOdometry::processLidarScan(  // NOLINT
       restartLocalMapAtLastPose();
     }
     updateLocalMap = false;
-    updateBetweenKeyframes = false;
+    updateBetweenKeyframes.clear();
     updateSimpleMap = false;
   }
 
   // Stage 3: a new keyframe into the local map, or a top-up of some of its
   // layers between keyframes:
-  if (updateBetweenKeyframes) {
-    insertScanIntoLocalMap(sf, *observation, scan_ref_time, state_.obs2map_merge_between_keyframes);
+  for (const size_t i : updateBetweenKeyframes) {
+    insertScanIntoLocalMap(
+      sf, *observation, scan_ref_time, state_.obs2map_merge_between_keyframes.at(i));
   }
   if (updateLocalMap) {
     insertScanIntoLocalMap(sf, *observation, scan_ref_time, state_.obs2map_merge);
@@ -2208,8 +2241,19 @@ std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
   }
 
   // Counted here because the warning of the filter is throttled:
-  if (cloudsWithoutDeskew_locked() > withoutDeskewBefore) {
+  const bool motionNotFound = cloudsWithoutDeskew_locked() > withoutDeskewBefore;
+  if (motionNotFound) {
     state_.scans_without_deskew++;
+  }
+
+  // Scans taken while turning are less reliable if not de-skewed with an IMU, so
+  // a pipeline may feed the map less often with them:
+  {
+    const bool deskewedWithImu =
+      isPipelineUsingIMU_locked() && !motionNotFound && hasPointTimes(observationRawForViz, "raw");
+    auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+    state_.parameter_source.updateVariable("DESKEW_WITHOUT_IMU", deskewedWithImu ? 0 : 1);
+    state_.parameter_source.realize();
   }
 
   // Update sensor max range from the obs map layers:
@@ -2816,7 +2860,7 @@ void LidarOdometry::restartLocalMapAtLastPose()
                           ? state_.last_lidar_pose.mean
                           : state_.last_registered_lidar_pose.value_or(state_.last_lidar_pose.mean);
   state_.kf_decider_local_map.reset();
-  state_.kf_decider_between_keyframes.reset();
+  state_.kf_decider_between_keyframes.clear();
 
   // The estimator may hold a diverged state. The trajectory goes on in the
   // same frame, so an estimator that can keep its frames does:

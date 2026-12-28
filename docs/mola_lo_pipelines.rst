@@ -1153,7 +1153,10 @@ Local map update
   A pipeline file can also feed some layers between keyframes (e.g. a map of cell statistics, whose update is cheap):
   an ``insert_observation_between_keyframes`` filter list, in the format of ``insert_observation_into_local_map``,
   with its own distance policy in ``params.local_map_updates.between_keyframes`` (the same keys), measured against
-  the scans inserted by either list.
+  the keyframes and the scans inserted by that list. More lists take consecutive numbers
+  (``insert_observation_between_keyframes_2`` with ``between_keyframes_2``, and so on), each with its own policy; a
+  gap in the numbers is an error. A list never acts while its ``min_translation_between_keyframes`` is ``1e6`` or more,
+  whatever the rotation, nor if it feeds a ``mola::KeyframePointCloudMap``, where each insertion is a keyframe.
 
 - ``MOLA_LOCAL_MAP_MAX_SIZE`` (In meters; default: heuristic formula, see YAML file): Parts of the local metric map farther
   away than this distance, measured from the current robot pose, will be removed. This saves memory and avoids

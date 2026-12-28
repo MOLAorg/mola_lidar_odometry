@@ -28,6 +28,8 @@
 // MRPT:
 #include <mrpt/system/string_utils.h>
 
+#include <algorithm>
+
 namespace mola
 {
 
@@ -481,12 +483,31 @@ void LidarOdometry::Parameters::MapUpdateOptions::initialize(const Yaml & cfg, P
 
   YAML_LOAD_OPT(load_map_after_gui_init, bool);
 
-  between_keyframes.reset();
-  if (cfg.has("between_keyframes") && !cfg["between_keyframes"].isNullNode()) {
+  between_keyframes.clear();
+  for (const auto & key : numberedKeys(cfg, "between_keyframes")) {
     parent.load_keyframe_policy(
-      between_keyframes.emplace(), cfg["between_keyframes"], "local_map_updates.between_keyframes",
+      between_keyframes.emplace_back(), cfg[key], ("local_map_updates." + key).c_str(),
       true /*distances_required*/);
   }
+}
+
+std::vector<std::string> LidarOdometry::Parameters::MapUpdateOptions::numberedKeys(
+  const Yaml & c, const std::string & base)
+{
+  std::vector<std::string> keys;
+  for (std::string key = base; c.has(key) && !c[key].isNullNode();
+       key = base + "_" + std::to_string(keys.size() + 1)) {
+    keys.push_back(key);
+  }
+  for (const auto & [k, value] : c.asMapRange()) {
+    const auto key = k.as<std::string>();
+    const bool read = std::find(keys.begin(), keys.end(), key) != keys.end();
+    ASSERTMSG_(
+      read || value.isNullNode() || key.rfind(base, 0) != 0,
+      "`" + key + "` would be ignored: the numbers must be consecutive, `" + base + "`, `" + base +
+        "_2`, `" + base + "_3`...");
+  }
+  return keys;
 }
 
 void LidarOdometry::Parameters::TrajectoryOutputOptions::initialize(const Yaml & cfg)

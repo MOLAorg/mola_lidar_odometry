@@ -481,14 +481,27 @@ public:
              */
       bool load_map_after_gui_init = false;
 
-      /** Keyframe policy of the optional `insert_observation_between_keyframes`
+      /** Keyframe policy of each optional `insert_observation_between_keyframes`
              * pipeline, which tops up some local map layers between keyframes
              * (e.g. a map of cell statistics, whose update is cheap). YAML
-             * subsection `between_keyframes`, required with that pipeline.
-             * Its distances are measured against the scans inserted by either
-             * pipeline (the nearest one, unless measure_from_last_kf_only).
+             * subsection `between_keyframes`, required with that pipeline; more
+             * pipelines and policies take the consecutive suffixes `_2`, `_3`...
+             * The distances of each are measured against the keyframes and the
+             * scans inserted by that pipeline (the nearest one, unless
+             * measure_from_last_kf_only). A pipeline does not act while its
+             * minimum translation is NEVER_BETWEEN_KEYFRAMES or more.
+             *
+             * A deque, not a vector: the parameter source keeps the address of
+             * each distance, so a policy must not move when more are read.
              */
-      std::optional<mola::KeyframeDecisionOptions> between_keyframes;
+      std::deque<mola::KeyframeDecisionOptions> between_keyframes;
+
+      /// See between_keyframes [m]
+      static constexpr double NEVER_BETWEEN_KEYFRAMES = 1e6;
+
+      /// The keys `base`, `base_2`, `base_3`... of a YAML map. Null ones count
+      /// as missing, and any other after a missing one is an error.
+      static std::vector<std::string> numberedKeys(const Yaml & c, const std::string & base);
 
       void initialize(const Yaml & c, Parameters & parent);
     };
@@ -1931,8 +1944,8 @@ private:
     mp2p_icp_filters::GeneratorSet local_map_generators;
     mp2p_icp::metric_map_t::Ptr local_map = mp2p_icp::metric_map_t::Create();
     mp2p_icp_filters::FilterPipeline obs2map_merge;
-    /// Optional: `insert_observation_between_keyframes` (empty if not given).
-    mp2p_icp_filters::FilterPipeline obs2map_merge_between_keyframes;
+    /// Optional: `insert_observation_between_keyframes`, `..._2`, etc.
+    std::vector<mp2p_icp_filters::FilterPipeline> obs2map_merge_between_keyframes;
 
     /// Set to true whenever a preexisting map is loaded into local_map /
     /// reconstructed_simplemap, either at start-up (doPreloadLocalMap()) or
@@ -1954,9 +1967,9 @@ private:
     // setting their type in the ctor:
     std::optional<KeyframeDecider> kf_decider_local_map;
     std::optional<KeyframeDecider> kf_decider_simplemap;
-    /// Only with obs2map_merge_between_keyframes: every scan inserted by
-    /// either pipeline.
-    std::optional<KeyframeDecider> kf_decider_between_keyframes;
+    /// One per pipeline of obs2map_merge_between_keyframes: the keyframes and
+    /// the scans inserted by that pipeline.
+    std::vector<KeyframeDecider> kf_decider_between_keyframes;
 
     /// See check_for_removal_every_n
     uint32_t localmap_check_removal_counter = 0;
