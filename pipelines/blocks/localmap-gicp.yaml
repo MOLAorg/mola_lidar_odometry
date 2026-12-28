@@ -171,7 +171,7 @@ localmap_generator:
           # value costs address space only (some 120 bytes per point). With
           # async_rebuild it also keeps the mapping thread from having to wait for
           # the background worker, which it must do before the buffers can move:
-          reserve_points: ${MOLA_INCREMENTAL_MAP_RESERVE_POINTS|8000000}
+          reserve_points: ${MOLA_INCREMENTAL_MAP_RESERVE_POINTS|20000000}
           # --- mola::KeyframePointCloudMap only ---
           max_search_keyframes: ${MOLA_LOCALMAP_MAX_SEARCH_KEYFRAMES|3}
           rotation_distance_weight: 2.0

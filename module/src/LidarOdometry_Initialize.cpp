@@ -30,6 +30,7 @@
 #include <mp2p_icp/IcpPrepareCapable.h>
 #include <mp2p_icp/Results.h>
 #include <mp2p_icp/icp_pipeline_from_yaml.h>
+#include <mp2p_icp_filters/FilterMerge.h>
 
 // MRPT:
 #include <mrpt/core/get_env.h>
@@ -186,6 +187,20 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
         cfg.has("local_map_updates") && cfg["local_map_updates"].has(policy) &&
           !cfg["local_map_updates"][policy].isNullNode(),
         "`" + key + "` needs `params.local_map_updates." + policy + "`");
+#if !defined(MP2P_ICP_HAS_MERGE_MIN_DISTANCE)
+      // FilterMerge would ignore that parameter, and insert the scans whole:
+      const auto filters = c[key].asSequence();
+      if (std::any_of(filters.begin(), filters.end(), [](const auto & f) {
+            const mrpt::containers::yaml filter(f);
+            return filter["params"].has("min_distance_to_target");
+          })) {
+        MRPT_LOG_WARN_STREAM(
+          "`" << key << "` is not used: it needs a newer mp2p_icp, whose FilterMerge has "
+              << "`min_distance_to_target`");
+        between.emplace_back();
+        continue;
+      }
+#endif
       between.push_back(
         mp2p_icp_filters::filter_pipeline_from_yaml(c[key], this->getMinLoggingLevel()));
       mp2p_icp::AttachToParameterSource(between.back(), state_.parameter_source);

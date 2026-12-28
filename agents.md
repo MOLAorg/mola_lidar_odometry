@@ -1290,12 +1290,23 @@ timestamps so the time-ordered pruning stays valid.
 **Between keyframes (optional):** a pipeline file may add
 `insert_observation_between_keyframes` (a filter list, as
 `insert_observation_into_local_map`) with its policy in
-`params.local_map_updates.between_keyframes` (the same keys). A third decider,
-`state_.kf_decider_between_keyframes`, gets every scan inserted by either
-pipeline; a scan that is not a keyframe but passes it (and the keyframe's other
-conditions: good ICP, mapping on, motion model, not frozen) is merged with that
-pipeline instead. Meant for layers whose update is cheap (cell statistics). Not
-replayed by a local map rebuild, which uses the keyframe pipeline only.
+`params.local_map_updates.between_keyframes` (the same keys). Its decider, in
+`state_.kf_decider_between_keyframes`, gets the keyframes and the scans inserted
+by that pipeline; a scan that is not a keyframe but passes it (and the keyframe's
+other conditions: good ICP, mapping on, motion model, not frozen) is merged with
+that pipeline instead. More pipelines take consecutive suffixes (`..._2` with
+`between_keyframes_2`...; a gap is an error), each with its own policy and
+decider. The policies are kept in a deque, as the parameter source holds the
+address of each distance. A pipeline never acts with a distance of
+`NEVER_BETWEEN_KEYFRAMES` (1e6 m) or more, not even with an empty decider, nor if
+it feeds a `mola::KeyframePointCloudMap` (each insertion is a keyframe). Meant for
+layers whose update is cheap. Not replayed by a local map rebuild, which uses the
+keyframe pipeline only. `test/test_between_keyframes.cpp`.
+
+`DESKEW_WITHOUT_IMU` (pipeline variable): 0 if the scan in process was de-skewed
+with an IMU method, 1 if not (`Linear`, `None`, no times per point, or the motion
+could not be reconstructed). Set in `preprocessScan()` after the filters, so these
+still see the value of the previous scan.
 
 ## Non-repetitive (solid-state) LiDARs (e.g. Livox AVIA)
 
@@ -1988,8 +1999,10 @@ wide: with the same weight, it holds the scan where the surface is not known). I
 `MOLA_CELLS_LOW_SUPPORT_MIN_RINGS` (2) rings (default `none`), and cells fed by fewer than
 `MOLA_CELLS_THIN_RINGS` rings (3 in the dual pipeline, 0 = off in the cells one) are paired as
 Gaussians without information along the elevation. Two env-selected blocks:
-`MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between}.yaml`: keyframes only, or also every
-0.5 m / 10 deg, the default, via `insert_observation_between_keyframes`) and `MOLA_CELLS_SCAN_SIDE`
+`MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between,points}.yaml`: keyframes only; also the cells every
+0.5 m / 10 deg, via `insert_observation_between_keyframes`; or, the default, also the holes of the point map, from
+every scan, via `insert_observation_between_keyframes_2` and `min_distance_to_target` of `FilterMerge`,
+unless `DESKEW_WITHOUT_IMU` is 1) and `MOLA_CELLS_SCAN_SIDE`
 (`blocks/cells-dual-scan-{keypoints,points,point_covs}.yaml`; `keypoints`, the default, adds its own scan layer
 `decimated_for_cells`, 1 m voxels, closest to the voxel average, from the 0.25 m layer `cells_keypoints_fine` of
 `blocks/cells-dual-map-input.yaml`; `point_covs` computes the covariances on

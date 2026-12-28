@@ -170,6 +170,23 @@ if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
   )
 endif()
 
+# Test: which scans each layer of the dual map takes, on synthetic data.
+# ------------------------------------------------------------------------------
+if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND AND
+   NOT mola_metric_maps_VERSION VERSION_LESS 3.8.0)
+  ament_add_gtest(test_between_keyframes test_between_keyframes.cpp
+    TIMEOUT 600
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
+    ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
+    ENV MOLA_PROFILER=false
+  )
+  target_link_libraries(test_between_keyframes
+    mrpt::mrpt_obs
+    mola::mola_state_estimation_simple
+    mola::mola_lidar_odometry
+  )
+endif()
+
 # Test: the local map rebuilt from the keyframes of a central map after one of
 # its corrections, on synthetic data generated on the fly: no dataset needed.
 # ------------------------------------------------------------------------------

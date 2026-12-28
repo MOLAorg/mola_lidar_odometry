@@ -20,7 +20,10 @@
 
 #pragma once
 
+#include <gtest/gtest.h>
 #include <mola_lidar_odometry/LidarOdometry.h>
+#include <mp2p_icp/metricmap.h>
+#include <mrpt/maps/CGenericPointsMap.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 #include <mrpt/math/CQuaternion.h>
 #include <mrpt/obs/CObservationGPS.h>
@@ -28,11 +31,13 @@
 #include <mrpt/obs/CObservationOdometry.h>
 #include <mrpt/obs/CObservationPointCloud.h>
 #include <mrpt/random/RandomGenerators.h>
+#include <mrpt/system/filesystem.h>
 #include <mrpt/topography/conversions.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <future>
 #include <thread>
 #include <vector>
 
@@ -166,6 +171,30 @@ inline mrpt::obs::CObservationPointCloud::Ptr scan(
   return obs;
 }
 
+// The same scan with per-point times: a sweep [s] centered at the scan stamp,
+// except for the last `numWrong` points, `jump` seconds later.
+inline mrpt::obs::CObservationPointCloud::Ptr with_point_times(
+  const mrpt::obs::CObservationPointCloud::Ptr & obs, float sweep, size_t numWrong = 0,
+  float jump = 0)
+{
+  const auto & in = *obs->pointcloud;
+  auto pts = mrpt::maps::CGenericPointsMap::Create();
+  pts->registerField_float("t");
+  for (size_t i = 0; i < in.size(); i++) {
+    const float sweepRatio = static_cast<float>(i) / static_cast<float>(in.size() - 1);
+    float t = sweep * (sweepRatio - 0.5f);
+    if (i + numWrong >= in.size()) {
+      t += jump;
+    }
+    mrpt::math::TPoint3Df p;
+    in.getPoint(i, p.x, p.y, p.z);
+    pts->insertPointFast(p.x, p.y, p.z);
+    pts->insertPointField_float("t", t);
+  }
+  obs->pointcloud = pts;
+  return obs;
+}
+
 // ---------------------------------------------------------------------------
 // GNSS and IMU
 // ---------------------------------------------------------------------------
@@ -243,6 +272,23 @@ inline void wait_idle(const mola::LidarOdometry & lo)
   while (lo.isBusy()) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
+}
+
+inline mp2p_icp::metric_map_t save_local_map(mola::LidarOdometry & lo)
+{
+  // map_save() waits for the request to run in spinOnce():
+  const auto base = mrpt::system::getTempFileName();
+  auto saving = std::async(std::launch::async, [&]() { return lo.map_save(base); });
+  while (saving.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+    lo.spinOnce();
+  }
+  const auto ret = saving.get();
+  EXPECT_TRUE(ret.success) << ret.error_message;
+  mp2p_icp::metric_map_t mm;
+  EXPECT_TRUE(mm.load_from_file(base + ".mm"));
+  mrpt::system::deleteFile(base + ".mm");
+  mrpt::system::deleteFile(base + ".simplemap");
+  return mm;
 }
 
 }  // namespace lo_test

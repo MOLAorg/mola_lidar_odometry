@@ -18,11 +18,15 @@
 #
 # Two choices are blocks, selected with environment variables:
 #
-#   MOLA_CELLS_FEED       between (default): the cell layer gets the point map's
-#                         keyframes, and a scan every 0.5 m / 10 deg between them
+#   MOLA_CELLS_FEED       between: the cell layer gets the point map's keyframes,
+#                         and a scan every 0.5 m / 10 deg between them
 #                         (MOLA_CELLS_MIN_XYZ_BETWEEN_UPDATES,
 #                         MOLA_CELLS_MIN_ROT_BETWEEN_UPDATES), since a cell update
-#                         is cheap; keyframes: only the former.
+#                         is cheap; points (default): the same and, with scans
+#                         de-skewed by an IMU, from every scan between keyframes
+#                         the point map takes the points without any point of it
+#                         closer than MOLA_POINTS_MIN_DISTANCE_TO_MAP (0.11 m);
+#                         keyframes: only the keyframes.
 #   MOLA_CELLS_SCAN_SIDE  keypoints (default): a layer of its own, one point per
 #                         1 m voxel, the one closest to the voxel average
 #                         (MOLA_CELLS_KEYPOINT_VOXEL), and the cells are fed from
@@ -34,7 +38,7 @@
 $import:
   - lidar3d-gicp.yaml
   - blocks/cells-dual-map-input.yaml
-  - blocks/cells-dual-feed-${MOLA_CELLS_FEED|between}.yaml
+  - blocks/cells-dual-feed-${MOLA_CELLS_FEED|points}.yaml
   - blocks/cells-dual-scan-${MOLA_CELLS_SCAN_SIDE|keypoints}.yaml
 
 # Defaults that differ from those of lidar3d-gicp.yaml. Environment variables win.
