@@ -11,6 +11,27 @@ import os
 import re
 
 
+def level_start_from_imu(context):
+    """
+    Take pitch and roll of the first pose from the IMU, unless the user chose how
+    to start: `initial_localization_method`, its environment variable, a known
+    `initial_pose`, or an initial map to localize in. Without any IMU data it starts
+    as by default, after a few seconds.
+    """
+    method, timeout = 'MOLA_LO_INITIAL_LOCALIZATION_METHOD', 'MOLA_LO_INITIAL_IMU_NO_DATA_TIMEOUT'
+    chosen_by_user = method in os.environ or any(
+        LaunchConfiguration(arg).perform(context).strip().strip('"')
+        for arg in ('initial_localization_method', 'initial_pose',
+                    'mola_initial_map_mm_file', 'mola_initial_map_sm_file'))
+    if chosen_by_user:
+        return []
+
+    actions = [SetEnvironmentVariable(name=method, value='InitLocalization::PitchAndRollFromIMU')]
+    if timeout not in os.environ:
+        actions.append(SetEnvironmentVariable(name=timeout, value='5.0'))
+    return actions
+
+
 def resolve_gnss_mode(context, *args, **kwargs):
     """
     Translate the user-facing `gnss_mode` into the low-level env vars that
@@ -22,6 +43,8 @@ def resolve_gnss_mode(context, *args, **kwargs):
                        but do not affect state estimation (useful for offline
                        post-processing georeferencing).
       - live_georef  : estimate the enu->map transform online. Requires smoother.
+                       The first pose is leveled with the IMU, since a tilted
+                       map cannot be aligned with GNSS (see level_start_from_imu()).
       - relocalize   : use GNSS to auto-initialize localization in a loaded
                        geo-referenced map. Requires smoother + initial map.
 
@@ -52,6 +75,7 @@ def resolve_gnss_mode(context, *args, **kwargs):
         if not user_geo_ref:
             actions.append(SetEnvironmentVariable(
                 name='MOLA_ESTIMATE_GEO_REF', value='True'))
+        actions.extend(level_start_from_imu(context))
     elif mode == 'relocalize':
         if not use_smoother:
             raise RuntimeError(
@@ -506,7 +530,8 @@ def generate_launch_description():
         description="Initial-localization method. Options: InitLocalization::FixedPose (start at identity or given pose), "
                     "InitLocalization::FromStateEstimator (wait for smoother convergence, e.g. from GNSS), "
                     "InitLocalization::PitchAndRollFromIMU (use IMU to estimate pitch/roll at startup, assumes sensor stationary). "
-                    "If empty (default), the pipeline YAML fallback is used (FixedPose) and `gnss_mode:=relocalize` may switch it to FromStateEstimator.")
+                    "If empty (default), the pipeline YAML fallback is used (FixedPose), `gnss_mode:=live_georef` may switch it to PitchAndRollFromIMU, "
+                    "and `gnss_mode:=relocalize` to FromStateEstimator.")
 
     def _apply_initial_localization_method(context, *args, **kwargs):
         v = LaunchConfiguration(

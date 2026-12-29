@@ -77,6 +77,14 @@ ament_add_test(test_launch_global_search_motion
   GENERATE_RESULT_FOR_RETURN_CODE_ZERO
 )
 
+# ... and of how to start with live geo-referencing:
+ament_add_test(test_launch_live_georef_start
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_launch_live_georef_start.py
+    ${mola_lidar_odometry_SOURCE_DIR}/ros2-launchs/ros2-lidar-odometry.launch.py
+  TIMEOUT 60
+  GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+)
+
 # The dataset-profile library's choice of state estimator class:
 ament_add_test(test_dataset_profile_estimator
   COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_dataset_profile_estimator.sh
@@ -133,6 +141,17 @@ if(mola_metric_maps_FOUND AND mola_state_estimation_simple_FOUND)
     ENV MOLA_PROFILER=false
   )
   target_link_libraries(test_relocalization_request
+    mola::mola_state_estimation_simple
+    mola::mola_lidar_odometry
+  )
+
+  ament_add_gtest(test_start_level_from_imu test_start_level_from_imu.cpp
+    ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
+    ENV LO_STATE_ESTIM_YAML=${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml
+    ENV MOLA_PROFILER=false
+  )
+  target_link_libraries(test_start_level_from_imu
+    mrpt::mrpt_obs
     mola::mola_state_estimation_simple
     mola::mola_lidar_odometry
   )

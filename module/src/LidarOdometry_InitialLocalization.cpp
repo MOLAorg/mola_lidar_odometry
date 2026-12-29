@@ -156,24 +156,28 @@ void LidarOdometry::handleInitialLocalization()
 {
   auto & il = params_.initial_localization;
 
+  const auto startAtFixedPose = [&]() {
+    mrpt::poses::CPose3DPDFGaussian initPose;
+    initPose.mean = mrpt::poses::CPose3D(il.fixed_initial_pose);
+    if (!il.initial_pose_cov) {
+      initPose.cov.setDiagonal(1e-12);
+    } else {
+      initPose.cov = *il.initial_pose_cov;
+    }
+
+    handleInitialLocalizationDoInitFromPose(initPose, true);
+    doRemoveCloudsWithDecay();
+
+    MRPT_LOG_INFO_STREAM("Initial re-localization done with pose: " << initPose.mean);
+
+    state_.initial_localization_done = true;
+  };
+
   switch (params_.initial_localization.method) {
       // FIXED POSE INITIALIZATION
       // ------------------------------
     case mola::InitLocalization::FixedPose: {
-      mrpt::poses::CPose3DPDFGaussian initPose;
-      initPose.mean = mrpt::poses::CPose3D(il.fixed_initial_pose);
-      if (!il.initial_pose_cov) {
-        initPose.cov.setDiagonal(1e-12);
-      } else {
-        initPose.cov = *il.initial_pose_cov;
-      }
-
-      handleInitialLocalizationDoInitFromPose(initPose, true);
-      doRemoveCloudsWithDecay();
-
-      MRPT_LOG_INFO_STREAM("Initial re-localization done with pose: " << initPose.mean);
-
-      state_.initial_localization_done = true;
+      startAtFixedPose();
     } break;
 
       // INITIALIZATION FROM STATE ESTIMATOR (GNSS, ETC.)
@@ -296,6 +300,16 @@ void LidarOdometry::handleInitialLocalization()
         }
         state_.imu_initializer.reset();  // no longer needed
 
+      } else if (const double waited = mrpt::system::timeDifference(
+                   *state_.first_ever_timestamp, *state_.last_obs_timestamp);
+                 il.imu_initial_calibration_no_imu_timeout > 0 && imuReadiness.samples == 0 &&
+                 waited > il.imu_initial_calibration_no_imu_timeout) {
+        MRPT_LOG_WARN_FMT(
+          "No IMU samples %.1f s after the first LiDAR scan: starting without the initial pitch & "
+          "roll from the IMU.",
+          waited);
+        startAtFixedPose();
+        state_.imu_initializer.reset();  // no longer needed
       } else {
         MRPT_LOG_THROTTLE_INFO_FMT(
           5.0,
