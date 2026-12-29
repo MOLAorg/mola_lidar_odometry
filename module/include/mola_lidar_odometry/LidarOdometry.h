@@ -989,6 +989,11 @@ public:
       /// 0 waits indefinitely for a quiet window.
       double imu_initial_calibration_dispersion_timeout = 3.0;
 
+      /// If no IMU sample arrives within this long [s, in sensor time from the first LiDAR
+      /// scan], give up on the initial Pitch & Roll and start at `fixed_initial_pose`, as
+      /// InitLocalization::FixedPose does. 0 (default) waits for the IMU indefinitely.
+      double imu_initial_calibration_no_imu_timeout = 0;
+
       /// After the initial pitch & roll were taken from the IMU, measure over this many seconds
       /// of odometry how tilted the map frame came out (see mola::InitialLevelCheck): the
       /// accelerometer average is also tilted by any acceleration of the platform during it,

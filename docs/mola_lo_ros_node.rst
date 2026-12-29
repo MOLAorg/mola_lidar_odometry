@@ -191,6 +191,11 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
     * ``gnss_mode`` (default ``none``):
       High-level GNSS usage: ``none | log_only | live_georef | relocalize``.
       ``live_georef`` and ``relocalize`` require ``use_state_estimator:=True``.
+      ``live_georef`` also levels the first pose with the IMU
+      (``initial_localization_method:=InitLocalization::PitchAndRollFromIMU``), which takes 1 to 3
+      seconds of IMU data, unless ``initial_localization_method``, ``initial_pose`` or an initial map
+      are given. If no IMU data arrives in 5 seconds (``MOLA_LO_INITIAL_IMU_NO_DATA_TIMEOUT``), it
+      starts at the default pose, without leveling.
 
     * ``gnss_topic_name`` (default ``gps``):
       Topic name to listen for ``NavSatFix`` input from a GNSS (e.g. ``/gps``).
