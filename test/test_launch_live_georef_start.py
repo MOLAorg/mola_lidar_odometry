@@ -46,8 +46,9 @@ def check(got, expected, what):
     print(f'OK: {what}: {got!r}')
 
 
-os.environ.pop(METHOD, None)
-os.environ.pop(TIMEOUT, None)
+POSE_VARS = ('MOLA_INITIAL_PITCH', 'MOLA_INITIAL_ROLL')
+for var in (METHOD, TIMEOUT, *POSE_VARS):
+    os.environ.pop(var, None)
 check(resolve('live_georef'), (FROM_IMU, '5.0'), 'live_georef')
 check(resolve('none'), (None, None), 'none')
 check(resolve('log_only'), (None, None), 'log_only')
@@ -57,7 +58,7 @@ for arg, value in (('initial_localization_method', 'InitLocalization::FixedPose'
                    ('mola_initial_map_mm_file', '/a/map.mm'),
                    ('mola_initial_map_sm_file', '/a/map.simplemap')):
     check(resolve('live_georef', **{arg: value}), (None, None), f'live_georef with {arg}')
-for var in ('MOLA_INITIAL_PITCH', 'MOLA_INITIAL_ROLL'):
+for var in POSE_VARS:
     os.environ[var] = '12'
     check(resolve('live_georef'), (None, None), f'live_georef with {var}')
     os.environ.pop(var)
