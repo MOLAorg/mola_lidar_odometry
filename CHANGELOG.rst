@@ -2,6 +2,61 @@
 Changelog for package mola_lidar_odometry
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Merge pull request `#344 <https://github.com/MOLAorg/mola_lidar_odometry/issues/344>`_ from MOLAorg/feat/level-start-live-georef
+  ROS 2 launch: level the first pose with the IMU for live geo-referencing
+* Merge pull request `#343 <https://github.com/MOLAorg/mola_lidar_odometry/issues/343>`_ from MOLAorg/feat/fill-map-holes
+  Dual map: fill the holes of the point map between keyframes
+* Merge pull request `#341 <https://github.com/MOLAorg/mola_lidar_odometry/issues/341>`_ from MOLAorg/feat/search-after-gap
+  Optional search in the local map after a gap in the scans
+* Merge pull request `#340 <https://github.com/MOLAorg/mola_lidar_odometry/issues/340>`_ from MOLAorg/feat/pairs-of-new-surfaces
+  Turn on the joint direction of the pairs and the weight of new surfaces
+* Merge pull request `#339 <https://github.com/MOLAorg/mola_lidar_odometry/issues/339>`_ from MOLAorg/feat/ray-correction
+  Optional online correction of the LiDAR rays
+* Merge pull request `#338 <https://github.com/MOLAorg/mola_lidar_odometry/issues/338>`_ from MOLAorg/perf/point-map-room
+  Point map: room for 8 million points by default
+* Merge pull request `#336 <https://github.com/MOLAorg/mola_lidar_odometry/issues/336>`_ from MOLAorg/fix/keep-estimator-after-doubtful-prediction
+  Reset the state estimator only after predictions that run away
+* Merge pull request `#335 <https://github.com/MOLAorg/mola_lidar_odometry/issues/335>`_ from MOLAorg/feat/rev8-dual-map
+  Ouster Rev8 profile: the dual map, the delay of the gyroscope and a lower quality threshold
+* Merge pull request `#334 <https://github.com/MOLAorg/mola_lidar_odometry/issues/334>`_ from MOLAorg/feat/cells-feed-between
+  Dual map: feed the voxels between keyframes too, by default
+* Merge pull request `#333 <https://github.com/MOLAorg/mola_lidar_odometry/issues/333>`_ from MOLAorg/feat/dual-map-default
+  Dual map as the default pipeline
+* Merge pull request `#332 <https://github.com/MOLAorg/mola_lidar_odometry/issues/332>`_ from MOLAorg/feat/dual-map-safeguards
+  Safeguards: clock check for the gyroscope prior, limit against stray far returns
+* Merge pull request `#331 <https://github.com/MOLAorg/mola_lidar_odometry/issues/331>`_ from MOLAorg/fix/deskew-partial-sweep
+  De-skew: size the IMU sample window after the whole sweep; count the scans left without it
+* Merge pull request `#329 <https://github.com/MOLAorg/mola_lidar_odometry/issues/329>`_ from MOLAorg/feat/thin-cells-by-covariance
+  Dual cells pipeline: pair cells fed by fewer than 3 scan lines without elevation
+* Merge remote-tracking branch 'origin/develop' into feat/thin-cells-by-covariance
+* Merge pull request `#330 <https://github.com/MOLAorg/mola_lidar_odometry/issues/330>`_ from MOLAorg/fix/point-time-outliers-from-first-scan
+  Point time outlier filter: check the first scans too
+* Merge pull request `#328 <https://github.com/MOLAorg/mola_lidar_odometry/issues/328>`_ from MOLAorg/feat/cells-drop-low-support
+  Cell pipelines: MOLA_CELLS_LOW_SUPPORT switch for cells fed by too few rings
+* Merge pull request `#327 <https://github.com/MOLAorg/mola_lidar_odometry/issues/327>`_ from MOLAorg/fix/ntu-viral-climb-icp-quality
+  ntu-viral profile: accept ICP quality down to 0.40
+* Merge pull request `#324 <https://github.com/MOLAorg/mola_lidar_odometry/issues/324>`_ from MOLAorg/fix/metadata-strings-unquoted
+  Keyframe metadata: vectors and poses as plain strings
+* Merge pull request `#326 <https://github.com/MOLAorg/mola_lidar_odometry/issues/326>`_ from MOLAorg/docs/ros2-quickstart-and-results
+  docs: ROS 2 quick start and published accuracy on the LO page; fuller dataset descriptions
+* Merge pull request `#325 <https://github.com/MOLAorg/mola_lidar_odometry/issues/325>`_ from MOLAorg/fix/config-dependencies
+  Installed config: find mola_pose_list and mola_imu_preintegration
+* Merge pull request `#322 <https://github.com/MOLAorg/mola_lidar_odometry/issues/322>`_ from MOLAorg/fix/test-relevel-include
+  test_map_frame_relevel: include MetricMapMergeCapable.h
+* Merge branch 'develop' into fix/test-relevel-include
+* Merge pull request `#318 <https://github.com/MOLAorg/mola_lidar_odometry/issues/318>`_ from sleeping112/docs/essential-params
+  Add an essential-parameters quick start to the pipelines documentation
+* Merge branch 'develop' into docs/essential-params
+* Merge pull request `#321 <https://github.com/MOLAorg/mola_lidar_odometry/issues/321>`_ from MOLAorg/feat/gui-offline-replay
+  mola-lo-gui-*: support mola-cli's --offline-replay
+* Merge pull request `#320 <https://github.com/MOLAorg/mola_lidar_odometry/issues/320>`_ from MOLAorg/feat/offline-replay
+  Offline CLI and tests replay datasets with mola::OfflineReplay
+* Merge pull request `#319 <https://github.com/MOLAorg/mola_lidar_odometry/issues/319>`_ from MOLAorg/feat/relevel-cell-layer
+  Map-frame re-level with the dual-layer map: test that the cell layer moves with the points
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.0 (2026-12-11)
 ------------------
 * New pipelines on a map of surface statistics (VoxelStatsMap): lidar3d-cells.yaml and lidar3d-gicp-dual-cells.yaml; the Oxford Spires, FoMo, GrandTour, BotanicGarden, Newer College, VBR and MCD profiles use the dual-cells map by default (requires mp2p_icp >= 3.4.0 and mola_metric_maps >= 3.8.0) (`#290 <https://github.com/MOLAorg/mola_lidar_odometry/issues/290>`_, `#297 <https://github.com/MOLAorg/mola_lidar_odometry/issues/297>`_, `#301 <https://github.com/MOLAorg/mola_lidar_odometry/issues/301>`_, `#315 <https://github.com/MOLAorg/mola_lidar_odometry/issues/315>`_)
