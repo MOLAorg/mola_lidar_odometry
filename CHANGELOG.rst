@@ -2,8 +2,8 @@
 Changelog for package mola_lidar_odometry
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-29)
+------------------
 * Merge pull request `#344 <https://github.com/MOLAorg/mola_lidar_odometry/issues/344>`_ from MOLAorg/feat/level-start-live-georef
   ROS 2 launch: level the first pose with the IMU for live geo-referencing
 * Merge pull request `#343 <https://github.com/MOLAorg/mola_lidar_odometry/issues/343>`_ from MOLAorg/feat/fill-map-holes
