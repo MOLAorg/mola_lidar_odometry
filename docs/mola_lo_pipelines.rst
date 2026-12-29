@@ -1694,7 +1694,8 @@ A constant velocity motion model is used by default, provided by the ``mola_stat
 
 - ``MOLA_MAX_TIME_TO_USE_VELOCITY_MODEL`` (Default: ``0.75`` [s]): Maximum time between LiDAR frames to use the
   velocity model. Larger delays will cause the latest vehicle pose to be used as the initial guess instead.
-- ``MOLA_NAVSTATE_SIGMA_RANDOM_WALK_LINACC`` (Default: ``1.0`` [m/s^2]): Linear acceleration standard deviation.
+- ``MOLA_NAVSTATE_SIGMA_RANDOM_WALK_LINACC`` (Default: ``5.0`` [m/s^2]): Linear acceleration standard deviation. Without an
+  IMU it also sets how fast the predicted speed follows the vehicle (about 1 s by default).
 - ``MOLA_NAVSTATE_SIGMA_RANDOM_WALK_ANGACC`` (Default: ``10.0`` [rad/s^2]): Angular acceleration standard deviation.
 - ``MOLA_NAVSTATE_IMU_PROPAGATION`` (Default: ``true``): If IMU accelerometer readings are available, predict with
   the IMU between scans and estimate the velocity inertially. This prediction is the ICP initial guess and gives the
