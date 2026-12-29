@@ -9,9 +9,7 @@ params:
   #  this threshold must be < 1.0 s for that dataset)
   max_time_to_use_velocity_model: ${MOLA_MAX_TIME_TO_USE_VELOCITY_MODEL|0.75} # [s]
 
-  # Also the process noise of the velocity filter (see velocity_filter_enabled). Without an IMU, too low
-  # a linear value makes the predicted speed lag behind a vehicle that speeds up or brakes.
-  sigma_random_walk_acceleration_linear: ${MOLA_NAVSTATE_SIGMA_RANDOM_WALK_LINACC|5.0} # [m/s²]
+  sigma_random_walk_acceleration_linear: ${MOLA_NAVSTATE_SIGMA_RANDOM_WALK_LINACC|1.0} # [m/s²]
   sigma_random_walk_acceleration_angular: ${MOLA_NAVSTATE_SIGMA_RANDOM_WALK_ANGACC|10.0} # [rad/s²]
 
   sigma_relative_pose_linear: ${MOLA_NAVSTATE_SIGMA_POSITION|0.5} # [m]
