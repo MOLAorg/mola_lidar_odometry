@@ -303,7 +303,7 @@ void LidarOdometry::handleInitialLocalization()
       } else if (const double waited = mrpt::system::timeDifference(
                    *state_.first_ever_timestamp, *state_.last_obs_timestamp);
                  il.imu_initial_calibration_no_imu_timeout > 0 && imuReadiness.samples == 0 &&
-                 waited > il.imu_initial_calibration_no_imu_timeout) {
+                 pending_imu_.size() == 0 && waited > il.imu_initial_calibration_no_imu_timeout) {
         MRPT_LOG_WARN_FMT(
           "No IMU samples %.1f s after the first LiDAR scan: starting without the initial pitch & "
           "roll from the IMU.",

@@ -1559,7 +1559,7 @@ Initial localization
 
 - ``MOLA_LO_INITIAL_IMU_NO_DATA_TIMEOUT`` (Default: ``0`` [s]): If no IMU data at all arrives in this time after the
   first scan, start at the fixed pose instead of waiting for it. ``0``: wait indefinitely. The ROS 2 launch file sets
-  it to ``5.0`` with ``gnss_mode:=live_georef``, unless already set.
+  it to ``5.0``, unless already set, when it selects this method by itself for ``gnss_mode:=live_georef``.
 
 - ``MOLA_LO_INITIAL_IMU_USE_ORIENTATION`` (Default: ``true``): Whether to use the IMU orientation quaternion (if
   provided by the driver) directly, instead of computing orientation from accelerometer readings.

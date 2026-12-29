@@ -14,12 +14,13 @@ import re
 def level_start_from_imu(context):
     """
     Take pitch and roll of the first pose from the IMU, unless the user chose how
-    to start: `initial_localization_method`, its environment variable, a known
-    `initial_pose`, or an initial map to localize in. Without any IMU data it starts
-    as by default, after a few seconds.
+    to start: `initial_localization_method`, a known `initial_pose` (or the environment
+    variables of any of both), or an initial map to localize in. Without any IMU data it
+    starts as by default, after a few seconds.
     """
     method, timeout = 'MOLA_LO_INITIAL_LOCALIZATION_METHOD', 'MOLA_LO_INITIAL_IMU_NO_DATA_TIMEOUT'
-    chosen_by_user = method in os.environ or any(
+    env_vars = (method, 'MOLA_INITIAL_PITCH', 'MOLA_INITIAL_ROLL')
+    chosen_by_user = any(v in os.environ for v in env_vars) or any(
         LaunchConfiguration(arg).perform(context).strip().strip('"')
         for arg in ('initial_localization_method', 'initial_pose',
                     'mola_initial_map_mm_file', 'mola_initial_map_sm_file'))

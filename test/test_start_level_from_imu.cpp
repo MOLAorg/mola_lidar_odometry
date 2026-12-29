@@ -61,8 +61,10 @@ struct FirstPose
   double roll_deg = 0;
 };
 
-// Runs LO on a tilted vehicle at rest, with an IMU from `imuStart` on, if any.
-std::optional<FirstPose> run(double noImuTimeout, const std::optional<double> & imuStart)
+// Runs LO on a tilted vehicle at rest, with an IMU from `imuStart` on, if any, whose
+// readings arrive this long [s] before the scans of the same time.
+std::optional<FirstPose> run(
+  double noImuTimeout, const std::optional<double> & imuStart, double imuLead = 0)
 {
   auto liodom = mola::LidarOdometry::Create();
   auto stateEstimator = mola::state_estimation_simple::StateEstimationSimple::Create();
@@ -94,7 +96,7 @@ std::optional<FirstPose> run(double noImuTimeout, const std::optional<double> & 
     liodom->onNewObservation(scan(world, vehicle, t0 + t));
     wait_idle(*liodom);
     for (int j = 1; j <= imuPerScan; j++) {
-      const double tImu = t + j * IMU_PERIOD;
+      const double tImu = t + j * IMU_PERIOD + imuLead;
       if (imuStart && tImu >= *imuStart) {
         liodom->onNewObservation(accelerometer(vehicle, t0 + tImu));
       }
@@ -130,6 +132,17 @@ TEST(StartLevelFromImu, WaitsForALateImu)
   const auto f = run(NO_IMU_TIMEOUT, 0.8 * NO_IMU_TIMEOUT);
   ASSERT_TRUE(f.has_value());
   EXPECT_GT(f->time, NO_IMU_TIMEOUT);
+  EXPECT_NEAR(f->pitch_deg, PITCH_DEG, MAX_ERROR_DEG);
+  EXPECT_NEAR(f->roll_deg, ROLL_DEG, MAX_ERROR_DEG);
+}
+
+// Readings already received, but newer than the scan being processed, also tell
+// that there is an IMU:
+TEST(StartLevelFromImu, WaitsForReadingsNotConsumedYet)
+{
+  const double imuLead = 0.5;
+  const auto f = run(NO_IMU_TIMEOUT, NO_IMU_TIMEOUT + 0.4, imuLead);
+  ASSERT_TRUE(f.has_value());
   EXPECT_NEAR(f->pitch_deg, PITCH_DEG, MAX_ERROR_DEG);
   EXPECT_NEAR(f->roll_deg, ROLL_DEG, MAX_ERROR_DEG);
 }
