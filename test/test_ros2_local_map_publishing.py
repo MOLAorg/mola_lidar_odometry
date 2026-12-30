@@ -62,7 +62,7 @@ def _read_scans(bag_file):
                 rosbag2_py.ConverterOptions('', ''))
     # Either one returns (topic, serialized message, ...); the former is deprecated
     # where the latter exists:
-    read_next = getattr(reader, 'read_next_ext', reader.read_next)
+    read_next = reader.read_next_ext if hasattr(reader, 'read_next_ext') else reader.read_next
     scans = []
     while reader.has_next():
         topic, data = read_next()[:2]
