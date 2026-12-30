@@ -26,7 +26,8 @@ development kit, for a direct comparison with the poses of the benchmark.
 A whole drive is converted, unless --odometry-dir gives the benchmark (its sequences/<NN>/times.txt is enough):
 then, only the scans of the sequence are.
 
-Needs: pip install numpy scipy rosbags
+Needs the Python packages numpy, scipy and rosbags. In a virtual environment, for example:
+  python3 -m venv ~/kitti-raw-env && . ~/kitti-raw-env/bin/activate && pip install numpy scipy rosbags
 """
 
 import argparse
@@ -43,7 +44,7 @@ try:
     from rosbags.typesys import Stores, get_typestore
     from scipy.spatial.transform import Rotation
 except ImportError as e:
-    sys.exit(f'{e}\nInstall the dependencies with: pip install numpy scipy rosbags')
+    sys.exit(f'{e}\nInstall the dependencies (e.g. in a virtual environment): pip install numpy scipy rosbags')
 
 # Development kit of the odometry benchmark: sequence -> raw drive.
 SEQUENCES = {
@@ -319,6 +320,7 @@ def convert(name, args):
     if not usable:
         raise RuntimeError('no scan with IMU data')
     scans = scans[usable[0]:]
+    first_scans = scans[:50]
     if args.max_scans:
         scans = scans[:args.max_scans]
     first = np.searchsorted(t_imu, start[scans[0]] - 10**9)  # 1 s before, at most
@@ -338,7 +340,7 @@ def convert(name, args):
 
     # The lasers are learned from the first scans whose order shows all of them:
     complete = []
-    for s in scans[:50]:
+    for s in first_scans:
         xyz = drive.scan(s)[:, :3]
         if rows_from_order(xyz)[-1] == NUM_LASERS - 1:
             complete.append(xyz)
