@@ -89,8 +89,10 @@ localmap_generator:
             remove_cells_farther_than: "$f{if((${MOLA_CELLS_MAP_EXTENT|-1e9}) > -1e9, (${MOLA_CELLS_MAP_EXTENT|-1e9}), max(${MOLA_INCREMENTAL_MAP_MIN_SIZE|200.0}, 1.0*ESTIMATED_OBSERVATION_RADIUS))}" # [m] same default as the point map
             max_cells: ${MOLA_CELLS_MAX_CELLS|5000000}
             # Cells fed by fewer than MOLA_CELLS_LOW_SUPPORT_MIN_RINGS scan lines hold a
-            # line, which defines no surface normal: none (default) or drop.
-            low_support_policy: ${MOLA_CELLS_LOW_SUPPORT|none}
+            # line, which defines no surface normal: none or drop (default). On open
+            # ground the line moves with the sensor, and matching it holds the sensor in
+            # its place, if it moves so smoothly that each cell only sees one line.
+            low_support_policy: ${MOLA_CELLS_LOW_SUPPORT|drop}
             low_support_min_rings: ${MOLA_CELLS_LOW_SUPPORT_MIN_RINGS|2}
           likelihoodOpts: ~
           renderOpts:
