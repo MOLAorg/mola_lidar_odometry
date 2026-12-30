@@ -339,6 +339,49 @@ target_link_libraries(test_lidar_odometry_kitti_kfm
   mola::mola_lidar_odometry
 )
 
+# The GICP pipeline on its own (point map, IncrementalPointCloud), to compare
+# with the keyframe-map run above: the default pipeline adds the cell layer.
+ament_add_gtest(test_lidar_odometry_kitti_gicp test_lidar_odometry_rawlog.cpp
+  ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml
+  ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+  ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
+  ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ENV MOLA_PROFILER=false
+)
+target_link_libraries(test_lidar_odometry_kitti_gicp
+  mrpt::mrpt_obs
+  mola::mola_state_estimation_simple
+  mola::mola_lidar_odometry
+)
+
+# The other shipped pipelines on the same fragment: the KITTI profile selects
+# lidar3d-icp.yaml, and lidar3d-ndt.yaml is the voxel-map alternative.
+ament_add_gtest(test_lidar_odometry_kitti_icp test_lidar_odometry_rawlog.cpp
+  ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-icp.yaml
+  ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+  ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
+  ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ENV MOLA_PROFILER=false
+)
+target_link_libraries(test_lidar_odometry_kitti_icp
+  mrpt::mrpt_obs
+  mola::mola_state_estimation_simple
+  mola::mola_lidar_odometry
+)
+
+ament_add_gtest(test_lidar_odometry_kitti_ndt test_lidar_odometry_rawlog.cpp
+  ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-ndt.yaml
+  ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+  ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
+  ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ENV MOLA_PROFILER=false
+)
+target_link_libraries(test_lidar_odometry_kitti_ndt
+  mrpt::mrpt_obs
+  mola::mola_state_estimation_simple
+  mola::mola_lidar_odometry
+)
+
 # The same run with the per-registration prior log (and the covariance scale
 # knob) enabled: the trajectory must stay within the same bounds.
 ament_add_gtest(test_lidar_odometry_kitti_prior_log test_lidar_odometry_rawlog.cpp
@@ -379,6 +422,22 @@ target_link_libraries(test_lidar_odometry_mulran
   mola::mola_state_estimation_simple
   mola::mola_lidar_odometry
   mola::mola_state_estimation_simple
+)
+
+# The same MulRan fragment with the keyframe-map local map:
+ament_add_gtest(test_lidar_odometry_mulran_kfm test_lidar_odometry_rawlog.cpp
+  ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml
+  ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+  ENV LO_TEST_RAWLOG=${MULRAN_KAIST01_DATASET_FILE}
+  ENV LO_TEST_GT_TUM=${MULRAN_KAIST01_GT_TUM}
+  ENV MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+  ENV MOLA_DESKEW_METHOD="MotionCompensationMethod::IMU"
+  ENV MOLA_PROFILER=false
+)
+target_link_libraries(test_lidar_odometry_mulran_kfm
+  mrpt::mrpt_obs
+  mola::mola_state_estimation_simple
+  mola::mola_lidar_odometry
 )
 
 endif()
