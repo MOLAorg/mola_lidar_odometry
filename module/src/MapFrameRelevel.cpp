@@ -21,6 +21,15 @@
 
 namespace mola
 {
+namespace
+{
+/// Whether transform_to_new_map_frame() can change the frame of this layer.
+bool layer_can_change_frame(const mrpt::maps::CMetricMap::Ptr & layer)
+{
+  return std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer) ||
+         std::dynamic_pointer_cast<mp2p_icp::MetricMapMergeCapable>(layer);
+}
+}  // namespace
 
 void transform_to_new_map_frame(
   mrpt::poses::CPose3DInterpolator & trajectory, const mrpt::poses::CPose3D & b)
@@ -52,13 +61,26 @@ void transform_to_new_map_frame(mp2p_icp::metric_map_t & m, const mrpt::poses::C
     m.lines.empty() && m.planes.empty(),
     "Cannot change the map frame of a map holding lines or planes.");
 
-  for (auto & [name, layer] : m.layers) {
-    if (auto pts = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer); pts) {
-      pts->changeCoordinatesReference(b);
-      continue;
+  // Check every layer before touching any of them: failing half-way would
+  // leave the map in a mixture of two reference frames.
+  for (const auto & [name, layer] : m.layers) {
+    if (!layer_can_change_frame(layer)) {
+      THROW_EXCEPTION_FMT(
+        "Map layer '%s' (class '%s') does not support changing its reference frame.", name.c_str(),
+        layer->GetRuntimeClass()->className);
     }
+  }
+
+  for (auto & [name, layer] : m.layers) {
+    // The interface first: a class that derives from both a points map and
+    // MetricMapMergeCapable can implement the frame change there (e.g. a
+    // points map with its own spatial index).
     if (auto mrg = std::dynamic_pointer_cast<mp2p_icp::MetricMapMergeCapable>(layer); mrg) {
       mrg->transform_map_left_multiply(b);
+      continue;
+    }
+    if (auto pts = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer); pts) {
+      pts->changeCoordinatesReference(b);
       continue;
     }
     THROW_EXCEPTION_FMT(
@@ -73,9 +95,7 @@ bool can_transform_to_new_map_frame(const mp2p_icp::metric_map_t & m)
     return false;
   }
   for (const auto & [name, layer] : m.layers) {
-    if (
-      !std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer) &&
-      !std::dynamic_pointer_cast<mp2p_icp::MetricMapMergeCapable>(layer)) {
+    if (!layer_can_change_frame(layer)) {
       return false;
     }
   }

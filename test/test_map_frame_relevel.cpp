@@ -38,6 +38,12 @@
 #define MOLA_LO_TEST_HAS_VOXEL_STATS_MAP
 #endif
 
+// The TSDF map layer of the dual-TSDF pipeline, when this mola provides it:
+#if __has_include(<mola_metric_maps/TSDF.h>)
+#include <mola_metric_maps/TSDF.h>
+#define MOLA_LO_TEST_HAS_TSDF
+#endif
+
 namespace
 {
 /** A moderately curved walk with changing attitude, so that a bug that only
@@ -197,6 +203,61 @@ TEST(MapFrameRelevel, CanTransformTellsBeforeTryingIt)
   mm.georeferencing.emplace();
   EXPECT_FALSE(mola::can_transform_to_new_map_frame(mm));
 }
+
+// A transform that cannot move every layer must not move any: the layers are
+// checked before the first one is touched.
+TEST(MapFrameRelevel, RefusesBeforeTouchingAnyLayer)
+{
+  mp2p_icp::metric_map_t mm;
+  auto pts = mrpt::maps::CSimplePointsMap::Create();
+  pts->insertPoint(1.0, 2.0, 3.0);
+  // "localmap" sorts before "zz_grid", so a layer-by-layer transform would
+  // move it before failing on the grid:
+  mm.layers["localmap"] = pts;
+  mm.layers["zz_grid"] = mrpt::maps::COccupancyGridMap2D::Create();
+
+  EXPECT_FALSE(mola::can_transform_to_new_map_frame(mm));
+  EXPECT_THROW(mola::transform_to_new_map_frame(mm, theCorrection()), std::exception);
+
+  // The earlier layer was not moved:
+  auto out = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(mm.layers.at("localmap"));
+  ASSERT_TRUE(out);
+  ASSERT_EQ(out->size(), 1U);
+  double x = 0;
+  double y = 0;
+  double z = 0;
+  out->getPoint(0, x, y, z);
+  EXPECT_DOUBLE_EQ(x, 1.0);
+  EXPECT_DOUBLE_EQ(y, 2.0);
+  EXPECT_DOUBLE_EQ(z, 3.0);
+}
+
+#if defined(MOLA_LO_TEST_HAS_TSDF)
+// A TSDF layer cannot change its frame: the whole re-level is dropped, and no
+// other layer is left in the new frame.
+TEST(MapFrameRelevel, TsdfLayerDropsTheWholeRelevel)
+{
+  mp2p_icp::metric_map_t mm;
+  auto pts = mrpt::maps::CSimplePointsMap::Create();
+  pts->insertPoint(1.0, 2.0, 3.0);
+  mm.layers["localmap"] = pts;
+  mm.layers["tsdf"] = std::make_shared<mola::TSDF>();
+
+  EXPECT_FALSE(mola::can_transform_to_new_map_frame(mm));
+  EXPECT_THROW(mola::transform_to_new_map_frame(mm, theCorrection()), std::exception);
+
+  auto out = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(mm.layers.at("localmap"));
+  ASSERT_TRUE(out);
+  ASSERT_EQ(out->size(), 1U);
+  double x = 0;
+  double y = 0;
+  double z = 0;
+  out->getPoint(0, x, y, z);
+  EXPECT_DOUBLE_EQ(x, 1.0);
+  EXPECT_DOUBLE_EQ(y, 2.0);
+  EXPECT_DOUBLE_EQ(z, 3.0);
+}
+#endif
 
 // Exercises KeyframeDecider::transform_left_multiply().
 TEST(MapFrameRelevel, KeyframeDeciderDecisionsAreUnchanged)
