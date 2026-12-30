@@ -416,8 +416,8 @@ mola_lo_profile_resolve() {
   # by more than an order of magnitude; re-tune only with measurements in hand.
   : "${MOLA_MINIMUM_RANGE_FILTER:=1.0}"
 
-  # A single incremental k-d tree in one global frame, rather than the default
-  # keyframe-based local map. Measured across every mission of this dataset that
+  # A single incremental point cloud in one global frame (now the default of the
+  # pipeline too), rather than the keyframe-based local map. Measured across every mission of this dataset that
   # has a reference trajectory, it lowers absolute trajectory error on all of
   # them, by ~46% on average, at ~44% more CPU (still comfortably faster than
   # real time). A constantly pitching platform benefits from a stable, denser

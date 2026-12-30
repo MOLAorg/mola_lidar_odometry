@@ -138,7 +138,9 @@ restates the defaults of a few variables: renaming one of them, or changing its 
 
 ### Per-dataset notes
 
-- **kitti** selects `pipelines/lidar3d-icp.yaml` over the cov-to-cov default:
+- **kitti** selects `pipelines/lidar3d-gicp.yaml`, the point map alone, over the
+  dual map of the default: see the measurements in its profile. It used to select
+  `pipelines/lidar3d-icp.yaml`:
   measured over 00-10 it wins 8/11 on translation and 7/11 on rotation at about
   half the cost per scan. A forward ablation between the two pipelines found
   the difference is not attributable to any one stage (intermediate

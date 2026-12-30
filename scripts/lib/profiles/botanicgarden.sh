@@ -70,7 +70,7 @@ mola_lo_profile_resolve() {
   # UNCHANGED config, replicate to replicate) swamps effects that size.
   #
   # The incremental map class is different: mean APE -26% over 2 replicates
-  # x 7 sequences, and unlike the above it clears its own noise floor -- 4
+  # x 7 sequences, above the noise between runs of this dataset -- 4
   # of 7 sequences have non-overlapping replicate ranges against the
   # keyframe map (clear wins), 1 is a tie at the accuracy floor, 1 is
   # ambiguous (kf's own spread already reaches the incremental map's

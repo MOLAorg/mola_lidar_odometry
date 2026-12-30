@@ -507,8 +507,9 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
 .. dropdown:: More LO parameters
     :icon: list-unordered
 
-    If using the default :ref:`pipeline <mola_lo_pipelines>`, the ``lidar3d-gicp.yaml`` pipeline file defines plenty
-    of :ref:`additional parameters and options <mola_3d_gicp_pipeline>` that you can explore.
+    The default :ref:`pipeline <mola_lo_pipelines>` has plenty of additional parameters and options that you can
+    explore: :ref:`those of its dual map <mola_3d_dual_pipeline>`, and those that it shares with
+    :ref:`lidar3d-gicp.yaml <mola_3d_gicp_pipeline>`.
 
     See also the docs for the :ref:`ROS 2 API <mola_ros2api>` and :ref:`this tutorial <tutorial-mola-lo-map-and-localize>` on how to save and load a map using ROS 2 MOLA-LO nodes.
 

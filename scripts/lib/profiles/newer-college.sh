@@ -22,9 +22,9 @@
 # profile needs no workaround; without it, set the fixed poses below.
 #
 # The sequences are split across MANY bags (10 for 01_short, 16 for
-# 02_long). mola_lo_bag_slots() caps at 5 because the GUI launch files expose
-# five slots, so the gui wrapper cannot replay a full sequence; the offline
-# CLI takes a comma-separated list of any length and is what the eval uses.
+# 02_long). The GUI launch files have five slots: with more bags than that,
+# mola_lo_bag_slots() gives all of them as one comma-separated list, as for
+# the offline CLI.
 
 mola_lo_profile_usage() {
   echo "Error: One or more Newer College ROS 1 '.bag' files are required."
@@ -118,7 +118,7 @@ mola_lo_profile_resolve() {
 
   # The offline CLI splits a comma-separated list into a YAML sequence, so a
   # 10- or 16-bag sequence replays in one run. mola_lo_bag_slots() is used
-  # only for the gui path's five slots, and refuses more than that.
+  # only for the slots of the GUI launch file.
   if [ "$MOLA_LO_MODE" = "gui" ]; then
     mola_lo_bag_slots "${bags[@]}" || return 1
   else
