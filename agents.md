@@ -145,6 +145,14 @@ restates the defaults of a few variables: renaming one of them, or changing its 
   configurations are several times worse than either), so this is a per-dataset
   choice, not a ranking of the pipelines.
 
+- **kitti-raw** reads rosbag2 directories made from the unsynced raw drives by
+  `scripts/mola-kitti-raw-to-rosbag2` (Python: numpy, scipy, rosbags). Unlike the
+  scans of the odometry benchmark (**kitti**), these are not motion-compensated,
+  and there is an IMU (`KITTI_RAW_IMU=off`: LiDAR only). The points are as
+  recorded, so the elevation correction that the KITTI readers apply is set here
+  with `MOLA_RAY_CORRECTION_ELEVATION`. An orientation in the IMU messages would
+  be the ground truth: the profile keeps both users of it off.
+
 - **conslam** autodetects ROS 1 (`.bag`) vs ROS 2 (`.mcap`) from the
   extension. `CONSLAM_BASE_FRAME` picks which frame the trajectory is
   reported in: `imu` (default, the dataset's own reference frame) or

@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Converts a drive of the KITTI raw dataset into a ROS 2 bag (MCAP) for LiDAR-inertial odometry.
+
+It reads the UNSYNCED recordings (the "*_extract.zip" files, not unzipped), the only ones with the IMU at
+100 Hz. Their scans are as the sensor measured them: not motion-compensated, unlike those of the KITTI
+odometry benchmark. The result is the input of mola-lo-gui-kitti-raw and mola-lo-cli-kitti-raw.
+
+Usage:
+  mola-kitti-raw-to-rosbag2 --raw-dir DIR --out DIR <sequence or drive> [...]
+
+  <sequence>: of the odometry benchmark, 00 to 10 without 03, whose drive is not in the raw release.
+  <drive>:    any other one, e.g. 2011_09_26_drive_0005
+
+Input, in --raw-dir or its subdirectories (https://www.cvlibs.net/datasets/kitti/raw_data.php):
+  <date>_drive_<number>_extract.zip      "unsynced+unrectified data"
+  <date>/calib_imu_to_velo.txt           "calibration", unzipped
+
+Output, in <out>/<sequence or drive>/: a rosbag2 with
+  /velodyne_points  PointCloud2, frame "velodyne": x y z intensity ring time. The stamp is that of the start of
+                    the sweep, "time" are the seconds since then, and ring 0 is the lowest laser.
+  /imu/data         Imu, frame "imu_link": angular rate and specific force.
+  /tf_static        imu_link -> velodyne
+and gt.tum, the poses of the LiDAR from the GPS/INS (x east, y north, z up), with the map projection of KITTI's
+development kit, for a direct comparison with the poses of the benchmark.
+
+A whole drive is converted, unless --odometry-dir gives the benchmark (its sequences/<NN>/times.txt is enough):
+then, only the scans of the sequence are.
+
+Needs: pip install numpy scipy rosbags
+"""
+
+import argparse
+import datetime
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+try:
+    import numpy as np
+    from rosbags.interfaces import (Qos, QosDurability, QosHistory, QosLiveliness, QosReliability, QosTime)
+    from rosbags.rosbag2 import StoragePlugin, Writer
+    from rosbags.typesys import Stores, get_typestore
+    from scipy.spatial.transform import Rotation
+except ImportError as e:
+    sys.exit(f'{e}\nInstall the dependencies with: pip install numpy scipy rosbags')
+
+# Development kit of the odometry benchmark: sequence -> raw drive.
+SEQUENCES = {
+    '00': '2011_10_03_drive_0027', '01': '2011_10_03_drive_0042', '02': '2011_10_03_drive_0034',
+    '04': '2011_09_30_drive_0016', '05': '2011_09_30_drive_0018', '06': '2011_09_30_drive_0020',
+    '07': '2011_09_30_drive_0027', '08': '2011_09_30_drive_0028', '09': '2011_09_30_drive_0033',
+    '10': '2011_09_30_drive_0034',
+}
+
+# Delay [s] of each output of the GPS/INS with respect to the stamps of the LiDAR, measured on these
+# recordings against the scans and against the attitude and velocity of the GPS/INS itself.
+NAV_LAG = 0.0085
+ACC_LAG = 0.016
+GYRO_LAG = 0.0685
+
+IMU_GAP = 0.05  # [s] A longer time between two samples is a gap
+MIN_LEAD_IN = 0.3  # [s] of IMU data without gaps before the first scan
+EARTH_RADIUS = 6378137.0  # [m]
+NUM_LASERS = 64
+
+POINT = np.dtype({
+    'names': ['x', 'y', 'z', 'intensity', 'ring', 'time'],
+    'formats': ['<f4', '<f4', '<f4', '<f4', '<u2', '<f4'],
+    'offsets': [0, 4, 8, 12, 16, 18],
+    'itemsize': 22,
+})
+
+# Standard deviations of the data sheet of the GPS/INS:
+GYRO_COV = np.diag(np.full(3, np.deg2rad(0.05)**2)).ravel()
+ACC_COV = np.diag(np.full(3, 0.01**2)).ravel()
+ORIENTATION_COV = np.diag(np.deg2rad([0.03, 0.03, 0.1])**2).ravel()
+
+
+def parse_stamps(text):
+    """Integer nanoseconds, exact, from the lines "YYYY-mm-dd HH:MM:SS.fffffffff"."""
+    out = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        whole, frac = line.strip().split('.')
+        t = datetime.datetime.strptime(whole, '%Y-%m-%d %H:%M:%S').replace(tzinfo=datetime.timezone.utc)
+        out.append(int(t.timestamp()) * 1_000_000_000 + int((frac + '0' * 9)[:9]))
+    return np.array(out, dtype=np.int64)
+
+
+class Drive:
+    """Reads one "extract" zip, file by file."""
+
+    def __init__(self, raw_dir, name):
+        found = sorted(raw_dir.rglob(f'{name}_extract.zip'))
+        if not found:
+            raise FileNotFoundError(f"'{name}_extract.zip' not found in '{raw_dir}'")
+        self.zip = zipfile.ZipFile(found[0])
+        self.prefix = f'{name[:10]}/{name}_extract/'
+        self.names = [n[len(self.prefix):] for n in self.zip.namelist() if n.startswith(self.prefix)]
+
+    def read(self, name):
+        return self.zip.read(self.prefix + name)
+
+    def stamps(self, name):
+        return parse_stamps(self.read(name).decode())
+
+    def count(self, folder):
+        return sum(n.startswith(folder) and n.endswith('.txt') for n in self.names)
+
+    def scan(self, index):
+        """(N,4): x y z intensity"""
+        text = self.read(f'velodyne_points/data/{index:010d}.txt')
+        return np.array(text.split(), dtype=np.float32).reshape(-1, 4)
+
+    def gps_ins(self):
+        """Stamps [ns] and rows of the GPS/INS, in order. Some samples are written twice."""
+        names = sorted(n for n in self.names if n.startswith('oxts/data/') and n.endswith('.txt'))
+        rows = np.array([np.array(self.read(n).split(), dtype=float) for n in names])
+        t = self.stamps('oxts/timestamps.txt')
+        if len(t) != len(rows):
+            raise RuntimeError(f'GPS/INS: {len(t)} stamps and {len(rows)} samples')
+        order = np.argsort(t, kind='stable')
+        t, rows = t[order], rows[order]
+        keep = np.r_[True, np.diff(t) > 0]
+        return t[keep], rows[keep]
+
+
+def read_imu_to_velo(raw_dir, date):
+    found = sorted(raw_dir.rglob(f'{date}/calib_imu_to_velo.txt'))
+    if not found:
+        raise FileNotFoundError(f"'{date}/calib_imu_to_velo.txt' not found in '{raw_dir}'")
+    values = dict(line.split(':', 1) for line in found[0].read_text().splitlines() if ':' in line)
+    r = np.array(values['R'].split(), dtype=float).reshape(3, 3)
+    t = np.array(values['T'].split(), dtype=float)
+    return r, t
+
+
+def gps_ins_poses(rows):
+    """Poses of the GPS/INS as in KITTI's development kit: spherical Mercator, scaled at the first latitude."""
+    scale = np.cos(np.deg2rad(rows[0, 0]))
+    x = scale * EARTH_RADIUS * np.deg2rad(rows[:, 1])
+    y = scale * EARTH_RADIUS * np.log(np.tan(np.deg2rad(90.0 + rows[:, 0]) / 2.0))
+    return np.c_[x, y, rows[:, 2]], Rotation.from_euler('ZYX', rows[:, [5, 4, 3]])
+
+
+def align_imu(t, rows):
+    """Gives each sample the stamp of the LiDAR's clock, with the accelerometer and the gyroscope of that
+    instant, interpolated. Returns also which samples have both: not those next to a gap."""
+    segment = np.r_[0, np.cumsum(np.diff(t) * 1e-9 > IMU_GAP)]
+    valid = np.ones(len(t), dtype=bool)
+    out = []
+    for columns, lag in ((slice(11, 14), ACC_LAG), (slice(17, 20), GYRO_LAG)):
+        q = t + round((lag - NAV_LAG) * 1e9)
+        j = np.clip(np.searchsorted(t, q, side='right') - 1, 0, len(t) - 2)
+        w = ((q - t[j]) / (t[j + 1] - t[j]))[:, None]
+        out.append((1 - w) * rows[j, columns] + w * rows[j + 1, columns])
+        valid &= (q <= t[-1]) & (segment[j] == segment) & (segment[j + 1] == segment)
+    return t - round(NAV_LAG * 1e9), out[0], out[1], valid
+
+
+def rows_from_order(xyz):
+    """Laser of each point from the order of the file: laser by laser from the top one, each of them
+    counterclockwise from the front. Lasers with few points may be missed."""
+    azimuth = np.mod(np.degrees(np.arctan2(xyz[:, 1], xyz[:, 0])), 360.0)
+    return np.cumsum(np.r_[False, np.diff(azimuth) < -5.0])
+
+
+def fit_lasers(scans):
+    """Model of each laser, from the top one: z = distance * slope + offset, which the points follow exactly."""
+    slope, offset = np.zeros(NUM_LASERS), np.zeros(NUM_LASERS)
+    rows = [rows_from_order(s) for s in scans]
+    for k in range(NUM_LASERS):
+        p = np.vstack([s[r == k] for s, r in zip(scans, rows)]).astype(float)
+        dist = np.hypot(p[:, 0], p[:, 1])
+        keep = np.ones(len(p), dtype=bool)
+        for _ in range(2):  # again, without the few points of another laser
+            a = np.c_[dist, np.ones(len(p))]
+            slope[k], offset[k] = np.linalg.lstsq(a[keep], p[keep, 2], rcond=None)[0]
+            error = np.abs(p[:, 2] - a @ [slope[k], offset[k]])
+            keep = error / np.maximum(dist, 0.1) < np.radians(0.05)
+    if np.any(np.diff(slope) >= 0):
+        raise RuntimeError('cannot tell the lasers apart')
+    return slope.astype(np.float32), offset.astype(np.float32)
+
+
+def find_rings(xyz, lasers):
+    """The laser whose model fits each point best. 0 is the lowest one."""
+    dist = np.hypot(xyz[:, 0], xyz[:, 1])[:, None]
+    error = np.abs(xyz[:, 2:3] - dist * lasers[0] - lasers[1]) / np.maximum(dist, 0.1)
+    row = np.argmin(error, axis=1)
+    if np.degrees(error[np.arange(len(row)), row].max()) > 0.1:
+        raise RuntimeError('a point is far from every laser')
+    return (NUM_LASERS - 1 - row).astype(np.uint16)
+
+
+def benchmark_scans(drive, times_file, start, end):
+    """Scans of a sequence of the benchmark: those whose sweep has the trigger of each of its images."""
+    times = np.loadtxt(times_file)
+    images = drive.stamps('image_00/timestamps.txt')
+    t = (images - images[0]) * 1e-9
+    best = (np.inf, None)
+    for first in range(len(t)):
+        q = t[first] + times
+        if q[-1] > t[-1] + 1e-3:
+            break
+        k = np.clip(np.searchsorted(t, q), 1, len(t) - 1)
+        k -= (q - t[k - 1]) <= (t[k] - q)
+        error = np.abs(t[k] - q).max()
+        if error < best[0]:
+            best = (error, k)
+    if best[0] > 1e-3:
+        raise RuntimeError(f"the images do not match '{times_file}'")
+    scans = np.searchsorted(start, images[best[1]], side='right') - 1
+    if np.any(scans < 0) or np.any(images[best[1]] >= end[scans]) or np.any(np.diff(scans) != 1):
+        raise RuntimeError('the images do not match consecutive scans')
+    return scans
+
+
+class BagWriter:
+    """The messages of the bag."""
+
+    def __init__(self, writer):
+        self.ts = get_typestore(Stores.ROS2_JAZZY)
+        self.writer = writer
+        static = Qos(QosHistory.KEEP_LAST, 1, QosReliability.RELIABLE, QosDurability.TRANSIENT_LOCAL,
+                     QosTime(0, 0), QosTime(0, 0), QosLiveliness.AUTOMATIC, QosTime(0, 0), False)
+        self.topics = {}
+        for topic, kind, qos in (('/velodyne_points', 'sensor_msgs/msg/PointCloud2', []),
+                                 ('/imu/data', 'sensor_msgs/msg/Imu', []),
+                                 ('/tf_static', 'tf2_msgs/msg/TFMessage', [static])):
+            self.topics[topic] = writer.add_connection(topic, kind, typestore=self.ts, offered_qos_profiles=qos)
+        types = {float: 7, int: 4}  # PointField::FLOAT32 and UINT16
+        self.fields = [self.make('sensor_msgs/msg/PointField', name=n, offset=POINT.fields[n][1],
+                                 datatype=types[int if n == 'ring' else float], count=1) for n in POINT.names]
+
+    def make(self, kind, **fields):
+        return self.ts.types[kind](**fields)
+
+    def header(self, t, frame):
+        stamp = self.make('builtin_interfaces/msg/Time', sec=int(t // 10**9), nanosec=int(t % 10**9))
+        return self.make('std_msgs/msg/Header', stamp=stamp, frame_id=frame)
+
+    def vector(self, v):
+        return self.make('geometry_msgs/msg/Vector3', x=float(v[0]), y=float(v[1]), z=float(v[2]))
+
+    def quaternion(self, q):
+        return self.make('geometry_msgs/msg/Quaternion', x=float(q[0]), y=float(q[1]), z=float(q[2]), w=float(q[3]))
+
+    def write(self, topic, t, message):
+        connection = self.topics[topic]
+        self.writer.write(connection, int(t), self.ts.serialize_cdr(message, connection.msgtype))
+
+    def static_pose(self, t, parent, child, translation, rotation):
+        transform = self.make('geometry_msgs/msg/Transform', translation=self.vector(translation),
+                              rotation=self.quaternion(rotation.as_quat()))
+        tf = self.make('geometry_msgs/msg/TransformStamped', header=self.header(t, parent), child_frame_id=child,
+                       transform=transform)
+        self.write('/tf_static', t, self.make('tf2_msgs/msg/TFMessage', transforms=[tf]))
+
+    def imu(self, t, acc, gyro, orientation):
+        """Without an orientation, it is marked as not given: its first covariance is -1."""
+        cov = np.r_[-1.0, np.zeros(8)] if orientation is None else ORIENTATION_COV
+        self.write('/imu/data', t, self.make(
+            'sensor_msgs/msg/Imu', header=self.header(t, 'imu_link'),
+            orientation=self.quaternion([0, 0, 0, 1] if orientation is None else orientation),
+            orientation_covariance=cov, angular_velocity=self.vector(gyro), angular_velocity_covariance=GYRO_COV,
+            linear_acceleration=self.vector(acc), linear_acceleration_covariance=ACC_COV))
+
+    def cloud(self, start, end, points):
+        self.write('/velodyne_points', end, self.make(
+            'sensor_msgs/msg/PointCloud2', header=self.header(start, 'velodyne'), height=1, width=len(points),
+            fields=self.fields, is_bigendian=False, point_step=POINT.itemsize, row_step=POINT.itemsize * len(points),
+            data=points.view(np.uint8).ravel(), is_dense=True))
+
+
+def make_points(xyzi, lasers, duration):
+    """The sweep starts and ends at the rear, clockwise seen from above."""
+    azimuth = np.degrees(np.arctan2(xyzi[:, 1].astype(float), xyzi[:, 0].astype(float)))
+    time = (np.mod(180.0 - azimuth, 360.0) / 360.0 * duration).astype(np.float32)
+    order = np.argsort(time, kind='stable')
+    points = np.empty(len(xyzi), dtype=POINT)
+    for c, name in enumerate(('x', 'y', 'z', 'intensity')):
+        points[name] = xyzi[order, c]
+    points['ring'] = find_rings(xyzi[:, :3], lasers)[order]
+    points['time'] = time[order]
+    return points
+
+
+def convert(name, args):
+    out_dir = args.out / name
+    if out_dir.exists():
+        raise FileExistsError(f"'{out_dir}' exists: not overwritten")
+
+    drive_name = SEQUENCES.get(name, name)
+    drive = Drive(args.raw_dir, drive_name)
+    start = drive.stamps('velodyne_points/timestamps_start.txt')
+    end = drive.stamps('velodyne_points/timestamps_end.txt')
+    num_files = drive.count('velodyne_points/data/')
+    if not len(start) == len(end) == num_files:
+        raise RuntimeError(f'scans: {len(start)} and {len(end)} stamps, {num_files} files')
+
+    scans = np.arange(len(start))
+    if args.odometry_dir and name in SEQUENCES:
+        scans = benchmark_scans(drive, args.odometry_dir / 'sequences' / name / 'times.txt', start, end)
+
+    t_gps, rows = drive.gps_ins()
+    t_imu, acc, gyro, valid = align_imu(t_gps, rows)
+    gaps = np.nonzero(np.diff(t_imu) * 1e-9 > IMU_GAP)[0]
+
+    # The first scan with IMU data, without gaps, from a while before it:
+    def has_imu(s):
+        first = np.searchsorted(t_imu, start[s] - int(MIN_LEAD_IN * 1e9), side='right') - 1
+        last = np.searchsorted(t_imu, end[s])
+        return first >= 0 and last < len(t_imu) and not np.any((gaps >= first) & (gaps < last))
+
+    usable = [i for i, s in enumerate(scans) if has_imu(s)]
+    if not usable:
+        raise RuntimeError('no scan with IMU data')
+    scans = scans[usable[0]:]
+    if args.max_scans:
+        scans = scans[:args.max_scans]
+    first = np.searchsorted(t_imu, start[scans[0]] - 10**9)  # 1 s before, at most
+    earlier = gaps[t_imu[gaps] < start[scans[0]]]
+    if len(earlier):
+        first = max(first, earlier[-1] + 1)
+    imu = np.arange(first, np.searchsorted(t_imu, end[scans[-1]] + 10**8, side='right'))
+    print(f'[{name}] {drive_name}: scans {scans[0]} to {scans[-1]}, {len(imu)} IMU samples', flush=True)
+
+    # Pose of the LiDAR in the frame of the IMU, and its ground truth:
+    r, t = read_imu_to_velo(args.raw_dir, drive_name[:10])
+    velo_rotation, velo_translation = Rotation.from_matrix(r.T), -r.T @ t
+    position, attitude = gps_ins_poses(rows[imu])
+    gt_position = position + attitude.apply(velo_translation)
+    gt_position -= gt_position[0]
+    gt_rotation = (attitude * velo_rotation).as_quat()
+
+    # The lasers are learned from the first scans whose order shows all of them:
+    complete = []
+    for s in scans[:50]:
+        xyz = drive.scan(s)[:, :3]
+        if rows_from_order(xyz)[-1] == NUM_LASERS - 1:
+            complete.append(xyz)
+        if len(complete) == 5:
+            break
+    if len(complete) < 3:
+        raise RuntimeError('too few complete scans to learn the lasers')
+    lasers = fit_lasers(complete)
+
+    # Written apart, and moved once complete. The bag file takes the name of its directory:
+    partial = args.out / '.partial' / name
+    if partial.exists():
+        shutil.rmtree(partial)
+    partial.parent.mkdir(parents=True, exist_ok=True)
+    with Writer(partial, version=9, storage_plugin=StoragePlugin.MCAP) as writer:
+        bag = BagWriter(writer)
+        bag.static_pose(min(start[scans[0]], t_imu[imu[0]]), 'imu_link', 'velodyne', velo_translation, velo_rotation)
+        orientation = attitude.as_quat()
+        pending = [i for i in range(len(imu)) if valid[imu[i]]]
+
+        def write_imu_until(t_max):
+            while pending and t_imu[imu[pending[0]]] <= t_max:
+                i = pending.pop(0)
+                bag.imu(t_imu[imu[i]], acc[imu[i]], gyro[imu[i]], orientation[i] if args.imu_orientation else None)
+
+        for n, s in enumerate(scans):
+            write_imu_until(end[s])
+            bag.cloud(start[s], end[s], make_points(drive.scan(s), lasers, (end[s] - start[s]) * 1e-9))
+            if (n + 1) % 500 == 0:
+                print(f'[{name}] {n + 1}/{len(scans)} scans', flush=True)
+        write_imu_until(np.inf)
+
+    with open(partial / 'gt.tum', 'w', encoding='utf8') as f:
+        f.write('# timestamp x y z qx qy qz qw (of the LiDAR; x east, y north, z up)\n')
+        for i, p, q in zip(imu, gt_position, gt_rotation):
+            stamp = f'{t_imu[i] // 10**9}.{t_imu[i] % 10**9:09d}'
+            f.write(' '.join([stamp] + [f'{v:.6f}' for v in p] + [f'{v:.9f}' for v in q]) + '\n')
+    partial.rename(out_dir)
+    if not any(partial.parent.iterdir()):
+        partial.parent.rmdir()
+    print(f"[{name}] done: '{out_dir}'", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('names', nargs='+', metavar='sequence|drive')
+    parser.add_argument('--raw-dir', type=Path, required=True, help='directory with the zips and the calibration')
+    parser.add_argument('--out', type=Path, required=True, help='output directory (KITTI_RAW_BASE_DIR)')
+    parser.add_argument('--odometry-dir', type=Path, help='KITTI odometry benchmark, to convert only its scans')
+    parser.add_argument('--imu-orientation', action='store_true',
+                        help='write also the orientation of the GPS/INS in the IMU messages. It is the ground '
+                        'truth: an odometry must not use it')
+    parser.add_argument('--max-scans', type=int, help='convert only the first scans')
+    args = parser.parse_args()
+    if '03' in args.names:
+        parser.error('the drive of sequence 03 is not in the raw release')
+    for name in args.names:
+        try:
+            convert(name, args)
+        except (OSError, RuntimeError) as error:
+            sys.exit(f'[{name}] Error: {error}')
+
+
+if __name__ == '__main__':
+    main()
