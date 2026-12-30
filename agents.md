@@ -138,12 +138,22 @@ restates the defaults of a few variables: renaming one of them, or changing its 
 
 ### Per-dataset notes
 
-- **kitti** selects `pipelines/lidar3d-icp.yaml` over the cov-to-cov default:
+- **kitti** selects `pipelines/lidar3d-gicp.yaml`, the point map alone, over the
+  dual map of the default: see the measurements in its profile. It used to select
+  `pipelines/lidar3d-icp.yaml`:
   measured over 00-10 it wins 8/11 on translation and 7/11 on rotation at about
   half the cost per scan. A forward ablation between the two pipelines found
   the difference is not attributable to any one stage (intermediate
   configurations are several times worse than either), so this is a per-dataset
   choice, not a ranking of the pipelines.
+
+- **kitti-raw** reads rosbag2 directories made from the unsynced raw drives by
+  `scripts/mola-kitti-raw-to-rosbag2` (Python: numpy, scipy, rosbags). Unlike the
+  scans of the odometry benchmark (**kitti**), these are not motion-compensated,
+  and there is an IMU (`KITTI_RAW_IMU=off`: LiDAR only). The points are as
+  recorded, so the elevation correction that the KITTI readers apply is set here
+  with `MOLA_RAY_CORRECTION_ELEVATION`. An orientation in the IMU messages would
+  be the ground truth: the profile keeps both users of it off.
 
 - **conslam** autodetects ROS 1 (`.bag`) vs ROS 2 (`.mcap`) from the
   extension. `CONSLAM_BASE_FRAME` picks which frame the trajectory is

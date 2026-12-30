@@ -81,7 +81,8 @@ mola_lo_profile_resolve() {
   export MOLA_VOXEL_STRIDE_MAP MOLA_VOXEL_STRIDE_ICP MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
 
   # Local map for the GICP pipeline: the radius-bounded incremental cloud
-  # instead of the default 3-keyframe map, plus the map-side planarity gate.
+  # (now the default of the pipeline too) instead of the 3-keyframe map, plus
+  # the map-side planarity gate.
   #
   # Measured over 00-10 with the KITTI devkit metric (the leaderboard one),
   # against a baseline reproducing the published regression corpus exactly:

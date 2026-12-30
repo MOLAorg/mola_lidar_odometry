@@ -333,6 +333,7 @@ set(MOLA_LO_DATASET_WRAPPERS
     hilti2022
     kitti
     kitti360
+    kitti-raw
     mcd
     mulran
     newer-college
@@ -363,6 +364,7 @@ endforeach()
 install(
   PROGRAMS
     ${MOLA_LO_WRAPPER_PATHS}
+    scripts/mola-kitti-raw-to-rosbag2
   DESTINATION
     bin
 )

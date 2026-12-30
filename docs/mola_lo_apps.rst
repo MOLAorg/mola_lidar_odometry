@@ -312,8 +312,9 @@ reporting that ``base_link`` does not exist in ``/tf``.
 .. dropdown:: More parameters
     :icon: list-unordered
 
-    If using the default :ref:`pipeline <mola_lo_pipelines>`, the ``lidar3d-gicp.yaml`` pipeline file defines plenty
-    of :ref:`additional parameters and options <mola_3d_gicp_pipeline>` that you can explore.
+    The default :ref:`pipeline <mola_lo_pipelines>` has plenty of additional parameters and options that you can
+    explore: :ref:`those of its dual map <mola_3d_dual_pipeline>`, and those that it shares with
+    :ref:`lidar3d-gicp.yaml <mola_3d_gicp_pipeline>`.
 
 |
 
@@ -322,7 +323,7 @@ Process a KITTI dataset sequence
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 First, make sure of downloading and extracting the dataset files following the layout
-expected by mola::KittiDataset.
+expected by mola::KittiOdometryDataset.
 Then, set the ``KITTI_BASE_DIR`` environment variable and launch the desired sequence (e.g. ``00``) with:
 
     .. code-block:: bash
@@ -338,8 +339,9 @@ Then, set the ``KITTI_BASE_DIR`` environment variable and launch the desired seq
 .. dropdown:: More parameters
     :icon: list-unordered
 
-    If using the default :ref:`pipeline <mola_lo_pipelines>`, the ``lidar3d-gicp.yaml`` pipeline file defines plenty
-    of :ref:`additional parameters and options <mola_3d_gicp_pipeline>` that you can explore.
+    The default :ref:`pipeline <mola_lo_pipelines>` has plenty of additional parameters and options that you can
+    explore: :ref:`those of its dual map <mola_3d_dual_pipeline>`, and those that it shares with
+    :ref:`lidar3d-gicp.yaml <mola_3d_gicp_pipeline>`.
 
 |
 

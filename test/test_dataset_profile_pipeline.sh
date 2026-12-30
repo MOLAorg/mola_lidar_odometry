@@ -153,4 +153,33 @@ check "mcd: both bags given, then options" \
   "seq_vn200.bag|--foo" \
   "$(mcd_args "$MCD_DIR/seq_os1_64.bag" "$MCD_DIR/seq_vn200.bag" --foo)"
 
+# KITTI raw: a sequence number or the path of a bag, with or without the IMU.
+RAW_DIR=$(mktemp -d)
+trap 'rm -rf "$MCD_DIR" "$RAW_DIR"' EXIT
+mkdir -p "$RAW_DIR/04" "$RAW_DIR/05"
+touch "$RAW_DIR/04/04.mcap" "$RAW_DIR/04/gt.tum" "$RAW_DIR/05/05.mcap"
+kitti_raw() {
+  local input=$1
+  shift
+  env -i PATH="$PATH" HOME="$HOME" MOLA_LO_MODE=cli "$@" bash -c '
+    source "$1"
+    mola_lo_load_profile kitti-raw "$2" --foo >/dev/null 2>&1 || { echo error; exit; }
+    echo "${MOLA_LO_CLI_INPUT[*]}|$MOLA_IMU_TOPIC|${MOLA_DESKEW_METHOD:-}|${MOLA_LO_INITIAL_IMU_USE_ORIENTATION:-}|${MOLA_IMU_ATTITUDE_SIGMA:-}|$MOLA_RAY_CORRECTION_ELEVATION|${MOLA_GROUND_TRUTH_TUM_FILE:-}|${MOLA_LO_EXTRA_ARGS[*]}"
+  ' _ "$LIB" "$input"
+}
+RAW_IMU="/imu/data|MotionCompensationMethod::IMU|false|0|0.205"
+check "kitti-raw: a sequence, with its ground truth" \
+  "--input-rosbag2 $RAW_DIR/04|$RAW_IMU|$RAW_DIR/04/gt.tum|--foo" \
+  "$(kitti_raw 04 KITTI_RAW_BASE_DIR="$RAW_DIR/")"
+check "kitti-raw: the path of a bag, without ground truth" \
+  "--input-rosbag2 $RAW_DIR/05/05.mcap|$RAW_IMU||--foo" "$(kitti_raw "$RAW_DIR/05/05.mcap")"
+check "kitti-raw: LiDAR only" "--input-rosbag2 $RAW_DIR/05|||||0.205||--foo" \
+  "$(kitti_raw 05 KITTI_RAW_BASE_DIR="$RAW_DIR" KITTI_RAW_IMU=off)"
+check "kitti-raw: the caller's elevation correction, even zero" "0" \
+  "$(kitti_raw 05 KITTI_RAW_BASE_DIR="$RAW_DIR" MOLA_RAY_CORRECTION_ELEVATION=0 | cut -d'|' -f6)"
+check "kitti-raw: a sequence without its base directory" error "$(kitti_raw 04)"
+check "kitti-raw: a sequence that does not exist" error "$(kitti_raw 03 KITTI_RAW_BASE_DIR="$RAW_DIR")"
+check "kitti-raw: a wrong choice of IMU" error \
+  "$(kitti_raw 04 KITTI_RAW_BASE_DIR="$RAW_DIR" KITTI_RAW_IMU=maybe)"
+
 exit "$FAILS"
