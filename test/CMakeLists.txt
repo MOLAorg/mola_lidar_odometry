@@ -323,6 +323,22 @@ target_link_libraries(test_lidar_odometry_kitti
   mola::mola_state_estimation_simple
 )
 
+# The same fragment with the other shipped local map class, the keyframe map
+# (the test above runs the default IncrementalPointCloud one):
+ament_add_gtest(test_lidar_odometry_kitti_kfm test_lidar_odometry_rawlog.cpp
+  ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml
+  ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+  ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
+  ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ENV MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+  ENV MOLA_PROFILER=false
+)
+target_link_libraries(test_lidar_odometry_kitti_kfm
+  mrpt::mrpt_obs
+  mola::mola_state_estimation_simple
+  mola::mola_lidar_odometry
+)
+
 # The same run with the per-registration prior log (and the covariance scale
 # knob) enabled: the trajectory must stay within the same bounds.
 ament_add_gtest(test_lidar_odometry_kitti_prior_log test_lidar_odometry_rawlog.cpp
@@ -385,6 +401,25 @@ if(EXISTS "${RSLIDAR_DATASET_FILE}")
     MOLA_IGNORE_NO_POINT_STAMPS=false # make it fail if no timestamps are found
   )
   target_link_libraries(test_lidar_odometry_rslidar
+    mrpt::mrpt_obs
+    mola::mola_lidar_odometry
+    mola::mola_input_rosbag2
+    mola::mola_state_estimation_simple
+  )
+
+  # The same rosbag2 fragment with the other shipped local map class:
+  ament_add_gtest(test_lidar_odometry_rslidar_kfm test_lidar_odometry_rosbag2.cpp
+    ENV LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml
+    ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+    ENV LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+    ENV LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+    ENV LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+    ENV MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+    ENV MOLA_PROFILER=false
+    MOLA_USE_FIXED_LIDAR_POSE=true
+    MOLA_IGNORE_NO_POINT_STAMPS=false
+  )
+  target_link_libraries(test_lidar_odometry_rslidar_kfm
     mrpt::mrpt_obs
     mola::mola_lidar_odometry
     mola::mola_input_rosbag2
