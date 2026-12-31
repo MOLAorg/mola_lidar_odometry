@@ -323,6 +323,30 @@ target_link_libraries(test_lidar_odometry_kitti
   mola::mola_state_estimation_simple
 )
 
+# mola_lo_add_dataset_run(<name> <test target> VAR=value ...)
+# One more run of a dataset test with other settings, reusing its executable.
+# Repeatability is only checked by the test itself, to keep these runs short.
+function(mola_lo_add_dataset_run NAME TARGET)
+  set(RESULT_FILE ${AMENT_TEST_RESULTS_DIR}/${PROJECT_NAME}/${NAME}.gtest.xml)
+  ament_add_test(${NAME}
+    COMMAND $<TARGET_FILE:${TARGET}>
+      --gtest_filter=-*.Repeatable --gtest_output=xml:${RESULT_FILE}
+    RESULT_FILE ${RESULT_FILE}
+    TIMEOUT 300
+    ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
+      MOLA_PROFILER=false
+      ${ARGN}
+  )
+endfunction()
+
+# The pipeline of the KITTI profile. These clouds have no per-point timestamps,
+# so this also covers its path without de-skew:
+mola_lo_add_dataset_run(test_lidar_odometry_kitti_icp test_lidar_odometry_kitti
+  LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-icp.yaml
+  LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
+  LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+)
+
 # The same run with the per-registration prior log (and the covariance scale
 # knob) enabled: the trajectory must stay within the same bounds.
 ament_add_gtest(test_lidar_odometry_kitti_prior_log test_lidar_odometry_rawlog.cpp
@@ -350,12 +374,18 @@ set(MULRAN_KAIST01_GT_TUM ${mola_lidar_odometry_SOURCE_DIR}/test/mulran_KAIST01_
 if (NOT EXISTS ${MULRAN_KAIST01_DATASET_FILE})
   message(STATUS "**Skipping test**: Mulran dataset not available (temporary situation until mola_test_dataset package is updated)")
 else()
+# Common to all the runs on this fragment:
+set(MULRAN_ENV
+  LO_TEST_RAWLOG=${MULRAN_KAIST01_DATASET_FILE}
+  LO_TEST_GT_TUM=${MULRAN_KAIST01_GT_TUM}
+  MOLA_DESKEW_METHOD=MotionCompensationMethod::IMU
+  MOLA_IGNORE_NO_POINT_STAMPS=false # make it fail if no timestamps are found
+)
+
 ament_add_gtest(test_lidar_odometry_mulran test_lidar_odometry_rawlog.cpp
   ENV LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
   ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
-  ENV LO_TEST_RAWLOG=${MULRAN_KAIST01_DATASET_FILE}
-  ENV LO_TEST_GT_TUM=${MULRAN_KAIST01_GT_TUM}
-  ENV MOLA_DESKEW_METHOD="MotionCompensationMethod::IMU"
+  ENV ${MULRAN_ENV}
   ENV MOLA_PROFILER=false
 )
 target_link_libraries(test_lidar_odometry_mulran
@@ -363,6 +393,26 @@ target_link_libraries(test_lidar_odometry_mulran
   mola::mola_state_estimation_simple
   mola::mola_lidar_odometry
   mola::mola_state_estimation_simple
+)
+
+# The other shipped 3D pipelines, with their default local map:
+foreach(PIPELINE gicp icp icp-blend ndt ndt-blend gicp-dual-tsdf fastlio-matching)
+  mola_lo_add_dataset_run(test_lidar_odometry_mulran_${PIPELINE} test_lidar_odometry_mulran
+    LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-${PIPELINE}.yaml
+    ${MULRAN_ENV}
+  )
+endforeach()
+
+# The keyframe-based local map, instead of the default IncrementalPointCloud:
+mola_lo_add_dataset_run(test_lidar_odometry_mulran_default_kfm test_lidar_odometry_mulran
+  LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
+  MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+  ${MULRAN_ENV}
+)
+mola_lo_add_dataset_run(test_lidar_odometry_mulran_gicp_kfm test_lidar_odometry_mulran
+  LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml
+  MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+  ${MULRAN_ENV}
 )
 
 endif()
@@ -389,6 +439,17 @@ if(EXISTS "${RSLIDAR_DATASET_FILE}")
     mola::mola_lidar_odometry
     mola::mola_input_rosbag2
     mola::mola_state_estimation_simple
+  )
+
+  # The keyframe-based local map, with LiDAR only (no IMU):
+  mola_lo_add_dataset_run(test_lidar_odometry_rslidar_gicp_kfm test_lidar_odometry_rslidar
+    LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml
+    MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+    LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+    LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+    LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+    MOLA_USE_FIXED_LIDAR_POSE=true
+    MOLA_IGNORE_NO_POINT_STAMPS=false
   )
 else()
   message(STATUS "Skipping test for missing dataset: ${RSLIDAR_DATASET_FILE}")
