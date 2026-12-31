@@ -420,8 +420,8 @@ kept; if set, its value is used as given, otherwise the default is
 ``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)``, the same as the point map's), ``MOLA_CELLS_SCAN_COV_KNN``
 (20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m), ``MOLA_CELLS_LOW_SUPPORT`` (``none``, or ``drop``, the
 default in ``lidar3d-gicp-dual-cells.yaml``: withholds the cells fed by fewer than
-``MOLA_CELLS_LOW_SUPPORT_MIN_RINGS`` scan lines, default 2, since a single line defines no surface normal, and on open
-ground it moves with the sensor; clouds without a ``ring`` field are not affected), ``MOLA_CELLS_THIN_RINGS`` (``0``, off; ``3`` in
+``MOLA_CELLS_LOW_SUPPORT_MIN_RINGS`` scan lines, default 3, since one or two lines define no surface normal, or a poor
+one, and on open ground they move with the sensor; clouds without a ``ring`` field are not affected), ``MOLA_CELLS_THIN_RINGS`` (``0``, off; ``3`` in
 ``lidar3d-gicp-dual-cells.yaml``: cells fed by fewer scan lines than this, which define no surface normal, are
 paired by their full covariance and without information along the elevation of the scan point, with an angular sigma
 ``MOLA_CELLS_THIN_ELEVATION_SIGMA_DEG``, 10 deg; the elevation is that of the vehicle frame, so the LiDAR is assumed
@@ -1406,13 +1406,19 @@ The following only apply when ``MOLA_LOCALMAP_CLASS=mola::IncrementalPointCloud`
   which need the same ``MOLA_LOCALMAP_PLANE_REG_LAMBDA`` and ``MOLA_OBSLAYER_PLANE_REG_LAMBDA``; otherwise, it is as if
   it were ``false``.
 
+- ``MOLA_LOCALMAP_PAIR_IN_PLANE_WEIGHT`` (Default: ``1e-4``): Factor for the information along the surface of the pairs
+  that ``MOLA_LOCALMAP_JOINT_PAIR_DIRECTION`` acts on, those of two points with a plane; ``1`` keeps it as in GICP. Along
+  the surface, a pair only says that nearest neighbors are close to each other, which holds the sensor where the
+  prediction puts it. On open and flat ground, where most pairs say nothing about the horizontal motion, the sum of
+  these small terms would exceed what the few other surfaces say.
+
 - ``MOLA_LOCALMAP_NEW_SURFACE_PATH`` (Default: ``0.22`` [m]): Path that the sensor must travel, since a surface first
   appeared, for its points to count as any other in the registration; ``0`` disables it. What has just appeared was
   placed with the last poses, and it may be moving along with the sensor, like a person walking next to it, so it says
   little about the motion. Such pairs only count by their excess over the others, hence fully if there is nothing else.
 
-  Versions of ``mola_metric_maps`` up to 3.8.0 ignore these last two variables. A local map loaded from a file keeps its
-  own options.
+  Versions of ``mola_metric_maps`` up to 3.8.0 ignore ``MOLA_LOCALMAP_JOINT_PAIR_DIRECTION`` and this one, and those up to
+  3.9.0, ``MOLA_LOCALMAP_PAIR_IN_PLANE_WEIGHT``. A local map loaded from a file keeps its own options.
 
 
 GICP local map parameters
