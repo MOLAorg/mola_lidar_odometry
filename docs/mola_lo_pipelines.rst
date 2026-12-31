@@ -418,9 +418,10 @@ Its knobs (all optional): ``MOLA_CELLS_WEIGHT`` (scale of every pairing's inform
 ``MOLA_CELLS_MAP_INPUT_LAYER`` (``decimated_for_map``), ``MOLA_CELLS_MAP_EXTENT`` (half side of the cube of cells
 kept; if set, its value is used as given, otherwise the default is
 ``max(MOLA_INCREMENTAL_MAP_MIN_SIZE, 1.0*ESTIMATED_OBSERVATION_RADIUS)``, the same as the point map's), ``MOLA_CELLS_SCAN_COV_KNN``
-(20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m), ``MOLA_CELLS_LOW_SUPPORT`` (``none``; ``drop`` withholds the cells fed
-by fewer than ``MOLA_CELLS_LOW_SUPPORT_MIN_RINGS`` scan lines, default 2: a single line defines no surface normal;
-clouds without a ``ring`` field are not affected), ``MOLA_CELLS_THIN_RINGS`` (``0``, off; ``3`` in
+(20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m), ``MOLA_CELLS_LOW_SUPPORT`` (``none``, or ``drop``, the
+default in ``lidar3d-gicp-dual-cells.yaml``: withholds the cells fed by fewer than
+``MOLA_CELLS_LOW_SUPPORT_MIN_RINGS`` scan lines, default 2, since a single line defines no surface normal, and on open
+ground it moves with the sensor; clouds without a ``ring`` field are not affected), ``MOLA_CELLS_THIN_RINGS`` (``0``, off; ``3`` in
 ``lidar3d-gicp-dual-cells.yaml``: cells fed by fewer scan lines than this, which define no surface normal, are
 paired by their full covariance and without information along the elevation of the scan point, with an angular sigma
 ``MOLA_CELLS_THIN_ELEVATION_SIGMA_DEG``, 10 deg; the elevation is that of the vehicle frame, so the LiDAR is assumed

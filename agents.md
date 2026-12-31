@@ -2009,7 +2009,8 @@ adds the cell layer as a second cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25
 `MOLA_CELLS_GAUSSIAN_WEIGHT` (0.28) that of the cells without a plane relative to it (a planeless cell is
 wide: with the same weight, it holds the scan where the surface is not known). In both pipelines
 `MOLA_CELLS_LOW_SUPPORT=drop` withholds cells fed by fewer than
-`MOLA_CELLS_LOW_SUPPORT_MIN_RINGS` (2) rings (default `none`), and cells fed by fewer than
+`MOLA_CELLS_LOW_SUPPORT_MIN_RINGS` (2) rings (default in the dual pipeline, where on open ground the single line
+of a cell moves with the sensor and holds it in place; `none` in the cells one), and cells fed by fewer than
 `MOLA_CELLS_THIN_RINGS` rings (3 in the dual pipeline, 0 = off in the cells one) are paired as
 Gaussians without information along the elevation. Two env-selected blocks:
 `MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between,points}.yaml`: keyframes only; also the cells every
