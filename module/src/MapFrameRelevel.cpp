@@ -72,20 +72,16 @@ void transform_to_new_map_frame(mp2p_icp::metric_map_t & m, const mrpt::poses::C
   }
 
   for (auto & [name, layer] : m.layers) {
-    // The interface first: a class that derives from both a points map and
-    // MetricMapMergeCapable can implement the frame change there (e.g. a
-    // points map with its own spatial index).
+    // The interface first: CPointsMap::changeCoordinatesReference() is not
+    // virtual, so a points map that keeps more than the coordinates in the map
+    // frame (e.g. its own spatial index) can only be moved through it.
     if (auto mrg = std::dynamic_pointer_cast<mp2p_icp::MetricMapMergeCapable>(layer); mrg) {
       mrg->transform_map_left_multiply(b);
       continue;
     }
-    if (auto pts = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer); pts) {
-      pts->changeCoordinatesReference(b);
-      continue;
-    }
-    THROW_EXCEPTION_FMT(
-      "Map layer '%s' (class '%s') does not support changing its reference frame.", name.c_str(),
-      layer->GetRuntimeClass()->className);
+    auto pts = std::dynamic_pointer_cast<mrpt::maps::CPointsMap>(layer);
+    ASSERT_(pts);  // already checked above
+    pts->changeCoordinatesReference(b);
   }
 }
 
