@@ -1945,6 +1945,12 @@ We use colcon, the ROS2 build tool, and mola_common with utility cmake helpers.
   Humble/Jazzy, each stable + testing, and runs `setup ROS environment`
   unconditionally for both.
 - Style: enforced with `.clang-format` and `.clang-tidy`
+- `test_lidar_odometry_{kitti,mulran,rslidar}*`: in-process runs on the
+  `mola_test_datasets` fragments against a reference `.tum`. The main 3D
+  pipelines and both local-map classes run on MulRan (80 scans, IMU, per-point
+  timestamps); the KITTI fragment is 3 scans without timestamps. To add a
+  variant, use `mola_lo_add_dataset_run()` in `test/CMakeLists.txt`, which
+  reuses the test executable.
 - `test_mola_cli_*` (`test/run_mola_cli_dataset.py`): complete, headless
   `mola-cli` runs of the shipped `lidar_odometry_from_{rawlog,rosbag2}.yaml` on
   the `mola_test_datasets` fragments (KITTI, MulRan, an rslidar MCAP), with
