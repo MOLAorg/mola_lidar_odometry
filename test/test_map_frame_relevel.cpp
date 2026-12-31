@@ -19,13 +19,17 @@
 #include <mola_imu_preintegration/MapGravityEstimator.h>
 #include <mola_lidar_odometry/KeyframeDecider.h>
 #include <mola_lidar_odometry/MapFrameRelevel.h>
+#include <mp2p_icp/MetricMapMergeCapable.h>
 #include <mrpt/maps/COccupancyGridMap2D.h>
 #include <mrpt/maps/CSimplePointsMap.h>
+#include <mrpt/obs/CObservationPointCloud.h>
 #include <mrpt/obs/CSensoryFrame.h>
 #include <mrpt/poses/Lie/SO.h>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <optional>
 #include <random>
 #include <type_traits>
 #include <vector>
@@ -33,9 +37,16 @@
 // The cell layer of the dual-layer local map, when this mola provides it:
 #if __has_include(<mola_metric_maps/VoxelStatsMap.h>)
 #include <mola_metric_maps/VoxelStatsMap.h>
-// Used by the test below; not every VoxelStatsMap.h includes it:
-#include <mp2p_icp/MetricMapMergeCapable.h>
 #define MOLA_LO_TEST_HAS_VOXEL_STATS_MAP
+#endif
+
+// The other map classes of the shipped pipelines, all in the same package:
+#if __has_include(<mola_metric_maps/TSDF.h>)
+#include <mola_metric_maps/IncrementalPointCloud.h>
+#include <mola_metric_maps/KeyframePointCloudMap.h>
+#include <mola_metric_maps/TSDF.h>
+#include <mp2p_icp/IcpPrepareCapable.h>
+#define MOLA_LO_TEST_HAS_METRIC_MAPS
 #endif
 
 namespace
@@ -71,6 +82,89 @@ void expectSamePose(const mrpt::poses::CPose3D & a, const mrpt::poses::CPose3D &
   EXPECT_NEAR(d.translation().norm(), 0.0, tol);
   EXPECT_NEAR(rotAngle(d), 0.0, tol);
 }
+
+/** Adds a layer that cannot change its frame to a map with a layer of points,
+ *  and checks that the re-level is refused without moving those points. */
+void expectRefusedAndUntouched(const mrpt::maps::CMetricMap::Ptr & unsupportedLayer)
+{
+  const mrpt::math::TPoint3D original(1.0, 2.0, 3.0);
+  auto pts = mrpt::maps::CSimplePointsMap::Create();
+  pts->insertPoint(original);
+
+  // Layers are visited in alphabetical order, so the points come first:
+  mp2p_icp::metric_map_t mm;
+  mm.layers["localmap"] = pts;
+  mm.layers["zz_unsupported"] = unsupportedLayer;
+
+  EXPECT_FALSE(mola::can_transform_to_new_map_frame(mm));
+  EXPECT_THROW(mola::transform_to_new_map_frame(mm, theCorrection()), std::exception);
+
+  ASSERT_EQ(pts->size(), 1U);
+  mrpt::math::TPoint3D q;
+  pts->getPoint(0, q.x, q.y, q.z);
+  EXPECT_EQ(q, original);
+}
+
+/** A points map that is also merge-capable, and tells how it was moved. */
+class MergeCapablePointsMap : public mrpt::maps::CSimplePointsMap,
+                              public mp2p_icp::MetricMapMergeCapable
+{
+public:
+  void merge_with(
+    const mp2p_icp::MetricMapMergeCapable &, const std::optional<mrpt::poses::CPose3D> &) override
+  {
+  }
+
+  void transform_map_left_multiply(const mrpt::poses::CPose3D & b) override
+  {
+    calls++;
+    changeCoordinatesReference(b);
+  }
+
+  int calls = 0;
+};
+
+#if defined(MOLA_LO_TEST_HAS_METRIC_MAPS)
+/** Moves a local map holding one scan, and checks that every point is found at
+ *  its new place by the search structures of the map. */
+template <class MAP>
+void expectSearchFollowsTheFrame(const std::shared_ptr<MAP> & map)
+{
+  std::mt19937 rng(7);
+  std::uniform_real_distribution<float> U(-10.0f, 10.0f);
+  mrpt::obs::CObservationPointCloud obs;
+  obs.pointcloud = mrpt::maps::CSimplePointsMap::Create();
+  std::vector<mrpt::math::TPoint3D> original;
+  for (int i = 0; i < 500; i++) {
+    original.emplace_back(U(rng), U(rng), U(rng));
+    obs.pointcloud->insertPoint(original.back());
+  }
+  ASSERT_TRUE(map->insertObservation(obs));
+
+  const auto expectFoundAt = [&](const mrpt::poses::CPose3D & frame) {
+    if (auto prep = std::dynamic_pointer_cast<mp2p_icp::IcpPrepareCapable>(map); prep) {
+      prep->icp_get_prepared_as_global(mrpt::poses::CPose3D::Identity());
+    }
+    for (const auto & p : original) {
+      mrpt::math::TPoint3Df found;
+      float distSqr = 0;
+      uint64_t idx = 0;
+      ASSERT_TRUE(
+        map->nn_single_search(frame.composePoint(p).template cast<float>(), found, distSqr, idx));
+      EXPECT_LT(std::sqrt(distSqr), 1e-4f);
+    }
+  };
+  // Searched before the change too, so there is an index of the old frame:
+  expectFoundAt(mrpt::poses::CPose3D::Identity());
+
+  mp2p_icp::metric_map_t mm;
+  mm.layers["localmap"] = map;
+  ASSERT_TRUE(mola::can_transform_to_new_map_frame(mm));
+  mola::transform_to_new_map_frame(mm, theCorrection());
+
+  expectFoundAt(theCorrection());
+}
+#endif
 }  // namespace
 
 TEST(MapFrameRelevel, TrajectoryRelativePosesArePreserved)
@@ -197,6 +291,54 @@ TEST(MapFrameRelevel, CanTransformTellsBeforeTryingIt)
   mm.georeferencing.emplace();
   EXPECT_FALSE(mola::can_transform_to_new_map_frame(mm));
 }
+
+// A transform that cannot move every layer must not move any.
+TEST(MapFrameRelevel, RefusesBeforeTouchingAnyLayer)
+{
+  expectRefusedAndUntouched(mrpt::maps::COccupancyGridMap2D::Create());
+}
+
+// CPointsMap::changeCoordinatesReference() is not virtual: a points map that
+// implements the interface must be moved through it.
+TEST(MapFrameRelevel, MergeCapableInterfaceComesBeforePointsMap)
+{
+  auto pts = std::make_shared<MergeCapablePointsMap>();
+  pts->insertPoint(1.0, 2.0, 3.0);
+
+  mp2p_icp::metric_map_t mm;
+  mm.layers["localmap"] = pts;
+  ASSERT_TRUE(mola::can_transform_to_new_map_frame(mm));
+  mola::transform_to_new_map_frame(mm, theCorrection());
+
+  // Through the interface, and only once:
+  EXPECT_EQ(pts->calls, 1);
+  mrpt::math::TPoint3D q;
+  pts->getPoint(0, q.x, q.y, q.z);
+  EXPECT_NEAR((q - theCorrection().composePoint({1.0, 2.0, 3.0})).norm(), 0.0, 1e-5);
+}
+
+#if defined(MOLA_LO_TEST_HAS_METRIC_MAPS)
+TEST(MapFrameRelevel, TsdfLayerDropsTheWholeRelevel)
+{
+  expectRefusedAndUntouched(mola::TSDF::Create());
+}
+
+TEST(MapFrameRelevel, KeyframeMapSearchFollowsTheFrame)
+{
+  expectSearchFollowsTheFrame(mola::KeyframePointCloudMap::Create());
+}
+
+TEST(MapFrameRelevel, IncrementalMapSearchFollowsTheFrame)
+{
+  for (const auto type : {mola::PointIndexType::VoxelHash, mola::PointIndexType::KDTree}) {
+    auto map = mola::IncrementalPointCloud::Create();
+    map->creationOptions.index_type = type;
+    map->creationOptions.async_rebuild = false;
+    map->compact();  // applies the options above
+    expectSearchFollowsTheFrame(map);
+  }
+}
+#endif
 
 // Exercises KeyframeDecider::transform_left_multiply().
 TEST(MapFrameRelevel, KeyframeDeciderDecisionsAreUnchanged)

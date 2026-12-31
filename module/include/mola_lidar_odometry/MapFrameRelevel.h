@@ -48,9 +48,11 @@ void transform_to_new_map_frame(
 void transform_to_new_map_frame(mrpt::maps::CSimpleMap & sm, const mrpt::poses::CPose3D & b);
 
 /** Applies `p -> b + p` to every layer of a metric map.
+ *  A layer that implements mp2p_icp::MetricMapMergeCapable is transformed
+ *  through that interface, even if it is also a points map.
  *  \throw std::exception if any layer is of a type that cannot be transformed,
  *         or if the map carries geo-referencing (which the transform would
- *         silently invalidate).
+ *         silently invalidate). All of it is checked before modifying any layer.
  */
 void transform_to_new_map_frame(mp2p_icp::metric_map_t & m, const mrpt::poses::CPose3D & b);
 
