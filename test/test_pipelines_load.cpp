@@ -122,6 +122,24 @@ int thinCellRings(const std::string & pipeline)
   return -1;
 }
 
+// What a pipeline does with the cells of its map fed by too few scan lines, or an
+// empty string if it has no such map:
+std::string lowSupportPolicy(const std::string & pipeline)
+{
+  const auto cfg = mola::load_yaml_file((pipelinesDir() / pipeline).string());
+  for (const auto & node : cfg["localmap_generator"].asSequence()) {
+    const auto g = mrpt::containers::yaml(node);
+    if (!g.has("params") || !g["params"].has("metric_map_definition")) {
+      continue;
+    }
+    const auto & def = g["params"]["metric_map_definition"];
+    if (def["class"].as<std::string>() == "mola::VoxelStatsMap") {
+      return def["insertOpts"]["low_support_policy"].as<std::string>();
+    }
+  }
+  return {};
+}
+
 double incrementalMapWindow(double observationRadius)
 {
   return mapWindow("lidar3d-gicp.yaml", "remove_points_farther_than", observationRadius);
@@ -526,6 +544,19 @@ TEST(Pipelines, ThinCellsDefaults)
   {
     const ScopedEnv env{{"MOLA_CELLS_THIN_RINGS", "0"}};
     EXPECT_EQ(thinCellRings(dual), 0);
+  }
+}
+
+TEST(Pipelines, CellsOfASingleScanLineDefaults)
+{
+  const std::string dual = "lidar3d-gicp-dual-cells.yaml";
+  const ScopedEnv unset{{"MOLA_CELLS_LOW_SUPPORT", nullptr}};
+  EXPECT_EQ(lowSupportPolicy(dual), "drop");
+  EXPECT_EQ(lowSupportPolicy("lidar3d-cells.yaml"), "none");
+  EXPECT_EQ(lowSupportPolicy("lidar3d-gicp.yaml"), "");
+  {
+    const ScopedEnv env{{"MOLA_CELLS_LOW_SUPPORT", "none"}};
+    EXPECT_EQ(lowSupportPolicy(dual), "none");
   }
 }
 
