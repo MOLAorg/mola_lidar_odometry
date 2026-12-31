@@ -1587,6 +1587,11 @@ mola_metric_maps release after 3.8.0: its cells move by their statistics and
 are re-binned by their moved means (cells landing in one voxel merge). With an
 older mola_metric_maps the re-level of those profiles is dropped.
 
+`transform_to_new_map_frame()` itself checks every layer before moving any, so
+a direct call cannot leave a map half in the old frame. A layer that is both a
+points map and merge-capable is transformed through the interface, not through
+the non-virtual `CPointsMap` method.
+
 ## Checking the initial IMU leveling (`imu_initial_calibration_check_*`)
 
 `PitchAndRollFromIMU` levels the map frame from an accelerometer average, which
