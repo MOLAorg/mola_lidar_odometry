@@ -250,6 +250,20 @@ public:
      */
     std::optional<std::string> deskew_odometry_sensor_label;
 
+    /** If true, the linear velocity used to de-skew each sweep (vx,vy,vz) is
+     *  that of the last registered step, the motion between the last two
+     *  registered scans, instead of the state estimator's. The estimator may
+     *  low-pass its velocity (`velocity_filter` of the simple estimator), and
+     *  then it lags whenever the vehicle brakes or speeds up. The motion model,
+     *  which gives the first guess of the ICP, is not changed.
+     *
+     *  Ignored by pipelines that de-skew with an IMU, or while
+     *  `deskew_odometry_sensor_label` gives a velocity. A noisy registration
+     *  goes straight into the next sweep, so it suits vehicles with smooth
+     *  motion.
+     */
+    bool deskew_with_last_step_velocity = false;
+
     /** If true and another module offers IMU bias estimates (mola::ImuBiasSource,
      *  e.g. the state estimator with `imu_bias_tracking`), the gyroscope bias of
      *  each IMU reading is subtracted before using it for IMU-based de-skew.
@@ -1775,6 +1789,9 @@ private:
     std::optional<mrpt::poses::CPose3D> last_registered_lidar_pose;
     /// Reference time [s] of the scan of `last_registered_lidar_pose`, if any.
     std::optional<double> last_registered_lidar_pose_stamp;
+    /// Mean linear velocity between the last two registered scans [m/s], in the
+    /// vehicle frame. Empty if they are too far apart in time.
+    std::optional<mrpt::math::TVector3D> last_registered_step_velocity;
 
     /// The instant `last_lidar_pose` refers to [s], if known (the reference
     /// time of the scan it was registered or predicted for).
@@ -2221,6 +2238,10 @@ private:
   /// t [s], interpolated, or nullopt if it does not cover t. Caller must hold
   /// imu_state_mtx_.
   [[nodiscard]] std::optional<mrpt::poses::CPose3D> globalSearchOdometryAt(double t) const;
+
+  /// Updates `state_.last_registered_step_velocity`. Call it with the new pose
+  /// in `last_lidar_pose`, before it becomes `last_registered_lidar_pose`.
+  void updateLastStepVelocity();
 
   /// Mean motion of the de-skew odometry source over an interval.
   struct DeskewOdometryTwist

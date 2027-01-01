@@ -963,6 +963,10 @@ The pipeline itself uses an odometry label in optional features such as:
 - ``MOLA_DESKEW_ODOMETRY_NAME`` (Default: empty, disabled): **Sensor label** of an odometry source (e.g. leg
   or wheel odometry) whose velocity is used to de-skew each sweep, instead of the state estimator's.
 
+Without an IMU nor an odometry source, ``MOLA_DESKEW_LAST_STEP_VELOCITY`` (Default: ``false``) makes the de-skew
+use the velocity between the last two registered scans. The velocity of the state estimator is filtered by default,
+so it lags when the vehicle brakes or speeds up; the first guess of the ICP still uses it.
+
 Sensor inputs: GPS (GNSS) (optional)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

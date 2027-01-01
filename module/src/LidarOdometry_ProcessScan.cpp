@@ -1620,6 +1620,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
 
       state_.last_lidar_pose = out.found_pose_to_wrt_from;
       state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
+      updateLastStepVelocity();
       state_.last_registered_lidar_pose = state_.last_lidar_pose.mean;
       state_.last_registered_lidar_pose_stamp = state_.last_lidar_pose_stamp;
       if (params_.prior_cov_from_innovation.enabled) {
@@ -2330,6 +2331,7 @@ void LidarOdometry::startMapAtFirstScan(
   // spuriously fire a second keyframe on the very next scan):
   state_.last_lidar_pose = initPose;
   state_.last_lidar_pose_stamp = mrpt::Clock::toDouble(scan_ref_time);
+  state_.last_registered_step_velocity.reset();
   state_.last_registered_lidar_pose = state_.last_lidar_pose.mean;
   state_.last_registered_lidar_pose_stamp = state_.last_lidar_pose_stamp;
   if (params_.prior_cov_from_innovation.enabled) {

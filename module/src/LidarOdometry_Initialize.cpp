@@ -243,6 +243,7 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
       params_.remove_imu_acc_bias = cfg["remove_imu_acc_bias"].as<bool>();
     }
 
+    YAML_LOAD_OPT(params_, deskew_with_last_step_velocity, bool);
     if (cfg.has("deskew_odometry_sensor_label")) {
       const auto label = cfg["deskew_odometry_sensor_label"].as<std::string>();
       if (!label.empty()) {

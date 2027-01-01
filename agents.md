@@ -297,6 +297,11 @@ with it is a feedback loop that needs heavy filtering to stay stable, and then
 lags. Linear part only: replacing the angular part with an odometry's gait-rate
 angular velocity destabilized a GrandTour mission.
 
+`deskew_with_last_step_velocity` (`MOLA_DESKEW_LAST_STEP_VELOCITY`, off) takes
+that linear velocity from the last two registered scans, for vehicles without an
+IMU. It removes the lag and keeps the feedback loop, so it is not for noisy or
+jerky motion.
+
 GrandTour reads this source as `CObservationRobotPose`, but leaves fusion
 opt-in like every other profile; see `scripts/lib/profiles/grandtour.sh` for
 the measurements behind that and behind its loose velocity sigmas. The one

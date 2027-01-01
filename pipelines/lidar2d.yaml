@@ -30,6 +30,10 @@ params:
   # is derived from this odometry's own registrations:
   deskew_odometry_sensor_label: "${MOLA_DESKEW_ODOMETRY_NAME|}"
 
+  # Without an IMU: de-skew with the velocity between the last two registered
+  # scans instead of the state estimator's, which lags if it is filtered:
+  deskew_with_last_step_velocity: ${MOLA_DESKEW_LAST_STEP_VELOCITY|false}
+
   # Skip scans closer in time than this to the last processed one [seconds]
   # (see blocks/inputs.yaml):
   min_time_between_scans: ${MOLA_MIN_TIME_BETWEEN_SCANS|1e-3}

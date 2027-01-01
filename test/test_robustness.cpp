@@ -173,6 +173,35 @@ mrpt::obs::CObservationPointCloud::Ptr emptyScan(double t)
   obs->pointcloud = mrpt::maps::CSimplePointsMap::Create();
   return obs;
 }
+
+// Values of one variable in a debug traces file, one per scan.
+std::vector<double> tracesColumn(const std::string & file, const std::string & name)
+{
+  std::ifstream csv(file);
+  std::string line;
+  if (!std::getline(csv, line)) {
+    return {};
+  }
+  std::vector<std::string> columns;
+  mrpt::system::tokenize(line, ",", columns);
+  const auto it = std::find(columns.begin(), columns.end(), "\"" + name + "\"");
+  if (it == columns.end()) {
+    return {};
+  }
+  const auto col = static_cast<size_t>(std::distance(columns.begin(), it));
+
+  // Rows with variables that did not exist yet when the header was written
+  // have their columns shifted: skip them.
+  std::vector<double> values;
+  while (std::getline(csv, line)) {
+    std::vector<std::string> cells;
+    mrpt::system::tokenize(line, ",", cells);
+    if (cells.size() == columns.size()) {
+      values.push_back(std::stod(cells[col]));
+    }
+  }
+  return values;
+}
 }  // namespace
 
 // A first scan without points (e.g. from a driver spinning up) must be
@@ -250,33 +279,79 @@ TEST(Robustness, OptimizeTwistRespectsMaxCorrections)
     f.expectTrackedPath(kNumScans / 2);
   }
 
-  std::ifstream csv(traces);
-  ASSERT_TRUE(csv.is_open());
-  std::string line;
-  ASSERT_TRUE(std::getline(csv, line));
-  std::vector<std::string> columns;
-  mrpt::system::tokenize(line, ",", columns);
-  const auto it = std::find(columns.begin(), columns.end(), "\"twistCorrectionCount\"");
-  ASSERT_NE(it, columns.end());
-  const auto col = static_cast<size_t>(std::distance(columns.begin(), it));
-
-  // Rows with variables that did not exist yet when the header was written
-  // have their columns shifted: skip them.
+  const auto counts = tracesColumn(traces, "twistCorrectionCount");
   double maxSeen = 0;
-  size_t rowsChecked = 0;
-  while (std::getline(csv, line)) {
-    std::vector<std::string> cells;
-    mrpt::system::tokenize(line, ",", cells);
-    if (cells.size() != columns.size()) {
-      continue;
-    }
-    rowsChecked++;
-    const double n = std::stod(cells[col]);
+  for (const double n : counts) {
     EXPECT_LE(n, static_cast<double>(maxCorrections));
     maxSeen = std::max(maxSeen, n);
   }
-  EXPECT_GT(rowsChecked, 0U);
+  EXPECT_FALSE(counts.empty());
   EXPECT_GT(maxSeen, 0.0);
+}
+
+// The velocity that de-skews a sweep after braking: the filtered one of the
+// state estimator lags, that of the last registered step does not. It is not
+// used after a gap, nor with an IMU.
+TEST(Robustness, DeskewWithLastStepVelocity)
+{
+  constexpr double SPEED = 2.0;  // [m/s]
+  constexpr int NUM_SCANS_MOVING = 20;
+  constexpr int NUM_SCANS_BRAKED = 4;
+  constexpr double GAP = 0.8;  // [s]
+
+  struct Result
+  {
+    double braked = 0;
+    double afterGap = 0;
+  };
+
+  const auto run = [&](const bool lastStep, const bool withImu) {
+    // The same noise in every run:
+    mrpt::random::getRandomGenerator().randomize(1);
+
+    const auto traces = mrpt::system::getTempFileName() + "_traces.csv";
+    {
+      set_env("MOLA_DESKEW_LAST_STEP_VELOCITY", lastStep ? "true" : "false");
+      if (withImu) {
+        set_env("MOLA_DESKEW_METHOD", "MotionCompensationMethod::IMU");
+      }
+      Fixture f(false, traces);
+      ::unsetenv("MOLA_DESKEW_LAST_STEP_VELOCITY");
+      ::unsetenv("MOLA_DESKEW_METHOD");
+
+      // Straight, and then it brakes at once, turning in place:
+      const auto feed = [&](const int i, const double t) {
+        const double x = 0.1 * SPEED * std::min(i, NUM_SCANS_MOVING);
+        const double yaw = mrpt::DEG2RAD(3.0) * std::max(0, i - NUM_SCANS_MOVING);
+        const auto pose =
+          kStartPose + mrpt::poses::CPose3D::FromXYZYawPitchRoll(x, 0, 0, yaw, 0, 0);
+        if (withImu) {
+          f.liodom->onNewObservation(imu(pose, t));
+        }
+        f.liodom->onNewObservation(scan(f.world, pose, t));
+        wait_idle(*f.liodom);
+      };
+      const int last = NUM_SCANS_MOVING + NUM_SCANS_BRAKED;
+      for (int i = 0; i <= last; i++) {
+        feed(i, scanTime(i));
+      }
+      feed(last, scanTime(last) + GAP);
+    }
+    const auto vx = tracesColumn(traces, "vx");
+    EXPECT_GE(vx.size(), 2U);
+    return vx.size() < 2 ? Result() : Result{vx.at(vx.size() - 2), vx.back()};
+  };
+
+  const auto filtered = run(false, false);
+  const auto lastStep = run(true, false);
+  EXPECT_GT(filtered.braked, 0.5 * SPEED);
+  EXPECT_NEAR(lastStep.braked, 0, 0.1 * SPEED);
+  EXPECT_NEAR(lastStep.afterGap, filtered.afterGap, 0.02 * SPEED);
+
+  const auto imuOff = run(false, true);
+  const auto imuOn = run(true, true);
+  EXPECT_EQ(imuOn.braked, imuOff.braked);
+  EXPECT_EQ(imuOn.afterGap, imuOff.afterGap);
 }
 
 namespace

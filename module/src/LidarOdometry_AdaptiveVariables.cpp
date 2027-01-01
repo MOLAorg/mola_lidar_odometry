@@ -45,6 +45,10 @@
 
 namespace
 {
+// Times between registered scans for which their mean velocity is used:
+constexpr double MIN_STEP_FOR_VELOCITY = 0.01;  // [s]
+constexpr double MAX_STEP_FOR_VELOCITY = 0.5;   // [s]
+
 // Not std::isnormal(), which also rejects exact zeros (e.g. the z extent of
 // a planar 2D scan):
 [[nodiscard]] bool isFinitePoint(const mrpt::math::TPoint3Df & pt)
@@ -182,6 +186,17 @@ void LidarOdometry::updatePipelineDynamicVariables(const mrpt::Clock::time_point
           "estimator's velocity for this scan.",
           params_.deskew_odometry_sensor_label->c_str(), stamp_s);
       }
+    }
+
+    // Without an IMU: the velocity of the last registered step, which does not
+    // lag as a filtered one. Linear part only, as above:
+    if (
+      params_.deskew_with_last_step_velocity && !isPipelineUsingIMU_locked() &&
+      !state_.deskew_twist_from_odometry && state_.last_registered_step_velocity &&
+      stamp_s - *state_.last_registered_lidar_pose_stamp < MAX_STEP_FOR_VELOCITY) {
+      twistForIcpVars.vx = state_.last_registered_step_velocity->x;
+      twistForIcpVars.vy = state_.last_registered_step_velocity->y;
+      twistForIcpVars.vz = state_.last_registered_step_velocity->z;
     }
 
     this->updatePipelineTwistVariables(twistForIcpVars);
@@ -498,6 +513,22 @@ std::optional<double> LidarOdometry::sparseScanRadius(
     return {};
   }
   return radius;
+}
+
+void LidarOdometry::updateLastStepVelocity()
+{
+  state_.last_registered_step_velocity.reset();
+  if (
+    !state_.last_registered_lidar_pose || !state_.last_registered_lidar_pose_stamp ||
+    !state_.last_lidar_pose_stamp) {
+    return;
+  }
+  const double dt = *state_.last_lidar_pose_stamp - *state_.last_registered_lidar_pose_stamp;
+  if (dt < MIN_STEP_FOR_VELOCITY || dt > MAX_STEP_FOR_VELOCITY) {
+    return;
+  }
+  const auto step = state_.last_lidar_pose.mean - *state_.last_registered_lidar_pose;
+  state_.last_registered_step_velocity = step.translation() * (1.0 / dt);
 }
 
 std::optional<LidarOdometry::DeskewOdometryTwist> LidarOdometry::deskewTwistFromOdometry(
