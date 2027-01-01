@@ -53,12 +53,12 @@ LiDAR and IMU topics, and play a bag (or run it live on the sensor):
 
    sudo apt install ros-$ROS_DISTRO-mola \
      ros-$ROS_DISTRO-mola-state-estimation \
+     ros-$ROS_DISTRO-mola-state-estimation-smoother \
      ros-$ROS_DISTRO-mola-lidar-odometry
 
    # LIO for an Ouster LiDAR with its built-in IMU, taking both sensor poses
-   # from /tf (drop the deskew and IMU arguments for LiDAR-only odometry):
+   # from /tf (drop the IMU argument for LiDAR-only odometry):
    ros2 launch mola_lidar_odometry ros2-lidar-odometry.launch.py \
-     mola_deskew_method:=MotionCompensationMethod::IMU \
      lidar_topic_name:=/ouster/points \
      imu_topic_name:=/ouster/imu \
      mola_tf_base_link:=os_sensor \
@@ -67,6 +67,11 @@ LiDAR and IMU topics, and play a bag (or run it live on the sensor):
 
    # In another terminal, replay a recorded bag publishing /clock:
    ros2 bag play /path/to/your/bag --clock
+
+Giving the IMU topic is all that the LiDAR-inertial odometry needs: the scans are de-skewed with
+the IMU, the first pose is leveled with it, and the :ref:`smoother <mola_sta_est_smoother>` is the
+state estimator. This is the configuration of the MOLA-LIO article. To level the first pose, leave
+the vehicle still for the first second if possible.
 
 For a live sensor, omit ``use_sim_time:=true`` and the bag. The sensor poses must be
 on ``/tf`` or ``/tf_static``, from the bag or the robot description: if they are not, see the
