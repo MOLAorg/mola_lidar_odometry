@@ -122,9 +122,11 @@ int thinCellRings(const std::string & pipeline)
   return -1;
 }
 
-// What a pipeline does with the cells of its map fed by too few scan lines, or an
-// empty string if it has no such map:
-std::string lowSupportPolicy(const std::string & pipeline)
+// An option of the local map layer of a given class in a pipeline, or an empty
+// string if it has no such layer:
+std::string localMapOption(
+  const std::string & pipeline, const std::string & mapClass, const std::string & section,
+  const std::string & key)
 {
   const auto cfg = mola::load_yaml_file((pipelinesDir() / pipeline).string());
   for (const auto & node : cfg["localmap_generator"].asSequence()) {
@@ -133,11 +135,30 @@ std::string lowSupportPolicy(const std::string & pipeline)
       continue;
     }
     const auto & def = g["params"]["metric_map_definition"];
-    if (def["class"].as<std::string>() == "mola::VoxelStatsMap") {
-      return def["insertOpts"]["low_support_policy"].as<std::string>();
+    if (def["class"].as<std::string>() == mapClass) {
+      return def[section][key].as<std::string>();
     }
   }
   return {};
+}
+
+// What a pipeline does with the cells of its map fed by too few scan lines:
+std::string lowSupportPolicy(const std::string & pipeline)
+{
+  return localMapOption(pipeline, "mola::VoxelStatsMap", "insertOpts", "low_support_policy");
+}
+
+// How many scan lines those cells need:
+std::string lowSupportMinRings(const std::string & pipeline)
+{
+  return localMapOption(pipeline, "mola::VoxelStatsMap", "insertOpts", "low_support_min_rings");
+}
+
+// The factor for what the pairs of a point map say along the surface:
+double pairInPlaneWeight(const std::string & pipeline)
+{
+  return std::stod(localMapOption(
+    pipeline, "mola::IncrementalPointCloud", "creationOpts", "pair_in_plane_weight"));
 }
 
 double incrementalMapWindow(double observationRadius)
@@ -547,16 +568,35 @@ TEST(Pipelines, ThinCellsDefaults)
   }
 }
 
-TEST(Pipelines, CellsOfASingleScanLineDefaults)
+TEST(Pipelines, CellsOfFewScanLinesDefaults)
 {
   const std::string dual = "lidar3d-gicp-dual-cells.yaml";
-  const ScopedEnv unset{{"MOLA_CELLS_LOW_SUPPORT", nullptr}};
+  const ScopedEnv unset{
+    {"MOLA_CELLS_LOW_SUPPORT", nullptr}, {"MOLA_CELLS_LOW_SUPPORT_MIN_RINGS", nullptr}};
   EXPECT_EQ(lowSupportPolicy(dual), "drop");
   EXPECT_EQ(lowSupportPolicy("lidar3d-cells.yaml"), "none");
   EXPECT_EQ(lowSupportPolicy("lidar3d-gicp.yaml"), "");
   {
     const ScopedEnv env{{"MOLA_CELLS_LOW_SUPPORT", "none"}};
     EXPECT_EQ(lowSupportPolicy(dual), "none");
+  }
+  for (const auto & pipeline : {dual, std::string("lidar3d-cells.yaml")}) {
+    SCOPED_TRACE(pipeline);
+    EXPECT_EQ(lowSupportMinRings(pipeline), "3");
+    const ScopedEnv env{{"MOLA_CELLS_LOW_SUPPORT_MIN_RINGS", "2"}};
+    EXPECT_EQ(lowSupportMinRings(pipeline), "2");
+  }
+}
+
+TEST(Pipelines, PairInPlaneWeightDefaults)
+{
+  const ScopedEnv unset{
+    {"MOLA_LOCALMAP_PAIR_IN_PLANE_WEIGHT", nullptr}, {"MOLA_LOCALMAP_CLASS", nullptr}};
+  for (const char * pipeline : {"lidar3d-gicp.yaml", "lidar3d-gicp-dual-cells.yaml"}) {
+    SCOPED_TRACE(pipeline);
+    EXPECT_DOUBLE_EQ(pairInPlaneWeight(pipeline), 1e-4);
+    const ScopedEnv env{{"MOLA_LOCALMAP_PAIR_IN_PLANE_WEIGHT", "1"}};
+    EXPECT_DOUBLE_EQ(pairInPlaneWeight(pipeline), 1.0);
   }
 }
 

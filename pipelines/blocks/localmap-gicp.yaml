@@ -92,6 +92,11 @@ localmap_generator:
           # their covariances. It must be enabled in the scan too, see
           # blocks/observations-gicp.yaml.
           joint_pair_direction: ${MOLA_LOCALMAP_JOINT_PAIR_DIRECTION|true}
+          # Factor for what those pairs say along the surface, which is only that
+          # nearest neighbors are close to each other: on open and flat ground, the
+          # sum of these small terms would hold the sensor where the prediction puts
+          # it, against the few surfaces that do see the motion. 1: as in GICP.
+          pair_in_plane_weight: ${MOLA_LOCALMAP_PAIR_IN_PLANE_WEIGHT|1e-4}
           # Surfaces that appeared less than this path ago [m], and with nothing
           # older so close, only count in the registration by their excess over the
           # rest of pairs: they were placed with the last poses, and may be moving
