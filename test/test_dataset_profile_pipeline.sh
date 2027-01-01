@@ -85,23 +85,36 @@ check "kitti, twice: a legacy choice made after the first load" a.yaml "$(env -i
 check "kitti360: the point map" "$POINTS " "$(run_profile kitti360 00)"
 check "paris-luco: the point map" "$POINTS " "$(run_profile paris-luco "")"
 check "rawlog: the point map" "$POINTS " "$(run_profile rawlog /dev/null/a.rawlog)"
+check "rawlog with an IMU: the default" "$DEFAULT " \
+  "$(run_profile rawlog /dev/null/a.rawlog MOLA_IMU_NAME=imu)"
+check "kitti: velocity from the poses for the smoother, only for itself" "true|" \
+  "$(env -i PATH="$PATH" HOME="$HOME" bash -c '
+    source "$1"
+    MOLA_LO_MODE=cli
+    mola_lo_load_profile kitti 00 >/dev/null 2>&1
+    first=${MOLA_NAVSTATE_TWIST_FROM_POSES:-}
+    mola_lo_load_profile rawlog /dev/null/a.rawlog >/dev/null 2>&1
+    echo "$first|${MOLA_NAVSTATE_TWIST_FROM_POSES:-}"
+  ' _ "$LIB")"
 STRONG="$DEFAULT 1 3000"
 PROFILE_DIR=$(mktemp -d)
 mkdir -p "$PROFILE_DIR/seq/raw/ros2bag/part_0"
 touch "$PROFILE_DIR/seq/raw/ros2bag/part_0/metadata.yaml" "$PROFILE_DIR/seq_lio.bag" \
   "$PROFILE_DIR/seq_os1_64.bag" "$PROFILE_DIR/seq_vn200.bag" "$PROFILE_DIR/a.osf"
-check "botanicgarden: more weight for the cells" "$STRONG" \
-  "$(run_profile botanicgarden /dev/null/a.bag)"
-check "botanicgarden: the caller's choice first" "$DEFAULT 0.5 3000" \
-  "$(run_profile botanicgarden /dev/null/a.bag MOLA_CELLS_GAUSSIAN_WEIGHT=0.5)"
-check "oxford-spires: more weight for the cells" "$STRONG" "$(run_profile oxford-spires "$PROFILE_DIR/seq")"
-check "vbr: more weight for the cells" "$STRONG" "$(run_profile vbr "$PROFILE_DIR/seq_lio.bag")"
-check "mcd: more weight for the cells" "$STRONG" "$(run_profile mcd "$PROFILE_DIR/seq_os1_64.bag")"
+# The settings tuned for a dataset, only if asked for. Otherwise, those of the pipeline:
+for args in "botanicgarden /dev/null/a.bag" "oxford-spires $PROFILE_DIR/seq" "vbr $PROFILE_DIR/seq_lio.bag" \
+  "mcd $PROFILE_DIR/seq_os1_64.bag"; do
+  read -r profile input <<<"$args"
+  check "$profile: the default" "$DEFAULT " "$(run_profile "$profile" "$input")"
+  check "$profile, tuned: more weight for the cells" "$STRONG" "$(run_profile "$profile" "$input" MOLA_LO_TUNED=1)"
+done
+check "botanicgarden, tuned: the caller's choice first" "$DEFAULT 0.5 3000" \
+  "$(run_profile botanicgarden /dev/null/a.bag MOLA_LO_TUNED=1 MOLA_CELLS_GAUSSIAN_WEIGHT=0.5)"
 check "ouster: the default" "$DEFAULT " "$(run_profile ouster "$PROFILE_DIR/a.osf")"
 check "ouster rev8: the default" "$DEFAULT " \
   "$(run_profile ouster "$PROFILE_DIR/a.osf" OUSTER_VARIANT=rev8)"
 check "the weight of a profile does not stay for the next one" "$DEFAULT " \
-  "$(env -i PATH="$PATH" HOME="$HOME" bash -c '
+  "$(env -i PATH="$PATH" HOME="$HOME" MOLA_LO_TUNED=1 bash -c '
     source "$1"
     MOLA_LO_MODE=cli
     mola_lo_load_profile botanicgarden /dev/null/a.bag >/dev/null 2>&1

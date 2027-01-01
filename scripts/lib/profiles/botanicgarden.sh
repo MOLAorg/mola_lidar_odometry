@@ -92,9 +92,11 @@ mola_lo_profile_resolve() {
   : "${MOLA_INCREMENTAL_MAP_ASYNC_REBUILD:=false}"
   export MOLA_LOCALMAP_CLASS MOLA_INCREMENTAL_MAP_ASYNC_REBUILD
 
-  # Against the default weight of the cells, absolute error 0.6x to 0.7x on
-  # 1005_07, equal on 1018_00.
-  mola_lo_use_strong_cells
+  if mola_lo_tuned; then
+    # Against the default weight of the cells, absolute error 0.6x to 0.7x on
+    # 1005_07, equal on 1018_00.
+    mola_lo_use_strong_cells
+  fi
 
   if [ "$use_livox" -eq 1 ]; then
     MOLA_LO_LAUNCH_FILE=lidar_odometry_from_botanicgarden_livox.yaml

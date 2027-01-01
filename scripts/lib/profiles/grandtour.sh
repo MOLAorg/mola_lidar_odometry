@@ -428,18 +428,20 @@ mola_lo_profile_resolve() {
   #   MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
   : "${MOLA_LOCALMAP_CLASS:=mola::IncrementalPointCloud}"
 
-  # Point budgets that scale with the scene instead of being absolute, so the
-  # sampled density stays roughly constant as the scene opens up. Identity below
-  # the 45 m anchor, so confined missions are unchanged, and capped at 3x so a
-  # wide-open scene cannot run away with the CPU. Measured against the
-  # total-station reference, the gain grows with scene radius: nothing at 68 m,
-  # ~8-9% at 137-154 m.
-  : "${MOLA_DECIMATED_POINTS_ICP:=3000*max(1.0,min(3.0,ESTIMATED_OBSERVATION_RADIUS/45))}"
-  : "${MOLA_DECIMATED_POINTS_MAP:=10000*max(1.0,min(3.0,ESTIMATED_OBSERVATION_RADIUS/45))}"
+  if mola_lo_tuned; then
+    # Point budgets that scale with the scene instead of being absolute, so the
+    # sampled density stays roughly constant as the scene opens up. Identity below
+    # the 45 m anchor, so confined missions are unchanged, and capped at 3x so a
+    # wide-open scene cannot run away with the CPU. Measured against the
+    # total-station reference, the gain grows with scene radius: nothing at 68 m,
+    # ~8-9% at 137-154 m.
+    : "${MOLA_DECIMATED_POINTS_ICP:=3000*max(1.0,min(3.0,ESTIMATED_OBSERVATION_RADIUS/45))}"
+    : "${MOLA_DECIMATED_POINTS_MAP:=10000*max(1.0,min(3.0,ESTIMATED_OBSERVATION_RADIUS/45))}"
+    export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATED_POINTS_MAP
+  fi
 
   export MOLA_DESKEW_METHOD MOLA_SCAN_POINT_STAMPS_ADJUST_METHOD
   export MOLA_MINIMUM_RANGE_FILTER MOLA_LOCALMAP_CLASS
-  export MOLA_DECIMATED_POINTS_ICP MOLA_DECIMATED_POINTS_MAP
 
   if [ "$MOLA_LO_MODE" = "gui" ]; then
     # This is a legged robot with a full joint tree in /tf, which is the whole

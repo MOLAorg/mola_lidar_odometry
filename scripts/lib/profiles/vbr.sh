@@ -144,9 +144,11 @@ mola_lo_profile_resolve() {
   : "${MOLA_DESKEW_METHOD:=MotionCompensationMethod::IMU}"
   export MOLA_LO_INITIAL_LOCALIZATION_METHOD MOLA_DESKEW_METHOD
 
-  # Against the default weight of the cells, absolute error 0.8x on
-  # pincio_train0 with the smoother, equal on colosseo_train0.
-  mola_lo_use_strong_cells
+  if mola_lo_tuned; then
+    # Against the default weight of the cells, absolute error 0.8x on
+    # pincio_train0 with the smoother, equal on colosseo_train0.
+    mola_lo_use_strong_cells
+  fi
 
   # No GNSS: pin the first pose (set inside mola_lo_use_smoother).
   mola_lo_use_smoother || return 1

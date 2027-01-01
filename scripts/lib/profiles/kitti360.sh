@@ -24,6 +24,11 @@ mola_lo_profile_resolve() {
   # As in KITTI, the same sensor and kind of drive:
   mola_lo_use_point_map
 
+  # Smoother-only: without a gyroscope, predict with the velocity of the last poses
+  # where it has been more accurate. A car that turns while some scans are missed is
+  # then not predicted in the wrong place. Ignored by older smoothers.
+  mola_lo_profile_settings MOLA_NAVSTATE_TWIST_FROM_POSES=true
+
   MOLA_LO_LAUNCH_FILE=lidar_odometry_from_kitti360.yaml
   MOLA_LO_CLI_INPUT=(--input-kitti360-seq "$seq")
 }
