@@ -493,6 +493,28 @@ if(EXISTS "${RSLIDAR_DATASET_FILE}")
     MOLA_USE_FIXED_LIDAR_POSE=true
     MOLA_IGNORE_NO_POINT_STAMPS=false
   )
+
+  # The cells-only pipeline, gated like the MulRan run:
+  if(NOT (mola_metric_maps_FOUND AND mola_metric_maps_VERSION VERSION_LESS 3.8.0))
+    mola_lo_add_dataset_run(test_lidar_odometry_rslidar_cells test_lidar_odometry_rslidar
+      LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-cells.yaml
+      LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+      LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+      LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+      MOLA_USE_FIXED_LIDAR_POSE=true
+      MOLA_IGNORE_NO_POINT_STAMPS=false
+    )
+  endif()
+
+  # The KISS-ICP-like profile in extras/:
+  mola_lo_add_dataset_run(test_lidar_odometry_rslidar_kissicp_like test_lidar_odometry_rslidar
+    LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/extras/lidar3d-kissicp-like.yaml
+    LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+    LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+    LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+    MOLA_USE_FIXED_LIDAR_POSE=true
+    MOLA_IGNORE_NO_POINT_STAMPS=false
+  )
 else()
   message(STATUS "Skipping test for missing dataset: ${RSLIDAR_DATASET_FILE}")
 endif()
