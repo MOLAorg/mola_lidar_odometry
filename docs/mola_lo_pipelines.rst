@@ -421,7 +421,8 @@ kept; if set, its value is used as given, otherwise the default is
 (20), ``MOLA_CELLS_SCAN_COV_RADIUS`` (2 m), ``MOLA_CELLS_LOW_SUPPORT`` (``none``, or ``drop``, the
 default in ``lidar3d-gicp-dual-cells.yaml``: withholds the cells fed by fewer than
 ``MOLA_CELLS_LOW_SUPPORT_MIN_RINGS`` scan lines, default 3, since one or two lines define no surface normal, or a poor
-one, and on open ground they move with the sensor; clouds without a ``ring`` field are not affected), ``MOLA_CELLS_THIN_RINGS`` (``0``, off; ``3`` in
+one, and on open ground they move with the sensor; clouds without a ``ring`` field are not affected; do not use it in
+``lidar3d-cells.yaml`` with LiDARs of few rings, since it would leave the map almost empty), ``MOLA_CELLS_THIN_RINGS`` (``0``, off; ``3`` in
 ``lidar3d-gicp-dual-cells.yaml``: cells fed by fewer scan lines than this, which define no surface normal, are
 paired by their full covariance and without information along the elevation of the scan point, with an angular sigma
 ``MOLA_CELLS_THIN_ELEVATION_SIGMA_DEG``, 10 deg; the elevation is that of the vehicle frame, so the LiDAR is assumed
@@ -1712,6 +1713,13 @@ A constant velocity motion model is used by default, provided by the ``mola_stat
   twist variables (e.g. for ``Linear`` de-skew) and the velocity for IMU de-skew. Without accelerometer readings, the
   constant velocity model above is used. It needs a map frame with +Z up (e.g. initialized from the IMU pitch and
   roll): set it to ``false`` otherwise.
+- ``MOLA_NAVSTATE_IMU_PROPAGATION_SIGMA_POSITION`` (Default: ``0`` [m], that of ``MOLA_NAVSTATE_SIGMA_POSITION``) and
+  ``MOLA_NAVSTATE_IMU_PROPAGATION_SIGMA_BIAS`` (Default: ``0.1`` [m/s^2/sqrt(s)]): Noise of the motion between two scans
+  and of the accelerometer bias in that prediction. On open and flat ground, where a scan says little about the
+  horizontal motion, ``0.01`` and ``0.02`` keep the velocity from drifting. Use them only with the GICP pipelines: they
+  make the prior of the registration much heavier, and the ICP and NDT ones may diverge. The smoother
+  (``use_state_estimator:=True`` in the ROS 2 launch file) does not need them. Releases of
+  ``mola_state_estimation_simple`` up to 3.7.0 silently ignore the first one.
 
 
 .. _pipeline_icp_log_files:
