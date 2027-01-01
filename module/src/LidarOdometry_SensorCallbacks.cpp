@@ -345,15 +345,25 @@ bool LidarOdometry::keepScanUntilFirstImu(const double scanTime)
   if (no_imu_at_start_ || il.method != InitLocalization::Auto || !params_.imu_sensor_label) {
     return false;
   }
+  // Far more than what arrives in that time: only reached if time does not advance.
+  constexpr std::size_t MAX_SCANS = 500;
+
   bool isFirstScan = false;
   double waited = 0;
+  bool tooMany = false;
   {
     auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
     isFirstScan = !first_scan_waiting_for_imu_;
-    if (isFirstScan) {
+    if (!isFirstScan && scanTime < *first_scan_waiting_for_imu_ - il.auto_wait_for_imu) {
+      // The clock of the sensor was set back: the scans so far have another one.
+      worker_lidar_wait_for_imu_list_.trim_to(0);
+      first_scan_waiting_for_imu_.reset();
+    }
+    if (!first_scan_waiting_for_imu_) {
       first_scan_waiting_for_imu_ = scanTime;
     }
     waited = scanTime - *first_scan_waiting_for_imu_;
+    tooMany = worker_lidar_wait_for_imu_list_.size() >= MAX_SCANS;
   }
   if (isFirstScan) {
     // So that it gets the readings of this scan too, which arrive later:
@@ -362,8 +372,11 @@ bool LidarOdometry::keepScanUntilFirstImu(const double scanTime)
       createImuInitializer_locked();
     }
   }
-  if (waited < il.auto_wait_for_imu) {
+  if (waited < il.auto_wait_for_imu && !tooMany) {
     return true;
+  }
+  if (tooMany) {
+    MRPT_LOG_WARN("The time stamps of the LiDAR scans do not advance.");
   }
   no_imu_at_start_ = true;
   MRPT_LOG_INFO_FMT(
