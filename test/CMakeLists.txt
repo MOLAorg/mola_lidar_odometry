@@ -468,6 +468,30 @@ if(EXISTS "${RSLIDAR_DATASET_FILE}")
     MOLA_USE_FIXED_LIDAR_POSE=true
     MOLA_IGNORE_NO_POINT_STAMPS=false
   )
+
+  # The other shipped 3D pipelines on the same rosbag2 fragment:
+  foreach(PIPELINE gicp icp icp-blend ndt ndt-blend gicp-dual-tsdf fastlio-matching
+      gicp-single-filter default-voxelavg)
+    mola_lo_add_dataset_run(test_lidar_odometry_rslidar_${PIPELINE} test_lidar_odometry_rslidar
+      LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-${PIPELINE}.yaml
+      LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+      LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+      LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+      MOLA_USE_FIXED_LIDAR_POSE=true
+      MOLA_IGNORE_NO_POINT_STAMPS=false
+    )
+  endforeach()
+
+  # The default pipeline with the keyframe-map local map, LiDAR only:
+  mola_lo_add_dataset_run(test_lidar_odometry_rslidar_default_kfm test_lidar_odometry_rslidar
+    LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
+    MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+    LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+    LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+    LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+    MOLA_USE_FIXED_LIDAR_POSE=true
+    MOLA_IGNORE_NO_POINT_STAMPS=false
+  )
 else()
   message(STATUS "Skipping test for missing dataset: ${RSLIDAR_DATASET_FILE}")
 endif()
