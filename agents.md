@@ -332,6 +332,10 @@ returns the keyframe's own twist at its stamp: older ones return the filtered
 twist there. Hand-held and legged platforms must use the IMU methods: with
 `Linear`, propagation was measured to diverge after poor registrations on
 hand-held motion (4-8x ATE on one sequence), while IMU de-skew was fine there.
+`MOLA_NAVSTATE_IMU_PROPAGATION_SIGMA_POSITION` (0 = that of the constant-twist
+model) at 0.01 m, with `..._SIGMA_BIAS` at 0.02, helps on open and flat ground
+with GICP, but the heavier prior was measured to make ICP and NDT diverge: off
+by default.
 
 ## IMU biases from other modules (`use_imu_bias_source`, `remove_imu_acc_bias`)
 
@@ -2022,7 +2026,8 @@ adds the cell layer as a second cov2cov block; `MOLA_CELLS_WEIGHT` (default 0.25
 wide: with the same weight, it holds the scan where the surface is not known). In both pipelines
 `MOLA_CELLS_LOW_SUPPORT=drop` withholds cells fed by fewer than
 `MOLA_CELLS_LOW_SUPPORT_MIN_RINGS` (3) rings (default in the dual pipeline, where on open ground the one or two
-lines of a cell move with the sensor and hold it in place; `none` in the cells one), and cells fed by fewer than
+lines of a cell move with the sensor and hold it in place; `none` in the cells one, which with few rings and no
+point map behind would be left without a map), and cells fed by fewer than
 `MOLA_CELLS_THIN_RINGS` rings (3 in the dual pipeline, 0 = off in the cells one) are paired as
 Gaussians without information along the elevation. Two env-selected blocks:
 `MOLA_CELLS_FEED` (`blocks/cells-dual-feed-{keyframes,between,points}.yaml`: keyframes only; also the cells every
