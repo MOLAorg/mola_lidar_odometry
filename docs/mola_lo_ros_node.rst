@@ -416,8 +416,10 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
     * ``use_state_estimator`` (default ``False``):
       If ``True``, uses ``StateEstimationSmoother`` (requires the optional
       ``mola_state_estimation_smoother`` package), and ``/tf`` and the pose topic come from it. If ``False``,
-      the simple estimator. With an IMU, the live pose is as accurate with either of them; the smoother also
-      estimates the IMU biases and a smoothed trajectory, fuses other sensors, and needs more CPU.
+      the simple estimator. With an IMU, the live pose is as accurate with either of them in most places.
+      Where the LiDAR sees little geometry, such as open fields, and above all with fast motion, the smoother
+      is more accurate. It also estimates the IMU biases and a smoothed trajectory, fuses other sensors, and
+      needs more CPU.
       Do not use the smoother without IMU readings, e.g. if the topic gives none, or if the pose of the
       IMU is not on ``/tf``: its predictions are then less accurate than those of the simple estimator,
       and the odometry may fail in turns.

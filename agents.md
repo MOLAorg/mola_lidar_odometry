@@ -1611,6 +1611,7 @@ passes (then `FixedPose`, and all the scans kept are processed, also with
 `drop_stale_scans`). The state estimator is the simple one with and without an IMU,
 unless a dataset profile or the user chooses the smoother: over the corpus of the
 MOLA-LIO paper, the live pose is as accurate with either, and the smoother needs more CPU.
+It is more accurate where the geometry is scarce and the motion fast (ENWIDE, open fields).
 The ROS 2 launch file publishes in `map`, the reference frame of the smoother, which
 would take the LiDAR poses as absolute ones: `state_estimator_frame` gives them another
 name for the estimator only (`lidar_poses_as_odometry()`).

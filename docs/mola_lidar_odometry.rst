@@ -70,7 +70,8 @@ LiDAR and IMU topics, and play a bag (or run it live on the sensor):
 Giving the IMU topic is all that the LiDAR-inertial odometry needs: the scans are de-skewed with
 the IMU, and the first pose is leveled with it. Leave the vehicle still for the first second if
 possible. The MOLA-LIO article also uses the :ref:`smoother <mola_sta_est_smoother>`
-(``use_state_estimator:=True``): the live pose is as accurate with and without it.
+(``use_state_estimator:=True``): in most places the live pose is as accurate without it, but it helps
+where the LiDAR sees little geometry, such as open fields, above all with fast motion.
 
 For a live sensor, omit ``use_sim_time:=true`` and the bag. The sensor poses must be
 on ``/tf`` or ``/tf_static``, from the bag or the robot description: if they are not, see the
