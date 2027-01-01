@@ -36,6 +36,10 @@ params:
 
   optimize_twist: ${MOLA_OPTIMIZE_TWIST|false}
 
+  # De-skew the scans with the IMU once it has given a reading, and with a constant
+  # twist while there is none. Setting MOLA_DESKEW_METHOD selects one method instead.
+  deskew_with_imu_if_available: "${MOLA_DESKEW_METHOD|auto}"
+
   local_map_updates:
     min_translation_between_keyframes: "${MOLA_MIN_XYZ_BETWEEN_MAP_UPDATES|0.2}" # [m]
     min_rotation_between_keyframes: "${MOLA_MIN_ROT_BETWEEN_MAP_UPDATES|2.0}" # [deg]

@@ -48,8 +48,10 @@ mola_lo_profile_resolve() {
   # The IMU's own orientation output follows a z-down convention, about 180 deg
   # off its accelerometer once in base_link: the smoother must not use it as an
   # attitude prior. The accelerometer itself is consistent.
+  # It is not used for the initial pitch and roll either.
   : "${MOLA_IMU_ATTITUDE_SIGMA:=0}"
-  export MOLA_IMU_ATTITUDE_SIGMA
+  : "${MOLA_LO_INITIAL_IMU_USE_ORIENTATION:=false}"
+  export MOLA_IMU_ATTITUDE_SIGMA MOLA_LO_INITIAL_IMU_USE_ORIENTATION
 
   # The Ouster driver stamps each cloud when it is published (end of the
   # sweep), while the per-point times run 0..0.1 s from the sweep start. Read

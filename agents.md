@@ -63,6 +63,8 @@ without forking the profile. Two variables the caller sets:
   pure decode cost in a batch run.
 - `MOLA_LO_SKIP_STATE_ESTIMATOR=1`: for callers running a method with its
   own internal estimator (the DLIO / Fast-LIO2 wrappers).
+- `MOLA_LO_TUNED=1`: the settings tuned for one dataset (`mola_lo_tuned`).
+  Without it, every dataset with an IMU has those of the pipeline.
 
 `MOLA_STATE_ESTIMATOR_YAML` given without `MOLA_STATE_ESTIMATOR` picks the
 class from the YAML itself (the smoother if it has `sliding_window_length`,
@@ -194,7 +196,8 @@ restates the defaults of a few variables: renaming one of them, or changing its 
   takes a sequence directory (or the Ouster bag) and finds the IMU bag next to it. Two rigs, told
   apart by the LiDAR bag name (`MCD_RIG=atv|hhs` forces it): NTU vehicle (OS1-128 + VN100) and
   KTH/TUHH hand-held (OS1-64 + VN200). base_link is the LiDAR (`os_sensor`); the IMU pose is the
-  dataset's T_lidar_imu. `MOLA_LIDAR_TIME_OFFSET=-0.1` (clouds stamped at the end of the sweep).
+  dataset's T_lidar_imu. `MOLA_LIDAR_TIME_OFFSET=-0.1` (clouds stamped at the end of the sweep),
+  -0.114 for the hand-held rig (its reference follows the LiDAR stamps: score 0.014 s later).
   The VectorNav orientation output is z-down: neither used for leveling nor fused
   (`MOLA_IMU_ATTITUDE_SIGMA=0`).
 - **vbr** (Vision Benchmark in Rome) takes a sequence directory (preferring a
@@ -1340,10 +1343,11 @@ over multiple frames. Two consequences for pipeline tuning:
    and `simplemap.min_nearby_poses_occupied` in the pipeline YAML (both env-var
    gated). See the `min_nearby_poses_occupied` docstring in `KeyframeDecider.h`.
 
-2. **`MOLA_DESKEW_METHOD=MotionCompensationMethod::IMU`**: always set this for
-   LIO with any LiDAR that has per-point timestamps (Livox via `offset_time`,
-   VLP-16 natively). The default `Linear` only uses the state-estimator twist;
-   `IMU` uses raw gyroscope readings for finer-grained deskewing.
+2. **De-skew with the IMU**: automatic in the GICP and cells pipelines
+   (`deskew_with_imu_if_available`, `switchDeskewToImuIfAvailable_locked()`: the
+   `Linear` filters become `IMU` with the first accelerometer + gyroscope reading);
+   set `MOLA_DESKEW_METHOD=MotionCompensationMethod::IMU` in the ICP and NDT ones.
+   Setting that variable disables the automatic choice.
 
 3. **`MOLA_IGNORE_NO_POINT_STAMPS=false`**: fail loudly if per-point timestamps
    are absent, rather than silently skipping deskewing (the default `true`).
@@ -1595,6 +1599,19 @@ older mola_metric_maps the re-level of those profiles is dropped.
 a direct call cannot leave a map half in the old frame. A layer that is both a
 points map and merge-capable is transformed through the interface, not through
 the non-virtual `CPointsMap` method.
+
+## Defaults with an IMU
+
+The defaults depend on whether there is an IMU, so that the same command suits both
+cases. Inside the module: the de-skew (see above) and `InitLocalization::Auto`, which
+keeps the first scans in `worker_lidar_wait_for_imu_list_` until an IMU reading arrives
+(then it is `PitchAndRollFromIMU`, with the very same result) or `auto_wait_for_imu`
+passes (then `FixedPose`, and all the scans kept are processed, also with
+`drop_stale_scans`). Outside, since an estimator is chosen before any data arrives: the
+dataset profiles (`mola_lo_use_smoother_with_imu`, if `MOLA_IMU_TOPIC` is set) and the
+ROS 2 launch file (`resolve_use_state_estimator()`). The latter publishes in `map`, the
+reference frame of the smoother, which would take the LiDAR poses as absolute ones:
+`state_estimator_frame` gives them another name for the estimator only.
 
 ## Checking the initial IMU leveling (`imu_initial_calibration_check_*`)
 
@@ -2046,8 +2063,10 @@ first made every registration fail and the second made the simple estimator refu
 Its `$define` block sets the defaults that differ from `lidar3d-gicp.yaml` (acceptance threshold 0.25, gyroscope
 rotation prior, stray-return limit, and without a motion model, 50 ICP iterations with the points only). Two helpers of
 `dataset-profile.sh` depart from it, only where measured: `mola_lo_use_point_map` (LiDAR alone: KITTI, KITTI-360,
-Paris-LuCo, rawlog) and `mola_lo_use_strong_cells`
-(Oxford Spires, BotanicGarden, MCD, VBR: cells fed between keyframes too, at full weight). To compare maps on one
+Paris-LuCo, rawlog) and, with `MOLA_LO_TUNED=1` only, `mola_lo_use_strong_cells`
+(Oxford Spires, BotanicGarden, MCD, VBR: cells fed between keyframes too, at full weight). The same variable
+(`mola_lo_tuned`) enables the other settings tuned for one dataset (Oxford Spires, GEODE, GrandTour): without it, every
+dataset with an IMU runs with the settings of the pipeline. To compare maps on one
 dataset, force `MOLA_ODOMETRY_PIPELINE_YAML`.
 There is deliberately no fallback when the installed mola lacks `VoxelStatsMap`: the run fails
 instead of silently using another map mode (see the release coupling row in "Compatibility gates").

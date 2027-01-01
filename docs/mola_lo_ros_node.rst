@@ -46,7 +46,6 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
 
          # Example LIO usage for Ouster LiDAR + integrated IMU:
          ros2 launch mola_lidar_odometry ros2-lidar-odometry.launch.py \
-           mola_deskew_method:=MotionCompensationMethod::IMU \
            lidar_topic_name:=/ouster/points \
            imu_topic_name:=/ouster/imu \
            mola_tf_base_link:=os_sensor \
@@ -63,7 +62,6 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
          IMU_POSE_YAW=90 \
          LIDAR_POSE_YAW=180 \
          ros2 launch mola_lidar_odometry ros2-lidar-odometry.launch.py \
-           mola_deskew_method:=MotionCompensationMethod::IMU \
            lidar_topic_name:=/hesai/pandar \
            imu_topic_name:=/alphasense_driver_ros/imu \
            ignore_lidar_pose_from_tf:=True \
@@ -211,8 +209,9 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
       If ``true``, the LiDAR pose is assumed to be at the origin (``base_link``).
       Leave ``false`` if you want to read the actual sensor pose from ``/tf``.
 
-    * ``imu_topic_name`` (default ``imu``):
-      Topic name to listen for ``Imu`` input (e.g. ``/imu``).
+    * ``imu_topic_name`` (default ``""``):
+      Topic name to listen for ``Imu`` input (e.g. ``/imu``). Giving it also selects the smoother (see
+      ``use_state_estimator``). If empty, ``imu`` is listened to.
 
     * ``imu_qos_reliability`` (default ``best_effort``):
       QoS reliability of the IMU subscription. Options: ``best_effort`` or
@@ -237,8 +236,9 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
       Initial-localization method. Options: ``InitLocalization::FixedPose`` (start at
       identity or given pose), ``InitLocalization::FromStateEstimator`` (wait for
       smoother convergence, e.g. from GNSS), ``InitLocalization::PitchAndRollFromIMU``
-      (use IMU to estimate pitch/roll at startup, assumes sensor stationary). If empty
-      (default), the pipeline YAML fallback is used (``FixedPose``) and
+      (use IMU to estimate pitch/roll at startup, assumes sensor stationary),
+      ``InitLocalization::Auto`` (the latter if there is an IMU). If empty
+      (default), the pipeline YAML fallback is used (``Auto``) and
       ``gnss_mode:=relocalize`` may switch it to ``FromStateEstimator``.
 
     * ``initial_pose`` (default ``""``):
@@ -260,7 +260,7 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
 
     * ``localization_publish_tf_source`` (default ``""``):
       Which localization source (``method``) is published to ``/tf``. If empty (default),
-      ``state_estimation`` with ``use_state_estimator:=True``, else ``lidar_odometry``.
+      ``state_estimation`` with ``use_state_estimator:=True``, else (``auto`` included) ``lidar_odometry``.
       With the smoother publishing ``map → odom`` itself (``MOLA_PUBLISH_MAP_TO_ODOM_TF=true``),
       set it to ``state_estimation/map_odom``.
 
@@ -291,11 +291,11 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
       BridgeROS2's odom ``/tf`` frame name (the REP-105 "odom" child or the parent of
       an externally-published odometry TF).
 
-    * ``mola_deskew_method`` (default ``MotionCompensationMethod::Linear``):
+    * ``mola_deskew_method`` (default ``""``):
       Motion-compensation (deskew) method for LiDAR scans. Options:
       ``MotionCompensationMethod::None``, ``MotionCompensationMethod::Linear``
-      (constant-velocity), ``MotionCompensationMethod::IMU`` (requires an IMU topic;
-      use ``use_imu_for_lio:=True`` as the higher-level shortcut).
+      (constant-velocity), ``MotionCompensationMethod::IMU`` (requires an IMU topic).
+      If empty, see ``use_imu_for_lio``.
 
     * ``mola_footprint_to_base_link_tf`` (default ``[0, 0, 0, 0, 0, 0]``):
       Custom transformation between ``base_footprint`` and ``base_link``, as
@@ -390,9 +390,11 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
       aggregator is launched elsewhere in the robot stack. See
       :ref:`mola_lo_diagnostics`.
 
-    * ``use_imu_for_lio`` (default ``False``):
-      If ``true``, enables LIO mode (forces ``MotionCompensationMethod::IMU`` for deskew).
-      Requires a working ``imu_topic_name``.
+    * ``use_imu_for_lio`` (default ``auto``):
+      Whether the odometry uses the IMU: for the de-skew of the scans, to level the first pose, and
+      with the smoother (see ``use_state_estimator``). ``auto``: as soon as it gives readings.
+      ``True``: the same, and the de-skew requires it (``MotionCompensationMethod::IMU``).
+      ``False``: LiDAR-only odometry, as by default in releases up to 3.9.0.
 
     * ``use_mola_gui`` (default ``True``):
       Whether to open the MolaViz GUI for live mapping visualization and control.
@@ -412,11 +414,19 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
       of the system wall clock. Enable this when replaying a rosbag with
       ``ros2 bag play --clock``.
 
-    * ``use_state_estimator`` (default ``False``):
-      If ``true``, uses ``StateEstimationSmoother`` (requires the optional
-      ``mola_state_estimation_smoother`` package).
+    * ``use_state_estimator`` (default ``auto``):
+      If ``True``, uses ``StateEstimationSmoother`` (requires the optional
+      ``mola_state_estimation_smoother`` package); if ``False``, the simple estimator. ``auto``: the
+      smoother if ``imu_topic_name`` is given (or ``use_imu_for_lio:=True``) and its package is installed,
+      unless there is a map to localize in, mapping is disabled, there is another odometry source, the
+      LiDAR is 2D, or ``enforce_planar_motion:=True`` (the first pose is not leveled then either).
+      Chosen by ``auto``, the smoother only predicts the motion for the LiDAR odometry, which still is
+      the source of ``/tf`` and of ``/lidar_odometry/pose``; ``/state_estimation/pose`` is published too.
+      With ``True``, ``/tf`` and the pose topic come from the smoother.
+      With the smoother and the LiDAR as the only source of the pose, the smoother takes the LiDAR poses by
+      their increments (``MOLA_LO_STATE_ESTIMATOR_FRAME``); the frames of ``/tf`` do not change.
 
-    **Smoother-only arguments** (applied only when ``use_state_estimator:=True``):
+    **Smoother-only arguments** (applied only with the smoother):
 
     * ``navstate_imu_gravity_alignment_sigma`` (default empty):
       Sigma [deg] of the IMU accelerometer gravity factor (``0`` disables it).

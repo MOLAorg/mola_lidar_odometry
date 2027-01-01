@@ -5,8 +5,9 @@ from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch.conditions import IfCondition
 from launch_ros.actions import Node, PushRosNamespace
 from launch.actions import (DeclareLaunchArgument, SetEnvironmentVariable,
-                            GroupAction, Shutdown, OpaqueFunction)
-from ament_index_python import get_package_share_directory
+                            GroupAction, SetLaunchConfiguration, Shutdown, OpaqueFunction)
+from ament_index_python import (PackageNotFoundError, get_package_prefix,
+                                get_package_share_directory)
 import os
 import re
 
@@ -96,6 +97,104 @@ def resolve_gnss_mode(context, *args, **kwargs):
         )
 
     return actions
+
+
+def resolve_use_imu_for_lio(context, *args, **kwargs):
+    """
+    The de-skew method, from `use_imu_for_lio` and `mola_deskew_method`, and, for a LiDAR-only
+    odometry, a start without waiting for the IMU. Nothing is set where neither argument says
+    anything: the pipeline then uses the IMU if there is one.
+    """
+    use_imu = LaunchConfiguration('use_imu_for_lio').perform(context).strip().lower()
+    method = LaunchConfiguration('mola_deskew_method').perform(context).strip()
+    planar = LaunchConfiguration('enforce_planar_motion').perform(context).strip().lower()
+
+    if use_imu == 'true':
+        method = 'MotionCompensationMethod::IMU'
+    elif use_imu == 'false' and not method:
+        method = 'MotionCompensationMethod::Linear'
+
+    actions = []
+    if method:
+        actions.append(SetEnvironmentVariable(name='MOLA_DESKEW_METHOD', value=method))
+    start = 'MOLA_LO_INITIAL_LOCALIZATION_METHOD'
+    # Nor is the first pose leveled if its pitch and roll must be zero:
+    if (use_imu == 'false' or planar == 'true') and start not in os.environ and \
+            not LaunchConfiguration('initial_localization_method').perform(context).strip():
+        actions.append(SetEnvironmentVariable(name=start, value='InitLocalization::FixedPose'))
+    return actions
+
+
+def resolve_use_state_estimator(context, *args, **kwargs):
+    """
+    use_state_estimator:=auto (default): the smoother if an IMU is given for the odometry
+    (`imu_topic_name`, or `use_imu_for_lio:=True`) and MOLA-LO is used as a 3D odometry, i.e.
+    without a map to localize in, without another odometry source, mapping, and neither with a
+    2D LiDAR nor with a planar motion. Otherwise, or if the package of the smoother is not
+    installed, the simple estimator.
+
+    The smoother chosen here only predicts the motion for the odometry: what is published
+    does not change, i.e. /tf and `lidar_odometry/pose` still come from the LiDAR odometry. The
+    poses of the smoother, in between scans too, are published as well (`state_estimation/pose`).
+    """
+    def value(arg):
+        return LaunchConfiguration(arg).perform(context).strip().strip('"')
+
+    if value('use_state_estimator').lower() != 'auto':
+        return []
+    use_imu = value('use_imu_for_lio').lower()
+    use_smoother = (
+        (use_imu == 'true' or (bool(value('imu_topic_name')) and use_imu != 'false'))
+        and value('start_mapping_enabled').lower() == 'true'
+        and value('lidar_topic_type') != 'LaserScan'
+        and value('enforce_planar_motion').lower() != 'true'
+        and value('forward_ros_tf_odom_to_mola').lower() != 'true'
+        and not value('odom_topic_name')
+        and not value('mola_initial_map_mm_file')
+        and not value('mola_initial_map_sm_file')
+    )
+    if use_smoother:
+        try:
+            get_package_prefix('mola_state_estimation_smoother')
+        except PackageNotFoundError:
+            print("[mola_lidar_odometry] Package 'mola_state_estimation_smoother' was not found: "
+                  'using the simple state estimator, although there is an IMU.')
+            use_smoother = False
+    actions = [SetLaunchConfiguration('use_state_estimator', str(use_smoother))]
+    if use_smoother:
+        actions.append(SetLaunchConfiguration('localization_publish_odom_source', 'any'))
+        if not value('localization_publish_tf_source'):
+            actions.append(SetLaunchConfiguration(
+                'localization_publish_tf_source', 'lidar_odometry'))
+    return actions
+
+
+def lidar_poses_as_odometry(context, *args, **kwargs):
+    """
+    With the smoother, give it the LiDAR poses in a frame of their own instead of `map`:
+    it then takes them by their increments, as the odometry that they are, and predicts the
+    next one with the IMU. The frame is only known to the smoother: /tf does not change.
+
+    Not for the uses where the LiDAR poses are absolute or not the only source of `map`: a map
+    to localize in, mapping disabled, GNSS, or another odometry source. Also not if the LiDAR
+    poses are published in a frame that is not that of the smoother.
+    """
+    var = 'MOLA_LO_STATE_ESTIMATOR_FRAME'
+
+    def value(arg):
+        return LaunchConfiguration(arg).perform(context).strip().strip('"')
+
+    applies = (
+        var not in os.environ
+        and value('use_state_estimator').lower() == 'true'
+        and value('mola_lo_reference_frame') == value('mola_state_estimator_reference_frame')
+        and value('start_mapping_enabled').lower() == 'true'
+        and value('gnss_mode').lower() in ('', 'none', 'log_only')
+        and not value('mola_initial_map_mm_file')
+        and not value('mola_initial_map_sm_file')
+        and not value('odom_topic_name')
+    )
+    return [SetEnvironmentVariable(name=var, value='lidar_odometry')] if applies else []
 
 
 def validate_odometry_sources(context, *args, **kwargs):
@@ -291,9 +390,12 @@ def generate_launch_description():
         name='MOLA_GPS_FIX_TOPIC', value=LaunchConfiguration('gpsfix_topic_name'))
     # ~~~~~~~~~~~~
     imu_topic_name_arg = DeclareLaunchArgument(
-        "imu_topic_name", default_value="imu", description="Topic name to listen for Imu input (for example '/imu')")
+        "imu_topic_name", default_value="",
+        description="Topic name to listen for Imu input (for example '/imu'). Giving it also selects "
+                    "the smoother, see use_state_estimator. If empty, 'imu' is listened to.")
     imu_topic_name_env_var = SetEnvironmentVariable(
-        name='MOLA_IMU_TOPIC', value=LaunchConfiguration('imu_topic_name'))
+        name='MOLA_IMU_TOPIC',
+        value=PythonExpression(["'", LaunchConfiguration('imu_topic_name'), "' or 'imu'"]))
     # ~~~~~~~~~~~~
     attitude_imu_topic_name_arg = DeclareLaunchArgument(
         "attitude_imu_topic_name", default_value="",
@@ -564,8 +666,10 @@ def generate_launch_description():
     initial_pose_env_var = OpaqueFunction(function=_apply_initial_pose)
 
     use_state_estimator_arg = DeclareLaunchArgument(
-        "use_state_estimator", default_value="False",
-        description="If true, uses StateEstimationSmoother (requires optional package).")
+        "use_state_estimator", default_value="auto",
+        description="Whether to use StateEstimationSmoother (requires optional package) instead of "
+                    "the simple estimator: True, False, or auto (default): if imu_topic_name is given, "
+                    "unless there is a map to localize in or another odometry source.")
 
     # Convenience high-level GNSS mode selector (see resolve_gnss_mode()).
     gnss_mode_arg = DeclareLaunchArgument(
@@ -649,7 +753,7 @@ def generate_launch_description():
         "localization_publish_tf_source", default_value="",
         description="Override the bridge's publish_tf_from_slam_source (the "
                     "localization `method` whose /tf is published). Empty = the "
-                    "default ('state_estimation' if use_state_estimator else "
+                    "default ('state_estimation' if use_state_estimator:=True, else "
                     "'lidar_odometry').")
     localization_publish_tf_source_env_var = SetEnvironmentVariable(
         name='MOLA_LOCALIZATION_PUBLISH_TF_SOURCE',
@@ -659,10 +763,12 @@ def generate_launch_description():
                 'use_state_estimator'), " else 'lidar_odometry')"
         ])
     )
+    # 'any' (set by resolve_use_state_estimator) publishes the poses of both:
     localization_publish_odom_source_env_var = SetEnvironmentVariable(
         name='MOLA_LOCALIZATION_PUBLISH_ODOM_MSGS_SOURCE',
         value=PythonExpression([
-            "'state_estimation' if ", LaunchConfiguration(
+            "'' if '", LaunchConfiguration('localization_publish_odom_source', default=''),
+            "' == 'any' else 'state_estimation' if ", LaunchConfiguration(
                 'use_state_estimator'), " else 'lidar_odometry'"
         ])
     )
@@ -711,26 +817,19 @@ def generate_launch_description():
     gyro_rotation_prior_env_var = OpaqueFunction(function=_apply_gyro_rotation_prior)
 
     mola_deskew_method_arg = DeclareLaunchArgument(
-        "mola_deskew_method", default_value="MotionCompensationMethod::Linear",
+        "mola_deskew_method", default_value="",
         description="Motion-compensation (deskew) method for LiDAR scans. Options: MotionCompensationMethod::None, "
-                    "MotionCompensationMethod::Linear (default, constant-velocity), MotionCompensationMethod::IMU "
-                    "(requires an IMU topic; use the higher-level `use_imu_for_lio:=True` to enable LIO mode).")
+                    "MotionCompensationMethod::Linear (constant-velocity), MotionCompensationMethod::IMU "
+                    "(requires an IMU topic). If empty (default), see `use_imu_for_lio`.")
 
-    # Convenience flag: LiDAR-Inertial Odometry. When true, overrides
-    # `mola_deskew_method` to `MotionCompensationMethod::IMU`. Requires `imu_topic_name`
-    # to be a valid IMU topic.
+    # Convenience flag: LiDAR-Inertial Odometry, see resolve_use_imu_for_lio().
     use_imu_for_lio_arg = DeclareLaunchArgument(
-        "use_imu_for_lio", default_value="False",
-        description="If true, enable LIO mode (MotionCompensationMethod::IMU for deskew). Requires a working imu_topic_name.")
-    mola_deskew_method_env_var = SetEnvironmentVariable(
-        name='MOLA_DESKEW_METHOD',
-        value=PythonExpression([
-            "'MotionCompensationMethod::IMU' if ",
-            LaunchConfiguration('use_imu_for_lio'),
-            " else '",
-            LaunchConfiguration('mola_deskew_method'),
-            "'"
-        ]))
+        "use_imu_for_lio", default_value="auto",
+        description="Whether to use the IMU for the odometry, apart from its orientation (scan de-skew, "
+                    "leveling of the first pose, and the smoother, see use_state_estimator). "
+                    "auto (default): the pipeline uses it as soon as it gives readings. True: require it "
+                    "for the de-skew (MotionCompensationMethod::IMU). False: LiDAR-only odometry.")
+    mola_deskew_method_env_var = OpaqueFunction(function=resolve_use_imu_for_lio)
     # ~~~~~~~~~~~~
     mola_tf_base_link_arg = DeclareLaunchArgument(
         "mola_tf_base_link", default_value="base_link", description="The /tf frame name for the robot base link.")
@@ -936,6 +1035,8 @@ def generate_launch_description():
         use_rviz_arg,
         use_diagnostic_aggregator_arg,
         use_state_estimator_arg,
+        localization_publish_tf_source_arg,
+        OpaqueFunction(function=resolve_use_state_estimator),
         use_state_estimator_env_var,
         # Reject: (a) enabling the /tf pathway and a direct /odom subscription
         # at once, and (b) /tf pathway + smoother (would break tf2 tree).
@@ -957,12 +1058,12 @@ def generate_launch_description():
         # Must run AFTER generate_simplemap_env_var, initial_localization_method_env_var,
         # and smoother_env_vars so the high-level gnss_mode overrides their low-level args.
         OpaqueFunction(function=resolve_gnss_mode),
+        OpaqueFunction(function=lidar_poses_as_odometry),
 
         # Config YAML must come later
         state_estimator_config_yaml_arg,
         OpaqueFunction(function=resolve_state_estimator_config),
 
-        localization_publish_tf_source_arg,
         localization_publish_tf_source_env_var,
         localization_publish_odom_source_env_var,
         # group

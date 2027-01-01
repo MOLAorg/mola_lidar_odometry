@@ -108,6 +108,18 @@ SearchRegion search_region(const mrpt::math::CMatrixDouble66 & cov, const Global
   r.initial_guesses = nXY * nXY * nYaw;
   return r;
 }
+
+/// Angle [rad] between the vertical axes of two attitudes given by pitch and roll.
+template <class Calibration>
+double angleBetweenVerticals(const Calibration & a, const Calibration & b)
+{
+  const auto upInVehicle = [](const Calibration & c) {
+    return mrpt::poses::CPose3D(0, 0, 0, 0, c.pitch, c.roll).inverseRotateVector({0, 0, 1});
+  };
+  const auto ua = upInVehicle(a);
+  const auto ub = upInVehicle(b);
+  return std::acos(std::clamp(ua.x * ub.x + ua.y * ub.y + ua.z * ub.z, -1.0, 1.0));
+}
 }  // namespace
 
 void LidarOdometry::handleInitialLocalizationDoInitFromPose(
@@ -128,8 +140,8 @@ void LidarOdometry::handleInitialLocalizationDoInitFromPose(
     const double t = mrpt::Clock::toDouble(stamp ? *stamp : *state_.last_obs_timestamp);
     const auto t1 = mrpt::Clock::fromDouble(t - 2e-3);
     const auto t2 = mrpt::Clock::fromDouble(t - 1e-3);
-    state_.navstate_fuse->fuse_pose(t1, initPose, params_.publish_reference_frame);
-    state_.navstate_fuse->fuse_pose(t2, initPose, params_.publish_reference_frame);
+    state_.navstate_fuse->fuse_pose(t1, initPose, params_.frameForStateEstimator());
+    state_.navstate_fuse->fuse_pose(t2, initPose, params_.frameForStateEstimator());
 
     // Also skip fusing the next few ICP corrections into the state estimator
     // (same safeguard used by relocalize_near_pose_pdf()/relocalize_from_gnss()):
@@ -150,6 +162,37 @@ void LidarOdometry::handleInitialLocalizationDoInitFromPose(
   state_.last_registered_lidar_pose = initPose.mean;
   state_.last_registered_lidar_pose_stamp.reset();
   state_.initial_pose = initPose.mean;
+}
+
+void LidarOdometry::createImuInitializer_locked()
+{
+  const auto & il = params_.initial_localization;
+
+  state_.imu_initializer = mola::imu::ImuInitialCalibrator();
+  auto & ip = state_.imu_initializer->parameters;
+
+  ip.max_samples_age = il.imu_initial_calibration_max_age;
+  ip.required_samples = il.imu_initial_calibration_sample_count;
+  ip.use_imu_orientation = il.use_imu_orientation;
+
+  if (il.imu_initial_calibration_legacy_mode) {
+    MRPT_LOG_WARN_FMT(
+      "initial_localization.imu_initial_calibration_sample_count is deprecated: it ties the "
+      "averaging time to the IMU rate (%u samples is %.2f s at 400 Hz but %.2f s at 100 Hz) "
+      "and cannot be reached at all below ~%.0f Hz within "
+      "imu_initial_calibration_max_age=%.1f s. Use "
+      "imu_initial_calibration_window_seconds instead.",
+      static_cast<unsigned>(il.imu_initial_calibration_sample_count),
+      il.imu_initial_calibration_sample_count / 400.0,
+      il.imu_initial_calibration_sample_count / 100.0,
+      il.imu_initial_calibration_sample_count / il.imu_initial_calibration_max_age,
+      il.imu_initial_calibration_max_age);
+  } else {
+    ip.window_seconds = il.imu_initial_calibration_window_seconds;
+    ip.required_samples = il.imu_initial_calibration_min_samples;
+    ip.max_direction_dispersion = mrpt::DEG2RAD(il.imu_initial_calibration_max_dispersion_deg);
+    ip.dispersion_timeout = il.imu_initial_calibration_dispersion_timeout;
+  }
 }
 
 void LidarOdometry::handleInitialLocalization()
@@ -173,10 +216,26 @@ void LidarOdometry::handleInitialLocalization()
     state_.initial_localization_done = true;
   };
 
-  switch (params_.initial_localization.method) {
+  auto method = il.method;
+  const bool isAuto = method == InitLocalization::Auto;
+  if (isAuto) {
+    if (!state_.auto_initial_localization) {
+      const bool levelWithImu = latest_imu_time_.load() > 0 && !state_.map_has_been_loaded &&
+                                il.fixed_initial_pose.pitch == 0 && il.fixed_initial_pose.roll == 0;
+      state_.auto_initial_localization =
+        levelWithImu ? InitLocalization::PitchAndRollFromIMU : InitLocalization::FixedPose;
+    }
+    method = *state_.auto_initial_localization;
+  }
+
+  switch (method) {
       // FIXED POSE INITIALIZATION
       // ------------------------------
     case mola::InitLocalization::FixedPose: {
+      {
+        auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+        state_.imu_initializer.reset();  // in case of InitLocalization::Auto
+      }
       startAtFixedPose();
     } break;
 
@@ -192,34 +251,8 @@ void LidarOdometry::handleInitialLocalization()
       // imu_initializer is created here but fed from the LiDAR worker thread:
       auto lckImu = mrpt::lockHelper(imu_state_mtx_);
 
-      // Construct the IMU averager object:
       if (!state_.imu_initializer) {
-        state_.imu_initializer = mola::imu::ImuInitialCalibrator();
-        auto & ip = state_.imu_initializer->parameters;
-
-        ip.max_samples_age = il.imu_initial_calibration_max_age;
-        ip.required_samples = il.imu_initial_calibration_sample_count;
-        ip.use_imu_orientation = il.use_imu_orientation;
-
-        if (il.imu_initial_calibration_legacy_mode) {
-          MRPT_LOG_WARN_FMT(
-            "initial_localization.imu_initial_calibration_sample_count is deprecated: it ties the "
-            "averaging time to the IMU rate (%u samples is %.2f s at 400 Hz but %.2f s at 100 Hz) "
-            "and cannot be reached at all below ~%.0f Hz within "
-            "imu_initial_calibration_max_age=%.1f s. Use "
-            "imu_initial_calibration_window_seconds instead.",
-            static_cast<unsigned>(il.imu_initial_calibration_sample_count),
-            il.imu_initial_calibration_sample_count / 400.0,
-            il.imu_initial_calibration_sample_count / 100.0,
-            il.imu_initial_calibration_sample_count / il.imu_initial_calibration_max_age,
-            il.imu_initial_calibration_max_age);
-        } else {
-          ip.window_seconds = il.imu_initial_calibration_window_seconds;
-          ip.required_samples = il.imu_initial_calibration_min_samples;
-          ip.max_direction_dispersion =
-            mrpt::DEG2RAD(il.imu_initial_calibration_max_dispersion_deg);
-          ip.dispersion_timeout = il.imu_initial_calibration_dispersion_timeout;
-        }
+        createImuInitializer_locked();
       }
 
       const auto imuReadiness = state_.imu_initializer->readiness();
@@ -228,8 +261,32 @@ void LidarOdometry::handleInitialLocalization()
       // Already collected enough samples?
       if (imuIsReady) {
         // Get the average pitch & roll:
-        const auto & imu_calib_opt = state_.imu_initializer->getCalibration();
+        auto imu_calib_opt = state_.imu_initializer->getCalibration();
         ASSERT_(imu_calib_opt);
+
+        // Whether pitch and roll came from the IMU's own orientation:
+        bool fromOrientation = false;
+        if (il.use_imu_orientation) {
+          auto accelOnly = *state_.imu_initializer;
+          accelOnly.parameters.use_imu_orientation = false;
+          const auto c = accelOnly.getCalibration();
+          fromOrientation =
+            c && (c->pitch != imu_calib_opt->pitch || c->roll != imu_calib_opt->roll);
+
+          // Some IMUs give it in a world whose z axis points down, or a constant
+          // one. Unless the user asked for it, do not start upside down:
+          constexpr double MAX_DISAGREEMENT = mrpt::DEG2RAD(30.0);
+          if (
+            isAuto && fromOrientation &&
+            angleBetweenVerticals(*c, *imu_calib_opt) > MAX_DISAGREEMENT) {
+            MRPT_LOG_WARN_FMT(
+              "The orientation given by the IMU is %.0f deg off its accelerometer: taking the "
+              "initial pitch and roll from the latter.",
+              mrpt::RAD2DEG(angleBetweenVerticals(*c, *imu_calib_opt)));
+            imu_calib_opt = c;
+            fromOrientation = false;
+          }
+        }
 
         MRPT_LOG_INFO_FMT(
           "IMU initial attitude averaged over %.3f s (%zu samples, dispersion %.2f deg)%s",
@@ -282,14 +339,6 @@ void LidarOdometry::handleInitialLocalization()
         // not an accelerometer average, and the check would read the
         // accelerometer bias as tilt.
         if (il.imu_initial_calibration_check_seconds > 0 && !state_.map_has_been_loaded) {
-          bool fromOrientation = false;
-          if (il.use_imu_orientation) {
-            auto accelOnly = *state_.imu_initializer;
-            accelOnly.parameters.use_imu_orientation = false;
-            const auto c = accelOnly.getCalibration();
-            fromOrientation =
-              c && (c->pitch != imu_calib_opt->pitch || c->roll != imu_calib_opt->roll);
-          }
           if (fromOrientation) {
             MRPT_LOG_INFO(
               "Initial leveling check skipped: pitch and roll came from the IMU's own "
@@ -302,8 +351,11 @@ void LidarOdometry::handleInitialLocalization()
 
       } else if (const double waited = mrpt::system::timeDifference(
                    *state_.first_ever_timestamp, *state_.last_obs_timestamp);
-                 il.imu_initial_calibration_no_imu_timeout > 0 && imuReadiness.samples == 0 &&
-                 pending_imu_.size() == 0 && waited > il.imu_initial_calibration_no_imu_timeout) {
+                 imuReadiness.samples == 0 &&
+                 ((il.imu_initial_calibration_no_imu_timeout > 0 && pending_imu_.size() == 0 &&
+                   waited > il.imu_initial_calibration_no_imu_timeout) ||
+                  // An IMU without accelerometer, if the choice was not the user's:
+                  (isAuto && pending_imu_.consumed_any() && waited > il.auto_wait_for_imu))) {
         MRPT_LOG_WARN_FMT(
           "No IMU samples %.1f s after the first LiDAR scan: starting without the initial pitch & "
           "roll from the IMU.",

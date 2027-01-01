@@ -348,6 +348,37 @@ bool LidarOdometry::isPipelineUsingIMU_locked() const
   return *state_.isPipelinesUsingIMU;
 }
 
+void LidarOdometry::switchDeskewToImuIfAvailable_locked()
+{
+  if (!params_.deskew_with_imu_if_available || state_.deskew_switched_to_imu) {
+    return;
+  }
+  {
+    auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+    if (!state_.full_imu_reading_received) {
+      return;
+    }
+  }
+  state_.deskew_switched_to_imu = true;
+
+  bool anySwitched = false;
+  for (auto * pipeline :
+       {&state_.pc_deskew, &state_.pc_filter1, &state_.pc_filter2, &state_.pc_filter3}) {
+    for (const auto & stage : *pipeline) {
+      auto deskew = std::dynamic_pointer_cast<mp2p_icp_filters::FilterDeskew>(stage);
+      if (!deskew || deskew->method != mp2p_icp_filters::MotionCompensationMethod::Linear) {
+        continue;
+      }
+      deskew->method = mp2p_icp_filters::MotionCompensationMethod::IMU;
+      anySwitched = true;
+    }
+  }
+  if (anySwitched) {
+    state_.isPipelinesUsingIMU.reset();
+    MRPT_LOG_INFO("IMU readings available: scans are de-skewed with them from now on.");
+  }
+}
+
 uint64_t LidarOdometry::cloudsWithoutDeskew_locked() const
 {
   uint64_t count = 0;
@@ -970,7 +1001,7 @@ void LidarOdometry::processLidarScan(  // NOLINT
   ProfilerEntry tleMotion(profiler_, "onLidar.2b.estimated_navstate");
 
   state_.last_motion_model_output =
-    state_.navstate_fuse->estimated_navstate(scan_ref_time, params_.publish_reference_frame);
+    state_.navstate_fuse->estimated_navstate(scan_ref_time, params_.frameForStateEstimator());
 
   bool hasMotionModel = state_.last_motion_model_output.has_value();
 
@@ -1677,17 +1708,17 @@ void LidarOdometry::processLidarScan(  // NOLINT
 #if defined(MOLA_KERNEL_NAVSTATE_FILTER_HAS_FUSE_POSE_DEFERRED)
           state_.navstate_fuse->fuse_pose_deferred(
             scan_ref_time, out.found_pose_to_wrt_from.mean, *learnedCov,
-            params_.publish_reference_frame);
+            params_.frameForStateEstimator());
 #else
           // An older mola_kernel: wait for the covariance here.
           state_.navstate_fuse->fuse_pose(
             scan_ref_time,
             mrpt::poses::CPose3DPDFGaussian(out.found_pose_to_wrt_from.mean, learnedCov->get()),
-            params_.publish_reference_frame);
+            params_.frameForStateEstimator());
 #endif
         } else {
           state_.navstate_fuse->fuse_pose(
-            scan_ref_time, out.found_pose_to_wrt_from, params_.publish_reference_frame);
+            scan_ref_time, out.found_pose_to_wrt_from, params_.frameForStateEstimator());
         }
         state_.last_fused_scan_ref_time = scan_ref_time;
       }
@@ -2196,6 +2227,8 @@ std::optional<LidarOdometry::PreprocessedScan> LidarOdometry::preprocessScan(
     mp2p_icp_filters::apply_filter_pipeline(state_.pc_prefilter, *observation, profiler_);
   }
 
+  switchDeskewToImuIfAvailable_locked();
+
   // Use early deskew?
   const bool use_early_deskew =
     !state_.pc_deskew.empty() && (!params_.optimize_twist || isPipelineUsingIMU_locked());
@@ -2321,7 +2354,7 @@ void LidarOdometry::startMapAtFirstScan(
   // A pose that came from the state estimator is not fused back into it:
   // it would count the same information twice, with a near-zero covariance.
   if (params_.initial_localization.method != InitLocalization::FromStateEstimator) {
-    state_.navstate_fuse->fuse_pose(scan_ref_time, initPose, params_.publish_reference_frame);
+    state_.navstate_fuse->fuse_pose(scan_ref_time, initPose, params_.frameForStateEstimator());
   }
 
   // Seed last_lidar_pose and the simplemap keyframe decider with the origin

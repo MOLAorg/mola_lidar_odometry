@@ -153,39 +153,41 @@ mola_lo_profile_resolve() {
   : "${MOLA_MINIMUM_RANGE_FILTER_L_INFINITY:=false}"
   export MOLA_MINIMUM_RANGE_FILTER_L_INFINITY
 
-  # GICP-pipeline decimation tuning -- per-dataset, not a shipped pipeline
-  # default. See the KITTI profile for the shared rationale/evidence; this
-  # dataset independently confirmed the same map stage (56% cut in pooled
-  # vertical drift at a third of the cost, 12-13/13 sequences).
-  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP:=0.45}"
-  : "${MOLA_VOXEL_STRIDE_MAP:=1}"
-  : "${MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV:=10}"
-  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP MOLA_VOXEL_STRIDE_MAP
-  export MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
+  if mola_lo_tuned; then
+    # GICP-pipeline decimation tuning -- per-dataset, not a shipped pipeline
+    # default. See the KITTI profile for the shared rationale/evidence; this
+    # dataset independently confirmed the same map stage (56% cut in pooled
+    # vertical drift at a third of the cost, 12-13/13 sequences).
+    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP:=0.45}"
+    : "${MOLA_VOXEL_STRIDE_MAP:=1}"
+    : "${MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV:=10}"
+    export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_MAP MOLA_VOXEL_STRIDE_MAP
+    export MOLA_LOCALMAP_K_CORRESPONDENCES_FOR_COV
 
-  : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=0.45}"
-  : "${MOLA_VOXEL_STRIDE_ICP:=2}"
-  export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
+    : "${MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP:=0.45}"
+    : "${MOLA_VOXEL_STRIDE_ICP:=2}"
+    export MOLA_CLOUD_DECIMATION_VOXEL_SIZE_ICP MOLA_VOXEL_STRIDE_ICP
 
-  # Against the default weight of the cells, absolute error 0.65x on
-  # blenheim-palace-05 and observatory-quarter-01, equal on keble-college-02.
-  mola_lo_use_strong_cells
+    # Against the default weight of the cells, absolute error 0.65x on
+    # blenheim-palace-05 and observatory-quarter-01, equal on keble-college-02.
+    mola_lo_use_strong_cells
+
+    # Smoother-only relative-pose prior floor (no-op for `simple`), same values
+    # as KITTI. Measured over all 13 sequences it costs nothing here (0.96x vs
+    # the unfloored smoother, 10/13 improving) and beats `simple` overall
+    # (1.06x vs 1.11x unfloored): well-conditioned geometry doesn't need the
+    # unfloored prior's ICP-pinning the way degenerate scenes do, so raising
+    # the floor is close to free. See the KITTI profile for the fuller case.
+    : "${MOLA_SMOOTHER_SIGMA_REL_POSE_LIN:=0.1}"
+    : "${MOLA_SMOOTHER_SIGMA_REL_POSE_ANG:=0.02}"
+    export MOLA_SMOOTHER_SIGMA_REL_POSE_LIN MOLA_SMOOTHER_SIGMA_REL_POSE_ANG
+  fi
 
   # No GNSS in this dataset: pin the first pose to the map origin, or the
   # smoother's GTSAM graph is left with a rank-deficient null-space
   # (IndeterminantLinearSystemException):
   : "${MOLA_LINK_FIRST_POSE_SIGMA:=1e-6}"
   export MOLA_LINK_FIRST_POSE_SIGMA
-
-  # Smoother-only relative-pose prior floor (no-op for `simple`), same values
-  # as KITTI. Measured over all 13 sequences it costs nothing here (0.96x vs
-  # the unfloored smoother, 10/13 improving) and beats `simple` overall
-  # (1.06x vs 1.11x unfloored): well-conditioned geometry doesn't need the
-  # unfloored prior's ICP-pinning the way degenerate scenes do, so raising
-  # the floor is close to free. See the KITTI profile for the fuller case.
-  : "${MOLA_SMOOTHER_SIGMA_REL_POSE_LIN:=0.1}"
-  : "${MOLA_SMOOTHER_SIGMA_REL_POSE_ANG:=0.02}"
-  export MOLA_SMOOTHER_SIGMA_REL_POSE_LIN MOLA_SMOOTHER_SIGMA_REL_POSE_ANG
 
   mola_lo_use_smoother || return 1
 

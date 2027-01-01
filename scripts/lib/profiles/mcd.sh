@@ -44,8 +44,7 @@ mola_lo_profile_resolve() {
 
   : "${MOLA_LIDAR_TOPIC:=/os_cloud_node/points}"
   : "${MOLA_TF_BASE_LINK:=os_sensor}"
-  : "${MOLA_LIDAR_TIME_OFFSET:=-0.1}"
-  export MOLA_LIDAR_TOPIC MOLA_TF_BASE_LINK MOLA_LIDAR_TIME_OFFSET
+  export MOLA_LIDAR_TOPIC MOLA_TF_BASE_LINK
 
   # Real per-point times and a separate IMU: de-skew with the IMU and take the
   # initial pitch and roll from the accelerometer. The IMU messages also carry
@@ -59,9 +58,11 @@ mola_lo_profile_resolve() {
   export MOLA_DESKEW_METHOD MOLA_LO_INITIAL_LOCALIZATION_METHOD
   export MOLA_LO_INITIAL_IMU_USE_ORIENTATION MOLA_IMU_ATTITUDE_SIGMA
 
-  # Against the default weight of the cells, absolute error 0.65x to 0.8x on
-  # tuhh_day_04 and 0.85x to 0.9x on ntu_day_02.
-  mola_lo_use_strong_cells
+  if mola_lo_tuned; then
+    # Against the default weight of the cells, absolute error 0.65x to 0.8x on
+    # tuhh_day_04 and 0.85x to 0.9x on ntu_day_02.
+    mola_lo_use_strong_cells
+  fi
 
   # The input: a directory, or the LiDAR bag with or without the IMU bag.
   local dir
@@ -104,6 +105,16 @@ mola_lo_profile_resolve() {
         ;;
     esac
   fi
+
+  # The hand-held rig has 14 ms more between its LiDAR and its IMU. The published
+  # reference follows the stamps of its LiDAR: to compare with it, add 0.014 s to
+  # the stamps of the estimated trajectory.
+  if [ "$rig" = hhs ]; then
+    : "${MOLA_LIDAR_TIME_OFFSET:=-0.114}"
+  else
+    : "${MOLA_LIDAR_TIME_OFFSET:=-0.1}"
+  fi
+  export MOLA_LIDAR_TIME_OFFSET
 
   # T_lidar_imu (x y z [m], yaw pitch roll [deg]) from the dataset's calibration.
   local imu_name

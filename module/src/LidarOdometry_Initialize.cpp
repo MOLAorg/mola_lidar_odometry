@@ -320,7 +320,13 @@ void LidarOdometry::initialize_frontend(const Yaml & c)
     YAML_LOAD_OPT(params_, optimize_twist_rerun_min_rot_deg, double);
     YAML_LOAD_OPT(params_, optimize_twist_max_corrections, size_t);
 
+    if (cfg.has("deskew_with_imu_if_available")) {
+      const auto v = cfg["deskew_with_imu_if_available"].as<std::string>();
+      params_.deskew_with_imu_if_available = v == "auto" || v == "true";
+    }
+
     YAML_LOAD_OPT(params_, publish_reference_frame, std::string);
+    YAML_LOAD_OPT(params_, state_estimator_frame, std::string);
     YAML_LOAD_OPT(params_, publish_vehicle_frame, std::string);
     YAML_LOAD_OPT(params_, publish_deskewed_scans, bool);
 

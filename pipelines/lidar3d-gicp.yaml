@@ -40,3 +40,7 @@ params:
   # and so no other source of velocity, it still bought nothing measurable, so
   # do not assume it helps just because a platform lacks an IMU: measure it.
   optimize_twist: ${MOLA_OPTIMIZE_TWIST|false}
+
+  # De-skew the scans with the IMU once it has given a reading, and with a constant
+  # twist while there is none. Setting MOLA_DESKEW_METHOD selects one method instead.
+  deskew_with_imu_if_available: "${MOLA_DESKEW_METHOD|auto}"

@@ -282,7 +282,9 @@ void LidarOdometry::sendLidarScanToProcessQueue(const CObservation::ConstPtr & o
   // no IMU there is nothing to wait for, and holding scans back would stall the
   // odometry altogether. IMU readings are buffered inline by onNewObservation(),
   // so this test is decided by the input sequence, not by thread scheduling.
-  if (latest_imu_time_.load() <= 0) {
+  // At the start, it may be too soon to tell (see InitLocalization::Auto).
+  const double thisStamp = mrpt::Clock::toDouble(o->getTimeStamp());
+  if (latest_imu_time_.load() <= 0 && !keepScanUntilFirstImu(thisStamp)) {
     profiler_.registerUserMeasure(
       "onNewObservation.lidar_queue_length", static_cast<double>(pendingLidarScanCount()));
 
@@ -291,7 +293,6 @@ void LidarOdometry::sendLidarScanToProcessQueue(const CObservation::ConstPtr & o
   }
 
   // IMU usage: park on the wait list.
-  const double thisStamp = mrpt::Clock::toDouble(o->getTimeStamp());
   size_t waitListSize = 0;
   {
     auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
@@ -300,13 +301,16 @@ void LidarOdometry::sendLidarScanToProcessQueue(const CObservation::ConstPtr & o
     // (EMA), so it reflects the true sensor rate even while scans are being
     // dropped:
     auto & sp = lidar_scan_periods_[o->sensorLabel];
-    if (sp.last_arrival_stamp > 0) {
+    const bool imuStarted = latest_imu_time_.load() > 0;
+    if (imuStarted && sp.last_arrival_stamp > 0) {
       const double dt = thisStamp - sp.last_arrival_stamp;
       if (dt > 0 && dt < 1.0) {
         sp.period = 0.9 * sp.period + 0.1 * dt;
       }
     }
-    sp.last_arrival_stamp = thisStamp;
+    if (imuStarted) {
+      sp.last_arrival_stamp = thisStamp;
+    }
 
     // The scan's IMU window ends at its estimated end of sweep:
     worker_lidar_wait_for_imu_list_.add(thisStamp, {o, thisStamp + sp.period});
@@ -332,6 +336,52 @@ void LidarOdometry::sendLidarScanToProcessQueue(const CObservation::ConstPtr & o
 
   const int queued = pendingLidarScanCount() + static_cast<int>(waitListSize);
   profiler_.registerUserMeasure("onNewObservation.lidar_queue_length", static_cast<double>(queued));
+}
+
+bool LidarOdometry::keepScanUntilFirstImu(const double scanTime)
+{
+  const auto & il = params_.initial_localization;
+  if (no_imu_at_start_ || il.method != InitLocalization::Auto || !params_.imu_sensor_label) {
+    return false;
+  }
+  bool isFirstScan = false;
+  double waited = 0;
+  {
+    auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
+    isFirstScan = !first_scan_waiting_for_imu_;
+    if (isFirstScan) {
+      first_scan_waiting_for_imu_ = scanTime;
+    }
+    waited = scanTime - *first_scan_waiting_for_imu_;
+  }
+  if (isFirstScan) {
+    // So that it gets the readings of this scan too, which arrive later:
+    auto lckImu = mrpt::lockHelper(imu_state_mtx_);
+    if (!state_.imu_initializer) {
+      createImuInitializer_locked();
+    }
+  }
+  if (waited < il.auto_wait_for_imu) {
+    return true;
+  }
+  no_imu_at_start_ = true;
+  MRPT_LOG_INFO_FMT(
+    "No IMU reading %.1f s after the first LiDAR scan: starting without an IMU.",
+    il.auto_wait_for_imu);
+
+  // All of them, in order, also with drop_stale_scans: as if they had not waited.
+  auto lckSubmit = mrpt::lockHelper(lossless_submit_mtx_);
+  const auto scans = [&]() {
+    auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
+    return worker_lidar_wait_for_imu_list_.take_ready(
+      std::numeric_limits<double>::infinity(), std::numeric_limits<std::size_t>::max());
+  }();
+  for (const auto & e : scans) {
+    submitLidarScanLossless_locked(e.obs, std::nullopt);
+  }
+  // The next ones are not expected to wait, so this one must not displace the last:
+  waitForLidarQueueToDrain();
+  return false;
 }
 
 void LidarOdometry::releaseReadyLidarScansToWorker()
@@ -437,18 +487,25 @@ std::future<void> LidarOdometry::submitLidarScanLossless_locked(
   // Wait for the queue to drain instead of letting POLICY_DROP_OLD evict the
   // scan already waiting in it, which throttles the producer down to the
   // pipeline's own rate. That is what a reproducible replay needs.
+  if (!waitForLidarQueueToDrain()) {
+    return {};
+  }
+  return enqueueLidarScan(o, imuCoverageEndTime);
+}
+
+bool LidarOdometry::waitForLidarQueueToDrain()
+{
   while (worker_lidar_.pendingTasks() > 0) {
     const bool aborting = [this]() {
       auto lck = mrpt::lockHelper(is_busy_mtx_);
       return destructor_called_;
     }();
     if (aborting) {
-      return {};
+      return false;
     }
     std::this_thread::sleep_for(std::chrono::microseconds(500));
   }
-
-  return enqueueLidarScan(o, imuCoverageEndTime);
+  return true;
 }
 
 std::future<void> LidarOdometry::enqueueLidarScan(
@@ -717,6 +774,11 @@ void LidarOdometry::consumePendingImu(const double upToTime)
     if (state_.imu_initializer.has_value()) {
       state_.imu_initializer->add(imuPtr);
     }
+
+    state_.full_imu_reading_received |=
+      imuPtr->has(mrpt::obs::IMU_X_ACC) && imuPtr->has(mrpt::obs::IMU_Y_ACC) &&
+      imuPtr->has(mrpt::obs::IMU_Z_ACC) && imuPtr->has(mrpt::obs::IMU_WX) &&
+      imuPtr->has(mrpt::obs::IMU_WY) && imuPtr->has(mrpt::obs::IMU_WZ);
 
     // Below, the IMU biases are removed if a bias source knows them:
     mrpt::math::TVector3D accBias;

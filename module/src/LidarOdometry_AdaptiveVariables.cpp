@@ -115,7 +115,7 @@ void LidarOdometry::updatePipelineDynamicVariables(const mrpt::Clock::time_point
   double freshTwistStamp = 0;
   if (state_.navstate_fuse && state_.last_fused_scan_ref_time && isPipelineUsingIMU_locked()) {
     const auto ns = state_.navstate_fuse->estimated_navstate(
-      *state_.last_fused_scan_ref_time, params_.publish_reference_frame);
+      *state_.last_fused_scan_ref_time, params_.frameForStateEstimator());
     if (ns) {
       freshTwist = ns->twist;
       freshTwistStamp = mrpt::Clock::toDouble(*state_.last_fused_scan_ref_time);

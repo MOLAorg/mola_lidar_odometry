@@ -126,6 +126,11 @@ mola_lo_profile_resolve() {
   : "${MOLA_SMOOTHER_SIGMA_REL_POSE_ANG:=0.02}"
   export MOLA_SMOOTHER_SIGMA_REL_POSE_LIN MOLA_SMOOTHER_SIGMA_REL_POSE_ANG
 
+  # Smoother-only: without a gyroscope, predict with the velocity of the last poses
+  # where it has been more accurate. A car that turns while some scans are missed is
+  # then not predicted in the wrong place. Ignored by older smoothers.
+  mola_lo_profile_settings MOLA_NAVSTATE_TWIST_FROM_POSES=true
+
   MOLA_LO_LAUNCH_FILE=lidar_odometry_from_kitti.yaml
   MOLA_LO_CLI_INPUT=(--input-kitti-seq "$seq")
 }

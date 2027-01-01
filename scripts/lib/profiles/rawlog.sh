@@ -7,6 +7,7 @@ mola_lo_profile_usage() {
   echo ""
   echo "Common environment variables:"
   echo "  MOLA_LIDAR_NAME   LiDAR sensor label in the rawlog (default: 'lidar')"
+  echo "  MOLA_IMU_NAME     IMU sensor label in the rawlog, if it has one (e.g. 'imu')"
 }
 
 mola_lo_profile_resolve() {
@@ -17,8 +18,10 @@ mola_lo_profile_resolve() {
   MOLA_INPUT_RAWLOG="$file"
   export MOLA_INPUT_RAWLOG
 
-  # Rawlogs are read as LiDAR alone:
-  mola_lo_use_point_map
+  # Without the label of an IMU, a rawlog is taken as LiDAR alone:
+  if [ -z "${MOLA_IMU_NAME:-}" ]; then
+    mola_lo_use_point_map
+  fi
 
   MOLA_LO_LAUNCH_FILE=lidar_odometry_from_rawlog.yaml
   MOLA_LO_CLI_INPUT=(--input-rawlog "$file")
