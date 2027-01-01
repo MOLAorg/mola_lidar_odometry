@@ -360,7 +360,8 @@ The GUI Status tab shows the current estimate of the IMU in use
 ## Keyframe metadata (the `metadata` comment of each keyframe)
 
 `appendKeyframeMetadataObs()` writes the keys MLO owns (`frame_bbox_min/max`,
-`local_velocity_buffer`, `deskew_twist`, `map_frame_relevel_rotation`) as the "MOLA keyframe
+`local_velocity_buffer`, `deskew_twist`, `deskew_with_imu` (only if the de-skew switched to the
+IMU by itself), `map_frame_relevel_rotation`) as the "MOLA keyframe
 metadata" (MOLA docs page `simplemap-keyframe-metadata`), through mp2p_icp's
 `set_keyframe_metadata()` / `get_keyframe_metadata()` when available
 (`MP2P_ICP_HAS_KEYFRAME_METADATA`). Other tools add their own keys to the same comment (e.g.
@@ -646,8 +647,8 @@ after the next pushed keyframe:
 - Keyframes within `max_distance_to_keep_keyframes` (keep it equal to the map's own point
   eviction distance), earlier passes included, newest first, one per
   `rebuild_keyframe_spacing`. Each is preprocessed again by a second copy of the pipelines
-  with its own `ParameterSource` (`RebuildPipelines`), de-skewed with the velocity buffer
-  and twist stored in its metadata (`deskew_twist`). Into point cloud maps it goes
+  with its own `ParameterSource` (`RebuildPipelines`), de-skewed with the velocity buffer,
+  twist and automatic method stored in its metadata (`deskew_twist`, `deskew_with_imu`). Into point cloud maps it goes
   re-expressed in the reference frame, with the reference as the robot pose, so their
   distance eviction stays centered there; other classes (keyframe maps, TSDF, NDT) use the
   insertion pose as a viewpoint, so they get each keyframe from its own pose, farthest first.

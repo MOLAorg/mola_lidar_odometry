@@ -292,9 +292,11 @@ std::optional<mp2p_icp::metric_map_t> LidarOdometry::preprocessKeyframeForRebuil
   // De-skew with the velocities the scan had: the twist used then (constant
   // velocity methods), and its velocity buffer (IMU methods):
   mrpt::math::TTwist3D twist(0, 0, 0, 0, 0, 0);
+  bool deskewWithImu = false;
   p.parameter_source.localVelocityBuffer.clear();
   if (const auto md = keyframe_metadata(sf); md) {
     const auto & y = *md;
+    deskewWithImu = y.getOrDefault("deskew_with_imu", false);
     if (y["local_velocity_buffer"].isMap()) {
       p.parameter_source.localVelocityBuffer.fromYAML(y["local_velocity_buffer"]);
     }
@@ -320,6 +322,10 @@ std::optional<mp2p_icp::metric_map_t> LidarOdometry::preprocessKeyframeForRebuil
         twist.wz = w->z;
       }
     }
+  }
+  for (const auto & deskew : p.auto_deskew) {
+    deskew->method = deskewWithImu ? mp2p_icp_filters::MotionCompensationMethod::IMU
+                                   : mp2p_icp_filters::MotionCompensationMethod::Linear;
   }
   p.parameter_source.updateVariable("vx", twist.vx);
   p.parameter_source.updateVariable("vy", twist.vy);
@@ -501,6 +507,10 @@ bool LidarOdometry::rebuildLocalMap()
     }
     pipeline("insert_observation_into_local_map", p->obs2map_merge);
     ASSERT_(!p->obs2map_merge.empty());
+    if (params_.deskew_with_imu_if_available) {
+      p->auto_deskew =
+        constantTwistDeskewFilters({&p->deskew, &p->filter1, &p->filter2, &p->final_pass});
+    }
 
     for (auto * fp :
          {&p->adjust_timestamps, &p->prefilter, &p->deskew, &p->filter1, &p->filter2,

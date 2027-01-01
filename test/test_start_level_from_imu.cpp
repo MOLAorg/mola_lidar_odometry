@@ -81,6 +81,8 @@ std::optional<FirstPose> run(
   liodom->params_.imu_sensor_label = std::regex("imu");
   auto & il = liodom->params_.initial_localization;
   il.method = method;
+  // Less than the scans received while waiting for an IMU, none of which may be lost:
+  liodom->params_.max_lidar_queue_before_drop = 5;
   il.imu_initial_calibration_no_imu_timeout = noImuTimeout;
 
   stateEstimator->setMinLoggingLevel(mrpt::system::LVL_ERROR);

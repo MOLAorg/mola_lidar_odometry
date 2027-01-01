@@ -348,6 +348,21 @@ bool LidarOdometry::isPipelineUsingIMU_locked() const
   return *state_.isPipelinesUsingIMU;
 }
 
+std::vector<mp2p_icp_filters::FilterDeskew::Ptr> LidarOdometry::constantTwistDeskewFilters(
+  const std::vector<const mp2p_icp_filters::FilterPipeline *> & pipelines)
+{
+  std::vector<mp2p_icp_filters::FilterDeskew::Ptr> ret;
+  for (const auto * pipeline : pipelines) {
+    for (const auto & stage : *pipeline) {
+      auto deskew = std::dynamic_pointer_cast<mp2p_icp_filters::FilterDeskew>(stage);
+      if (deskew && deskew->method == mp2p_icp_filters::MotionCompensationMethod::Linear) {
+        ret.push_back(deskew);
+      }
+    }
+  }
+  return ret;
+}
+
 void LidarOdometry::switchDeskewToImuIfAvailable_locked()
 {
   if (!params_.deskew_with_imu_if_available || state_.deskew_switched_to_imu) {
@@ -361,19 +376,12 @@ void LidarOdometry::switchDeskewToImuIfAvailable_locked()
   }
   state_.deskew_switched_to_imu = true;
 
-  bool anySwitched = false;
-  for (auto * pipeline :
-       {&state_.pc_deskew, &state_.pc_filter1, &state_.pc_filter2, &state_.pc_filter3}) {
-    for (const auto & stage : *pipeline) {
-      auto deskew = std::dynamic_pointer_cast<mp2p_icp_filters::FilterDeskew>(stage);
-      if (!deskew || deskew->method != mp2p_icp_filters::MotionCompensationMethod::Linear) {
-        continue;
-      }
-      deskew->method = mp2p_icp_filters::MotionCompensationMethod::IMU;
-      anySwitched = true;
-    }
+  const auto filters = constantTwistDeskewFilters(
+    {&state_.pc_deskew, &state_.pc_filter1, &state_.pc_filter2, &state_.pc_filter3});
+  for (const auto & deskew : filters) {
+    deskew->method = mp2p_icp_filters::MotionCompensationMethod::IMU;
   }
-  if (anySwitched) {
+  if (!filters.empty()) {
     state_.isPipelinesUsingIMU.reset();
     MRPT_LOG_INFO("IMU readings available: scans are de-skewed with them from now on.");
   }
@@ -3353,6 +3361,9 @@ void LidarOdometry::appendKeyframeMetadataObs(
       twist.asSequence().emplace_back(it != vars.end() ? it->second : 0.0);
     }
     kf_metadata["deskew_twist"] = twist;
+  }
+  if (state_.deskew_switched_to_imu) {
+    kf_metadata["deskew_with_imu"] = true;  // not what the pipeline file says
   }
 
   // A map-frame gauge change makes the keyframe poses of this run

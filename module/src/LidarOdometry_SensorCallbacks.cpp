@@ -318,8 +318,9 @@ void LidarOdometry::sendLidarScanToProcessQueue(const CObservation::ConstPtr & o
     // Safety cap: if IMU data lags badly, keep the wait list from growing without
     // bound by dropping the oldest still-waiting scans (they would be the most
     // stale ones anyway). Skipped in lossless mode, where the producer is
-    // throttled at submit time and the list is bounded by the IMU lag alone:
-    if (params_.drop_stale_scans) {
+    // throttled at submit time and the list is bounded by the IMU lag alone. And
+    // while waiting for the first IMU reading, which is bounded in time:
+    if (params_.drop_stale_scans && imuStarted) {
       const auto nDropped =
         worker_lidar_wait_for_imu_list_.trim_to(params_.max_lidar_queue_before_drop);
       for (std::size_t i = 0; i < nDropped; i++) {

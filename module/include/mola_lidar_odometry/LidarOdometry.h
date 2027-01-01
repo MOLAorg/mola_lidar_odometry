@@ -69,6 +69,7 @@
 #include <mp2p_icp/ICP.h>
 #include <mp2p_icp/Parameterizable.h>
 #include <mp2p_icp_filters/FilterBase.h>
+#include <mp2p_icp_filters/FilterDeskew.h>
 #include <mp2p_icp_filters/Generator.h>
 
 // Learned registration covariance (optional, recent mp2p_icp only).
@@ -2476,6 +2477,9 @@ private:
     mp2p_icp_filters::FilterPipeline final_pass;
     mp2p_icp_filters::GeneratorSet local_map_generators;
     mp2p_icp_filters::FilterPipeline obs2map_merge;
+    /// With Parameters::deskew_with_imu_if_available, those whose method is the
+    /// one that each keyframe had.
+    std::vector<mp2p_icp_filters::FilterDeskew::Ptr> auto_deskew;
     /// Copies of the scan thread filters (one per LiDAR sensor label), taken
     /// at each rebuild: old keyframes are checked against them, not learned.
     std::map<std::string, PointTimeOutlierFilter> point_time_filters;
@@ -3011,6 +3015,10 @@ private:
 
   /// Creates the averager of the initial pitch and roll. Requires imu_state_mtx_ to be held.
   void createImuInitializer_locked();
+
+  /// The de-skew filters in some pipelines that use the constant-twist method.
+  static std::vector<mp2p_icp_filters::FilterDeskew::Ptr> constantTwistDeskewFilters(
+    const std::vector<const mp2p_icp_filters::FilterPipeline *> & pipelines);
 
   /// See Parameters::deskew_with_imu_if_available. Requires state_mtx_ to be held.
   void switchDeskewToImuIfAvailable_locked();
