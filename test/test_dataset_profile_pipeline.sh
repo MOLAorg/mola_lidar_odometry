@@ -82,7 +82,9 @@ check "kitti, twice: a legacy choice made after the first load" a.yaml "$(env -i
   mola_lo_load_profile kitti 00 >/dev/null 2>&1
   basename "$(mola_lo_pipeline_yaml)"
 ' _ "$LIB")"
-check "kitti360: the point map" "$POINTS " "$(run_profile kitti360 00)"
+check "kitti360: the default" "$DEFAULT " "$(run_profile kitti360 00)"
+check "kitti360: the caller's choice first" "$POINTS " \
+  "$(run_profile kitti360 00 MOLA_ODOMETRY_PIPELINE_YAML=/x/$POINTS)"
 check "paris-luco: the point map" "$POINTS " "$(run_profile paris-luco "")"
 check "rawlog: the point map" "$POINTS " "$(run_profile rawlog /dev/null/a.rawlog)"
 check "rawlog with an IMU: the default" "$DEFAULT " \
