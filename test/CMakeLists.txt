@@ -397,12 +397,22 @@ target_link_libraries(test_lidar_odometry_mulran
 
 # The other shipped 3D pipelines, with their default local map:
 foreach(PIPELINE gicp icp icp-blend ndt ndt-blend gicp-dual-tsdf fastlio-matching
-    cells gicp-single-filter default-voxelavg)
+    gicp-single-filter default-voxelavg)
   mola_lo_add_dataset_run(test_lidar_odometry_mulran_${PIPELINE} test_lidar_odometry_mulran
     LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-${PIPELINE}.yaml
     ${MULRAN_ENV}
   )
 endforeach()
+
+# The cells-only pipeline needs mola::VoxelStatsMap and its matcher. With an
+# older mola_metric_maps the default pipeline falls back to the point map alone
+# (see the top of this file), so this run is skipped there too:
+if(NOT (mola_metric_maps_FOUND AND mola_metric_maps_VERSION VERSION_LESS 3.8.0))
+  mola_lo_add_dataset_run(test_lidar_odometry_mulran_cells test_lidar_odometry_mulran
+    LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-cells.yaml
+    ${MULRAN_ENV}
+  )
+endif()
 
 # The KISS-ICP-like profile lives in extras/:
 mola_lo_add_dataset_run(test_lidar_odometry_mulran_kissicp_like test_lidar_odometry_mulran
