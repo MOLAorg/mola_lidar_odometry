@@ -84,9 +84,10 @@ shipped launch files and :ref:`default 3D pipeline <mola_3d_dual_pipeline>`, unl
        the topics above, so change them only for other data sources (e.g. a rawlog with other labels).
        See :ref:`mola_lo_pipeline_sensor_inputs`.
    * - ``MOLA_DESKEW_METHOD``
-     - ``MotionCompensationMethod::Linear``
-     - Per-point de-skew method. The default does not use the IMU: set ``MotionCompensationMethod::IMU``
-       if there is one, and always on hand-held and legged platforms. See :ref:`mola_lo_pipeline_deskew`.
+     - automatic
+     - Per-point de-skew method. By default, that of the IMU if there is one and a constant twist if not
+       (GICP and cells pipelines; the ICP and NDT ones use the constant twist: set
+       ``MotionCompensationMethod::IMU`` for them if there is an IMU). See :ref:`mola_lo_pipeline_deskew`.
    * - ``MOLA_LOCALMAP_CLASS``
      - ``mola::IncrementalPointCloud``
      - Local map class. ``mola::KeyframePointCloudMap`` keeps the points of each keyframe apart, for
@@ -110,9 +111,10 @@ shipped launch files and :ref:`default 3D pipeline <mola_3d_dual_pipeline>`, unl
      - Name of the vehicle (child) frame of the published poses; no transformation is applied.
        See :ref:`mola_lo_pipeline_general_options`.
    * - ``MOLA_LO_INITIAL_LOCALIZATION_METHOD``
-     - ``InitLocalization::FixedPose``
+     - ``InitLocalization::Auto``
      - Start-up pose: ``FixedPose`` (``MOLA_INITIAL_X``, ..., ``MOLA_INITIAL_ROLL``, all ``0`` by
-       default), ``PitchAndRollFromIMU``, or ``FromStateEstimator`` (wait for the state estimator,
+       default), ``PitchAndRollFromIMU``, ``Auto`` (the latter if there is an IMU, the former if not),
+       or ``FromStateEstimator`` (wait for the state estimator,
        e.g. with GNSS). See :ref:`mola_lo_pipeline_initial_localization`.
    * - ``MOLA_MIN_TIME_BETWEEN_SCANS``
      - ``1e-3`` s
@@ -504,8 +506,10 @@ variables select its blocks:
   the three cases (``MOLA_CELLS_MAP_INPUT_LAYER``).
 
 These weights are low on purpose: with more, the cells can pull the registration off on hand-held sensors that move
-fast close to the surfaces. In wide places a higher weight is more accurate: the Oxford Spires, BotanicGarden, MCD and
-VBR profiles set ``MOLA_CELLS_GAUSSIAN_WEIGHT=1`` and ``MOLA_CELLS_PAIRS_REF=3000``.
+fast close to the surfaces. In wide places a higher weight is more accurate: with ``MOLA_LO_TUNED=1``, the wrappers
+for Oxford Spires, BotanicGarden, MCD and VBR set ``MOLA_CELLS_GAUSSIAN_WEIGHT=1`` and ``MOLA_CELLS_PAIRS_REF=3000``.
+That variable enables the settings tuned for each dataset, which those for GEODE and GrandTour have too. Without it, all
+the datasets with an IMU run with the same settings.
 
 It needs a mola built with ``mola::VoxelStatsMap`` (against an ``mp2p_icp`` with ``NearestCellCapable``); without it,
 the start fails rather than falling back, so mp2p_icp, mola and mola_lidar_odometry are released together.
@@ -996,12 +1000,18 @@ Sensor inputs: GPS (GNSS) (optional)
 Scan de-skew options
 ^^^^^^^^^^^^^^^^^^^^^^
 
-- ``MOLA_DESKEW_METHOD`` (Default: ``MotionCompensationMethod::Linear``): Selects the scan de-skew (motion compensation) method.
+- ``MOLA_DESKEW_METHOD`` (Default: automatic): Selects the scan de-skew (motion compensation) method:
+  ``MotionCompensationMethod::None``, ``Linear`` (constant twist), or ``IMU``. If not set, the GICP pipelines (the
+  default one among them) and ``lidar3d-cells.yaml`` start with ``Linear`` and switch to ``IMU`` with the first reading
+  that has both accelerometer and gyroscope (parameter ``deskew_with_imu_if_available``), so nothing has to be set with
+  an IMU nor without one. The ICP and NDT pipelines use ``Linear``. Set it to ``MotionCompensationMethod::None`` if the
+  clouds are already de-skewed but keep the time of each point: de-skewing them again would distort them.
 
   .. note::
 
-     **IMPORTANT**: If you do not change this from its default, IMU data will not be used for deskewing.
-     To fully achieve the best accuracy when an IMU is available, set this to ``MotionCompensationMethod::IMU``.
+     **IMPORTANT**: With the ICP and NDT pipelines, if you do not set this variable, IMU data will not be used for
+     deskewing. To achieve the best accuracy with them when an IMU is available, set it to
+     ``MotionCompensationMethod::IMU``.
      Always do so on hand-held and legged platforms: ``Linear`` assumes a constant velocity over the sweep, which
      their motion violates, and combined with inertial propagation (``MOLA_NAVSTATE_IMU_PROPAGATION``) it was seen
      to diverge on such motion after a stretch of poor registrations.
@@ -1548,8 +1558,13 @@ Observation validity filter
 Initial localization
 ^^^^^^^^^^^^^^^^^^^^^^
 
-- ``MOLA_LO_INITIAL_LOCALIZATION_METHOD`` (Default: ``InitLocalization::FixedPose``): Strategy used to determine the
+- ``MOLA_LO_INITIAL_LOCALIZATION_METHOD`` (Default: ``InitLocalization::Auto``): Strategy used to determine the
   initial pose at startup. Options:
+
+  - ``InitLocalization::Auto``: ``PitchAndRollFromIMU`` if there is an IMU, and ``FixedPose`` if not, if a map was
+    loaded, or if the fixed pose below has a pitch or a roll. The scans are kept until the first IMU reading arrives,
+    for up to ``MOLA_LO_INITIAL_WAIT_FOR_IMU`` seconds (Default: ``1.0``): without an IMU, they are then all processed,
+    and with an IMU that starts later than that, the first pose is not leveled.
 
   - ``InitLocalization::FixedPose``: Use a fixed pose defined by ``MOLA_INITIAL_*`` below.
   - ``InitLocalization::PitchAndRollFromIMU``: Collect IMU samples to determine initial orientation.

@@ -59,12 +59,15 @@ struct FirstPose
   double time = 0;  // [s] since the first scan
   double pitch_deg = 0;
   double roll_deg = 0;
+  size_t num_poses = 0;  // of the whole trajectory
 };
 
 // Runs LO on a tilted vehicle at rest, with an IMU from `imuStart` on, if any, whose
 // readings arrive this long [s] before the scans of the same time.
 std::optional<FirstPose> run(
-  double noImuTimeout, const std::optional<double> & imuStart, double imuLead = 0)
+  double noImuTimeout, const std::optional<double> & imuStart, double imuLead = 0,
+  mola::InitLocalization method = mola::InitLocalization::PitchAndRollFromIMU,
+  bool zDownOrientation = false)
 {
   auto liodom = mola::LidarOdometry::Create();
   auto stateEstimator = mola::state_estimation_simple::StateEstimationSimple::Create();
@@ -77,7 +80,7 @@ std::optional<FirstPose> run(
   liodom->params_.lidar_sensor_labels.assign(1, std::regex("lidar"));
   liodom->params_.imu_sensor_label = std::regex("imu");
   auto & il = liodom->params_.initial_localization;
-  il.method = mola::InitLocalization::PitchAndRollFromIMU;
+  il.method = method;
   il.imu_initial_calibration_no_imu_timeout = noImuTimeout;
 
   stateEstimator->setMinLoggingLevel(mrpt::system::LVL_ERROR);
@@ -98,12 +101,23 @@ std::optional<FirstPose> run(
     for (int j = 1; j <= imuPerScan; j++) {
       const double tImu = t + j * IMU_PERIOD + imuLead;
       if (imuStart && tImu >= *imuStart) {
-        liodom->onNewObservation(accelerometer(vehicle, t0 + tImu));
+        const auto obs = accelerometer(vehicle, t0 + tImu);
+        if (zDownOrientation) {
+          mrpt::math::CQuaternionDouble q;
+          (mrpt::poses::CPose3D::FromXYZYawPitchRoll(0, 0, 0, 0, 0, M_PI) + vehicle)
+            .getAsQuaternion(q);
+          obs->set(mrpt::obs::IMU_ORI_QUAT_W, q.r());
+          obs->set(mrpt::obs::IMU_ORI_QUAT_X, q.x());
+          obs->set(mrpt::obs::IMU_ORI_QUAT_Y, q.y());
+          obs->set(mrpt::obs::IMU_ORI_QUAT_Z, q.z());
+        }
+        liodom->onNewObservation(obs);
       }
     }
     wait_idle(*liodom);
   }
 
+  liodom->flushPendingLidarScans();
   const auto path = liodom->estimatedTrajectory();
   if (path.empty()) {
     return {};
@@ -113,6 +127,7 @@ std::optional<FirstPose> run(
   f.time = mrpt::Clock::toDouble(stamp) - t0;
   f.pitch_deg = mrpt::RAD2DEG(pose.pitch);
   f.roll_deg = mrpt::RAD2DEG(pose.roll);
+  f.num_poses = path.size();
   return f;
 }
 }  // namespace
@@ -164,4 +179,42 @@ TEST(StartLevelFromImu, WaitsForeverByDefault)
       ->params_.initial_localization.imu_initial_calibration_no_imu_timeout,
     0.0);
   EXPECT_FALSE(run(0.0, {}).has_value());
+}
+
+// InitLocalization::Auto with an IMU is the same as PitchAndRollFromIMU:
+TEST(StartLevelFromImu, AutoLevelsWithAnImu)
+{
+  for (const double imuStart : {0.0, 0.5}) {
+    const auto f = run(0.0, imuStart, 0, mola::InitLocalization::Auto);
+    const auto expected = run(0.0, imuStart);
+    ASSERT_TRUE(f.has_value());
+    ASSERT_TRUE(expected.has_value());
+    EXPECT_NEAR(f->pitch_deg, PITCH_DEG, MAX_ERROR_DEG);
+    EXPECT_NEAR(f->roll_deg, ROLL_DEG, MAX_ERROR_DEG);
+    EXPECT_EQ(f->time, expected->time);
+    EXPECT_EQ(f->num_poses, expected->num_poses);
+  }
+}
+
+// ... and without one it starts at the fixed pose, with the first scan: those
+// received while it waited are not lost.
+TEST(StartLevelFromImu, AutoWithoutAnImuKeepsAllScans)
+{
+  const auto f = run(0.0, {}, 0, mola::InitLocalization::Auto);
+  const auto expected = run(0.0, {}, 0, mola::InitLocalization::FixedPose);
+  ASSERT_TRUE(f.has_value());
+  ASSERT_TRUE(expected.has_value());
+  EXPECT_NEAR(f->time, 0.0, 1e-6);
+  EXPECT_EQ(f->num_poses, expected->num_poses);
+  EXPECT_NEAR(f->pitch_deg, 0.0, MAX_ERROR_DEG);
+  EXPECT_NEAR(f->roll_deg, 0.0, MAX_ERROR_DEG);
+}
+
+// An IMU whose own orientation has the z axis of the world pointing down:
+TEST(StartLevelFromImu, AutoIgnoresAnUpsideDownOrientation)
+{
+  const auto f = run(0.0, 0.0, 0, mola::InitLocalization::Auto, true);
+  ASSERT_TRUE(f.has_value());
+  EXPECT_NEAR(f->pitch_deg, PITCH_DEG, MAX_ERROR_DEG);
+  EXPECT_NEAR(f->roll_deg, ROLL_DEG, MAX_ERROR_DEG);
 }

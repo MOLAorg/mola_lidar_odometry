@@ -85,6 +85,14 @@ ament_add_test(test_launch_live_georef_start
   GENERATE_RESULT_FOR_RETURN_CODE_ZERO
 )
 
+# Its choice of the state estimator, and the frame of the LiDAR poses for it:
+ament_add_test(test_launch_state_estimator
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_launch_state_estimator.py
+    ${mola_lidar_odometry_SOURCE_DIR}/ros2-launchs/ros2-lidar-odometry.launch.py
+  TIMEOUT 60
+  GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+)
+
 # The dataset-profile library's choice of state estimator class:
 ament_add_test(test_dataset_profile_estimator
   COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_dataset_profile_estimator.sh
@@ -304,6 +312,10 @@ endif()
 
 set(DEFAULT_STATE_ESTIMATOR_YAML ${mola_lidar_odometry_SOURCE_DIR}/state-estimator-params/state-estimation-simple.yaml)
 
+# These short fragments start in motion, and their references at the first scan: do not
+# wait for an IMU, nor for the vehicle to be still.
+set(FIXED_START_ENV MOLA_LO_INITIAL_LOCALIZATION_METHOD=InitLocalization::FixedPose)
+
 # Test: from rawlog file, using KITTI fragment
 # ---------------------------------------------------
 set(KITTI00_DATASET_FILE "${mola_test_datasets_DIR}/../datasets/kitti/kitti_00_extract.rawlog")
@@ -314,6 +326,7 @@ ament_add_gtest(test_lidar_odometry_kitti test_lidar_odometry_rawlog.cpp
   ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
   ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
   ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ENV ${FIXED_START_ENV}
   ENV MOLA_PROFILER=false
 )
 target_link_libraries(test_lidar_odometry_kitti
@@ -345,6 +358,7 @@ mola_lo_add_dataset_run(test_lidar_odometry_kitti_icp test_lidar_odometry_kitti
   LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-icp.yaml
   LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
   LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ${FIXED_START_ENV}
 )
 
 # The same run with the per-registration prior log (and the covariance scale
@@ -354,6 +368,7 @@ ament_add_gtest(test_lidar_odometry_kitti_prior_log test_lidar_odometry_rawlog.c
   ENV LO_STATE_ESTIM_YAML=${DEFAULT_STATE_ESTIMATOR_YAML}
   ENV LO_TEST_RAWLOG=${KITTI00_DATASET_FILE}
   ENV LO_TEST_GT_TUM=${KITTI00_GT_TUM}
+  ENV ${FIXED_START_ENV}
   ENV MOLA_PROFILER=false
   ENV MOLA_LO_PRIOR_DIAG_LOG=${CMAKE_CURRENT_BINARY_DIR}/kitti_prior_diag_log-%p.csv
   ENV MOLA_DIAG_REG_COV_SCALE=2.0
@@ -380,6 +395,7 @@ set(MULRAN_ENV
   LO_TEST_GT_TUM=${MULRAN_KAIST01_GT_TUM}
   MOLA_DESKEW_METHOD=MotionCompensationMethod::IMU
   MOLA_IGNORE_NO_POINT_STAMPS=false # make it fail if no timestamps are found
+  ${FIXED_START_ENV}
 )
 
 ament_add_gtest(test_lidar_odometry_mulran test_lidar_odometry_rawlog.cpp
@@ -494,6 +510,7 @@ else()
     mola_lo_add_cli_test(test_mola_cli_mulran lidar_odometry_from_rawlog.yaml
       ${MULRAN_KAIST01_GT_TUM}
       ENV MOLA_INPUT_RAWLOG=${MULRAN_KAIST01_DATASET_FILE}
+          ${FIXED_START_ENV}
           MOLA_DESKEW_METHOD=MotionCompensationMethod::IMU
     )
   endif()

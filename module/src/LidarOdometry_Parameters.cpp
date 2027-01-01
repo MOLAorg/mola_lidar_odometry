@@ -533,6 +533,7 @@ void LidarOdometry::Parameters::InitialLocalizationOptions::initialize(const Yam
   YAML_LOAD_OPT(imu_initial_calibration_max_dispersion_deg, double);
   YAML_LOAD_OPT(imu_initial_calibration_dispersion_timeout, double);
   YAML_LOAD_OPT(imu_initial_calibration_no_imu_timeout, double);
+  YAML_LOAD_OPT(auto_wait_for_imu, double);
   YAML_LOAD_OPT(imu_initial_calibration_check_seconds, double);
   YAML_LOAD_OPT(imu_initial_calibration_check_min_tilt_deg, double);
   YAML_LOAD_OPT(imu_initial_calibration_sample_count, uint32_t);

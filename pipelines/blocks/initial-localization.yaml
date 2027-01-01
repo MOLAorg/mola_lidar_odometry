@@ -7,7 +7,11 @@
 
 # re-localization method to use at start up:
 initial_localization:
-  method: "${MOLA_LO_INITIAL_LOCALIZATION_METHOD|InitLocalization::FixedPose}"
+  # Auto: pitch and roll from the IMU if there is one (PitchAndRollFromIMU), else FixedPose
+  method: "${MOLA_LO_INITIAL_LOCALIZATION_METHOD|InitLocalization::Auto}"
+  # Auto: seconds since the first scan to wait for a first IMU reading. The scans received
+  # meanwhile are not lost: they are processed afterwards.
+  auto_wait_for_imu: "${MOLA_LO_INITIAL_WAIT_FOR_IMU|1.0}"
   # Format: x(m) y(m) z(m) yaw(deg) pitch(deg) roll(deg)
   fixed_initial_pose:
     ["${MOLA_INITIAL_X|0.0}", "${MOLA_INITIAL_Y|0.0}", "${MOLA_INITIAL_Z|0.0}", "${MOLA_INITIAL_YAW|0.0}", "${MOLA_INITIAL_PITCH|0.0}", "${MOLA_INITIAL_ROLL|0.0}"]

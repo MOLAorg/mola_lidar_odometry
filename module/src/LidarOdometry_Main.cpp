@@ -344,6 +344,7 @@ void LidarOdometry::reset()
     static_cast<mp2p_icp::Parameterizable &>(params_) = mp2p_icp::Parameterizable();
     pending_imu_.clear();
     latest_imu_time_ = 0;
+    no_imu_at_start_ = false;
     latest_obs_time_ = 0;
 
     auto lckMapContents = mrpt::lockHelper(local_map_content_mtx_);
@@ -353,6 +354,7 @@ void LidarOdometry::reset()
     // Scans still waiting for IMU belong to the pre-reset session:
     auto lck = mrpt::lockHelper(worker_lidar_wait_for_imu_list_mtx_);
     worker_lidar_wait_for_imu_list_.trim_to(0);
+    first_scan_waiting_for_imu_.reset();
   }
   initialize(lastInitConfig_);
 }

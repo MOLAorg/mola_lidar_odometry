@@ -124,6 +124,9 @@ enum class InitLocalization : uint8_t
   FromStateEstimator,
   /// Initialize pitch & roll from a short IMU sequence, assuming sensor is roughly stationary at startup
   PitchAndRollFromIMU,
+  /// PitchAndRollFromIMU if there is an IMU, FixedPose if not, if a map was loaded, or if the
+  /// fixed pose already has a pitch or a roll. See auto_wait_for_imu.
+  Auto,
 };
 
 /** LIDAR-inertial odometry based on ICP against a local metric map model.
@@ -387,6 +390,14 @@ public:
     double optimize_twist_rerun_min_trans = 0.1;    // [m]
     double optimize_twist_rerun_min_rot_deg = 0.5;  // [deg]
     size_t optimize_twist_max_corrections = 8;
+
+    /** If the de-skew filters of the pipeline use the constant-twist method (`Linear`), switch
+         * them to the `IMU` one as soon as a reading with both accelerometer and gyroscope arrives,
+         * so the same pipeline suits setups with and without an IMU. In a pipeline file: `auto` or
+         * `true` to enable it, anything else (e.g. the name of a de-skew method) to leave the
+         * filters as they are.
+         */
+    bool deskew_with_imu_if_available = false;
 
     struct MultipleLidarOptions
     {
@@ -994,6 +1005,11 @@ public:
       /// InitLocalization::FixedPose does. 0 (default) waits for the IMU indefinitely.
       double imu_initial_calibration_no_imu_timeout = 0;
 
+      /// InitLocalization::Auto: how long [s, in sensor time from the first LiDAR scan] to wait
+      /// for the first IMU reading before deciding that there is none. The scans received
+      /// meanwhile are kept, and processed once that is decided.
+      double auto_wait_for_imu = 1.0;
+
       /// After the initial pitch & roll were taken from the IMU, measure over this many seconds
       /// of odometry how tilted the map frame came out (see mola::InitialLevelCheck): the
       /// accelerometer average is also tilted by any acceleration of the platform during it,
@@ -1373,6 +1389,20 @@ public:
     /** When publishing pose updates, the reference frame for both, estimated robot poses, and the local map.*/
     std::string publish_reference_frame = "odom";
 
+    /** Name of the frame of the LiDAR poses for the state estimator. If empty (default),
+         * `publish_reference_frame`. A smoother takes poses in its own reference frame as absolute
+         * ones, and those in any other frame as an odometry, i.e. by their increments. With
+         * `publish_reference_frame` equal to the former, another name here makes the estimator
+         * take them as the odometry that they are, without changing what is published.
+         */
+    std::string state_estimator_frame;
+
+    /// The frame of the LiDAR poses for the state estimator.
+    [[nodiscard]] const std::string & frameForStateEstimator() const
+    {
+      return state_estimator_frame.empty() ? publish_reference_frame : state_estimator_frame;
+    }
+
     /** When publishing pose updates, the vehicle frame name.*/
     std::string publish_vehicle_frame = "base_link";
 
@@ -1655,6 +1685,16 @@ private:
 
     // will be true after the first incoming LiDAR frame and re-localization is enabled and run
     bool initial_localization_done = false;
+
+    /// The method chosen by InitLocalization::Auto.
+    std::optional<InitLocalization> auto_initial_localization;
+
+    /// Whether any reading with both accelerometer and gyroscope has arrived.
+    /// Protected by imu_state_mtx_.
+    bool full_imu_reading_received = false;
+
+    /// Whether the de-skew filters were already switched to the IMU method.
+    bool deskew_switched_to_imu = false;
 
     /// Used for pitch & roll initialization.
     /// Protected by imu_state_mtx_.
@@ -2173,6 +2213,13 @@ private:
   /// be drained (see releaseReadyLidarScansToWorker) from the sensor-input
   /// thread too, without waiting for the LiDAR worker to become free.
   std::atomic<double> latest_imu_time_{0};
+
+  /// InitLocalization::Auto: set when no IMU reading arrived in time, so scans
+  /// are no longer kept waiting for it.
+  std::atomic<bool> no_imu_at_start_{false};
+  /// Sensor time [s] of the first scan kept waiting for the first IMU reading.
+  /// Protected by worker_lidar_wait_for_imu_list_mtx_.
+  std::optional<double> first_scan_waiting_for_imu_;
 
   /// Newest timestamp (seconds, sensor clock) seen on *any* input: the system's
   /// notion of "now" in sensor time. It is what bounds how long a scan may wait
@@ -2962,6 +3009,12 @@ private:
   /// Same as isPipelineUsingIMU(), but assumes state_mtx_ is already held by the caller.
   bool isPipelineUsingIMU_locked() const;
 
+  /// Creates the averager of the initial pitch and roll. Requires imu_state_mtx_ to be held.
+  void createImuInitializer_locked();
+
+  /// See Parameters::deskew_with_imu_if_available. Requires state_mtx_ to be held.
+  void switchDeskewToImuIfAvailable_locked();
+
   /// Clouds that the de-skew filters of the scan pipelines have passed through
   /// without de-skew so far (0 if mp2p_icp does not count them).
   /// \pre state_mtx_ is held by the caller.
@@ -2988,6 +3041,9 @@ private:
   std::future<void> submitLidarScanLossless_locked(
     const CObservation::ConstPtr & o, std::optional<double> imuCoverageEndTime);
 
+  /// Blocks until no scan is waiting in worker_lidar_. Returns false on shutdown.
+  bool waitForLidarQueueToDrain();
+
   /// Enqueues a scan on worker_lidar_, tracked by lidar_tasks_alive_.
   std::future<void> enqueueLidarScan(
     const CObservation::ConstPtr & o, std::optional<double> imuCoverageEndTime);
@@ -3004,6 +3060,11 @@ private:
    *  the sensor-input thread while onLidar holds state_mtx_; this decouples scan
    *  release from IMU-worker processing latency. No-op for LO (empty wait list). */
   void releaseReadyLidarScansToWorker();
+
+  /** With InitLocalization::Auto, whether a scan must be kept until the first
+   *  IMU reading arrives. Once the wait is over without any, releases the scans
+   *  kept so far. */
+  [[nodiscard]] bool keepScanUntilFirstImu(double scanTime);
 
   /** Common implementation of releaseReadyLidarScansToWorker() and
    *  flushPendingLidarScans(): releases every waiting scan whose IMU coverage
@@ -3114,4 +3175,5 @@ MRPT_ENUM_TYPE_BEGIN_NAMESPACE(mola, mola::InitLocalization)
 MRPT_FILL_ENUM(InitLocalization::FixedPose);
 MRPT_FILL_ENUM(InitLocalization::FromStateEstimator);
 MRPT_FILL_ENUM(InitLocalization::PitchAndRollFromIMU);
+MRPT_FILL_ENUM(InitLocalization::Auto);
 MRPT_ENUM_TYPE_END()
