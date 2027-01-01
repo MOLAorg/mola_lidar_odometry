@@ -423,6 +423,9 @@ runs **MOLA-LO** live on point clouds received from a ROS 2 topic, **demonstrati
       Chosen by ``auto``, the smoother only predicts the motion for the LiDAR odometry, which still is
       the source of ``/tf`` and of ``/lidar_odometry/pose``; ``/state_estimation/pose`` is published too.
       With ``True``, ``/tf`` and the pose topic come from the smoother.
+      Do not use the smoother without IMU readings, e.g. if the topic gives none, or if the pose of the
+      IMU is not on ``/tf``: its predictions are then less accurate than those of the simple estimator,
+      and the odometry may fail in turns.
       With the smoother and the LiDAR as the only source of the pose, the smoother takes the LiDAR poses by
       their increments (``MOLA_LO_STATE_ESTIMATOR_FRAME``); the frames of ``/tf`` do not change.
 
