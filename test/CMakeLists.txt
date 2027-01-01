@@ -396,12 +396,19 @@ target_link_libraries(test_lidar_odometry_mulran
 )
 
 # The other shipped 3D pipelines, with their default local map:
-foreach(PIPELINE gicp icp icp-blend ndt ndt-blend gicp-dual-tsdf fastlio-matching)
+foreach(PIPELINE gicp icp icp-blend ndt ndt-blend gicp-dual-tsdf fastlio-matching
+    cells gicp-single-filter default-voxelavg)
   mola_lo_add_dataset_run(test_lidar_odometry_mulran_${PIPELINE} test_lidar_odometry_mulran
     LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-${PIPELINE}.yaml
     ${MULRAN_ENV}
   )
 endforeach()
+
+# The KISS-ICP-like profile lives in extras/:
+mola_lo_add_dataset_run(test_lidar_odometry_mulran_kissicp_like test_lidar_odometry_mulran
+  LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/extras/lidar3d-kissicp-like.yaml
+  ${MULRAN_ENV}
+)
 
 # The keyframe-based local map, instead of the default IncrementalPointCloud:
 mola_lo_add_dataset_run(test_lidar_odometry_mulran_default_kfm test_lidar_odometry_mulran
