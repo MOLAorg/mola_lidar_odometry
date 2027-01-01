@@ -1718,7 +1718,8 @@ A constant velocity motion model is used by default, provided by the ``mola_stat
   and of the accelerometer bias in that prediction. On open and flat ground, where a scan says little about the
   horizontal motion, ``0.01`` and ``0.02`` keep the velocity from drifting. Use them only with the GICP pipelines: they
   make the prior of the registration much heavier, and the ICP and NDT ones may diverge. The smoother
-  (``use_state_estimator:=True`` in the ROS 2 launch file) does not need them.
+  (``use_state_estimator:=True`` in the ROS 2 launch file) does not need them. Releases of
+  ``mola_state_estimation_simple`` up to 3.7.0 silently ignore the first one.
 
 
 .. _pipeline_icp_log_files:
