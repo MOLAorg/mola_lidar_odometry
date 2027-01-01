@@ -31,15 +31,14 @@ check() {
 # the variable named by SHOW (default: the class). Each argument is either
 # "load" or a VAR=value / unset:VAR assignment.
 run() {
-  env -i PATH="$PATH" HOME="$HOME" SHOW="${SHOW:-MOLA_STATE_ESTIMATOR}" ARGS="${ARGS:-}" bash -c '
+  env -i PATH="$PATH" HOME="$HOME" SHOW="${SHOW:-MOLA_STATE_ESTIMATOR}" bash -c '
     set -euo pipefail
     source "$1"
     shift
     MOLA_LO_MODE=cli
     for step in "$@"; do
       case "$step" in
-        # shellcheck disable=SC2086
-        load) mola_lo_load_profile rawlog /dev/null/dataset.rawlog $ARGS >/dev/null ;;
+        load) mola_lo_load_profile rawlog /dev/null/dataset.rawlog >/dev/null ;;
         unset:*) unset "${step#unset:}" ;;
         *) export "${step?}" ;;
       esac
@@ -64,27 +63,6 @@ check "inferred class dropped with the YAML" unset \
 check "explicit class set after an inference survives a YAML change" my::CustomEstimator \
   "$(run MOLA_STATE_ESTIMATOR_YAML="$TMP/simple.yaml" load MOLA_STATE_ESTIMATOR=my::CustomEstimator \
     MOLA_STATE_ESTIMATOR_YAML="$TMP/smoother.yaml" load)"
-
-# With an IMU topic, the smoother, unless an estimator was chosen or its package
-# is not installed. A fake `ros2` gives the prefix of that package:
-mkdir -p "$TMP/bin" "$TMP/ws/share/mola_state_estimation_smoother/params"
-cp "$TMP/smoother.yaml" "$TMP/ws/share/mola_state_estimation_smoother/params/state-estimation-smoother.yaml"
-printf '#!/bin/sh\n[ "$1 $2" = "pkg prefix" ] && [ -n "$FAKE_PREFIX" ] && echo "$FAKE_PREFIX"\n' >"$TMP/bin/ros2"
-chmod +x "$TMP/bin/ros2"
-with_imu() { PATH="$TMP/bin:$PATH" run FAKE_PREFIX="$TMP/ws" MOLA_IMU_TOPIC=/imu "$@" load; }
-check "IMU topic: the smoother" "$SMOOTHER" "$(with_imu)"
-check "IMU topic: a simple YAML wins" "$SIMPLE" "$(with_imu MOLA_STATE_ESTIMATOR_YAML="$TMP/simple.yaml")"
-check "IMU topic: an explicit class wins" "$SIMPLE" "$(with_imu MOLA_STATE_ESTIMATOR="$SIMPLE")"
-check "IMU topic: skip flag" unset "$(with_imu MOLA_LO_SKIP_STATE_ESTIMATOR=1)"
-check "IMU topic: smoother not installed" unset "$(with_imu FAKE_PREFIX= 2>/dev/null)"
-check "IMU label of a rawlog: the smoother" "$SMOOTHER" "$(with_imu MOLA_IMU_TOPIC= MOLA_IMU_NAME=imu)"
-check "IMU topic, then none: no estimator left" unset "$(PATH="$TMP/bin:$PATH" run FAKE_PREFIX="$TMP/ws" \
-  MOLA_IMU_TOPIC=/imu load unset:MOLA_IMU_TOPIC load)"
-check "IMU topic, then a simple YAML: its class" "$SIMPLE" "$(PATH="$TMP/bin:$PATH" run FAKE_PREFIX="$TMP/ws" \
-  MOLA_IMU_TOPIC=/imu load MOLA_STATE_ESTIMATOR_YAML="$TMP/simple.yaml" load)"
-check "IMU topic: --state-estimator among the arguments wins" unset \
-  "$(ARGS="--state-estimator $SIMPLE" with_imu)"
-check "IMU topic: first pose pinned" 1e-6 "$(SHOW=MOLA_LINK_FIRST_POSE_SIGMA with_imu)"
 
 # LiDAR-grade increment sigma with the smoother only, unless the caller set one:
 SHOW=MOLA_REL_POSE_INCR_SIGMA_ANG

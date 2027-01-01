@@ -198,38 +198,9 @@ mola_lo_use_smoother() {
     return 1
   fi
 
-  if [ -z "${MOLA_STATE_ESTIMATOR:-}" ]; then
-    MOLA_STATE_ESTIMATOR=mola::state_estimation_smoother::StateEstimationSmoother
-    MOLA_LO_CHOSEN_SE_CLASS=$MOLA_STATE_ESTIMATOR
-  fi
+  : "${MOLA_STATE_ESTIMATOR:=mola::state_estimation_smoother::StateEstimationSmoother}"
   MOLA_STATE_ESTIMATOR_YAML="$yaml"
-  # Not choices of the caller (see mola_lo_load_profile):
-  MOLA_LO_CHOSEN_SE_YAML=$yaml
   export MOLA_STATE_ESTIMATOR MOLA_STATE_ESTIMATOR_YAML
-}
-
-# With an IMU, the smoother is the default, unless the caller or the profile has
-# already chosen an estimator. Without the package of the smoother, the simple
-# estimator remains.
-mola_lo_use_smoother_with_imu() {
-  if [ "${MOLA_LO_SKIP_STATE_ESTIMATOR:-0}" = "1" ] ||
-    [ -z "${MOLA_IMU_TOPIC:-}${MOLA_IMU_NAME:-}" ] ||
-    [ -n "${MOLA_STATE_ESTIMATOR:-}" ] || [ -n "${MOLA_STATE_ESTIMATOR_YAML:-}" ]; then
-    return 0
-  fi
-  # Also if the choice is in the arguments for the offline program:
-  local arg
-  for arg in "${MOLA_LO_EXTRA_ARGS[@]:-}"; do
-    case "$arg" in
-      --state-estimator | --state-estimator=*) return 0 ;;
-    esac
-  done
-  if ! ros2 pkg prefix mola_state_estimation_smoother >/dev/null 2>&1; then
-    echo "Note: package 'mola_state_estimation_smoother' was not found: using the simple" >&2
-    echo "      state estimator, although there is an IMU." >&2
-    return 0
-  fi
-  mola_lo_use_smoother
 }
 
 # A params YAML given without its class (MOLA_STATE_ESTIMATOR_YAML alone) would
@@ -335,17 +306,6 @@ mola_lo_load_profile() {
     unset MOLA_ODOMETRY_PIPELINE_YAML
   fi
   MOLA_LO_COPIED_PIPELINE_YAML=""
-  # Nor is the estimator that an earlier load chose:
-  if [ -n "${MOLA_LO_CHOSEN_SE_CLASS:-}" ] &&
-    [ "${MOLA_STATE_ESTIMATOR:-}" = "$MOLA_LO_CHOSEN_SE_CLASS" ]; then
-    unset MOLA_STATE_ESTIMATOR
-  fi
-  if [ -n "${MOLA_LO_CHOSEN_SE_YAML:-}" ] &&
-    [ "${MOLA_STATE_ESTIMATOR_YAML:-}" = "$MOLA_LO_CHOSEN_SE_YAML" ]; then
-    unset MOLA_STATE_ESTIMATOR_YAML
-  fi
-  MOLA_LO_CHOSEN_SE_CLASS=""
-  MOLA_LO_CHOSEN_SE_YAML=""
   local setting
   local var
   for setting in ${MOLA_LO_PROFILE_SETTINGS:-}; do
@@ -381,7 +341,6 @@ mola_lo_load_profile() {
   fi
 
   mola_lo_profile_resolve "$@" || return
-  mola_lo_use_smoother_with_imu || return
   mola_lo_resolve_state_estimator
   mola_lo_smoother_lidar_defaults
 }
