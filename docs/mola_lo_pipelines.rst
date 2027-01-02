@@ -456,8 +456,8 @@ solve. The points keep the detail; the cells, which average many scans, hold the
 vertical and the heading.
 
 With the **LiDAR alone** it depends on the place: over 12 sequences run without their IMU, its error was clearly lower on
-three and clearly higher on five, and higher on long drives. The profiles for LiDAR alone (KITTI, KITTI-360, Paris-LuCo and
-rawlogs) use the point map. To select it for any other input (with the ROS 2 launch file, also
+three and clearly higher on five, and higher on long drives. The profiles for LiDAR alone (KITTI, Paris-LuCo and
+rawlogs) use the point map, except that of KITTI-360, where the dual map was better in the six drives tested. To select it for any other input (with the ROS 2 launch file, also
 ``mola_lo_pipeline:=../pipelines/lidar3d-gicp.yaml``):
 
 .. code-block:: bash
