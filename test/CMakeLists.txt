@@ -412,12 +412,29 @@ target_link_libraries(test_lidar_odometry_mulran
 )
 
 # The other shipped 3D pipelines, with their default local map:
-foreach(PIPELINE gicp icp icp-blend ndt ndt-blend gicp-dual-tsdf fastlio-matching)
+foreach(PIPELINE gicp icp icp-blend ndt ndt-blend gicp-dual-tsdf fastlio-matching
+    gicp-single-filter default-voxelavg)
   mola_lo_add_dataset_run(test_lidar_odometry_mulran_${PIPELINE} test_lidar_odometry_mulran
     LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-${PIPELINE}.yaml
     ${MULRAN_ENV}
   )
 endforeach()
+
+# The cells-only pipeline needs mola::VoxelStatsMap and its matcher. With an
+# older mola_metric_maps the default pipeline falls back to the point map alone
+# (see the top of this file), so this run is skipped there too:
+if(NOT (mola_metric_maps_FOUND AND mola_metric_maps_VERSION VERSION_LESS 3.8.0))
+  mola_lo_add_dataset_run(test_lidar_odometry_mulran_cells test_lidar_odometry_mulran
+    LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-cells.yaml
+    ${MULRAN_ENV}
+  )
+endif()
+
+# The KISS-ICP-like profile lives in extras/:
+mola_lo_add_dataset_run(test_lidar_odometry_mulran_kissicp_like test_lidar_odometry_mulran
+  LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/extras/lidar3d-kissicp-like.yaml
+  ${MULRAN_ENV}
+)
 
 # The keyframe-based local map, instead of the default IncrementalPointCloud:
 mola_lo_add_dataset_run(test_lidar_odometry_mulran_default_kfm test_lidar_odometry_mulran
@@ -461,6 +478,53 @@ if(EXISTS "${RSLIDAR_DATASET_FILE}")
   mola_lo_add_dataset_run(test_lidar_odometry_rslidar_gicp_kfm test_lidar_odometry_rslidar
     LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-gicp.yaml
     MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+    LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+    LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+    LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+    MOLA_USE_FIXED_LIDAR_POSE=true
+    MOLA_IGNORE_NO_POINT_STAMPS=false
+  )
+
+  # The other shipped 3D pipelines on the same rosbag2 fragment (the NDT
+  # pipelines stay on MulRan: their 0.1 bound is not met on this fragment):
+  foreach(PIPELINE gicp icp icp-blend gicp-dual-tsdf fastlio-matching
+      gicp-single-filter default-voxelavg)
+    mola_lo_add_dataset_run(test_lidar_odometry_rslidar_${PIPELINE} test_lidar_odometry_rslidar
+      LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-${PIPELINE}.yaml
+      LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+      LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+      LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+      MOLA_USE_FIXED_LIDAR_POSE=true
+      MOLA_IGNORE_NO_POINT_STAMPS=false
+    )
+  endforeach()
+
+  # The default pipeline with the keyframe-map local map, LiDAR only:
+  mola_lo_add_dataset_run(test_lidar_odometry_rslidar_default_kfm test_lidar_odometry_rslidar
+    LO_PIPELINE_YAML=${DEFAULT_PIPELINE_YAML}
+    MOLA_LOCALMAP_CLASS=mola::KeyframePointCloudMap
+    LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+    LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+    LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+    MOLA_USE_FIXED_LIDAR_POSE=true
+    MOLA_IGNORE_NO_POINT_STAMPS=false
+  )
+
+  # The cells-only pipeline, gated like the MulRan run:
+  if(NOT (mola_metric_maps_FOUND AND mola_metric_maps_VERSION VERSION_LESS 3.8.0))
+    mola_lo_add_dataset_run(test_lidar_odometry_rslidar_cells test_lidar_odometry_rslidar
+      LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/lidar3d-cells.yaml
+      LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
+      LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
+      LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
+      MOLA_USE_FIXED_LIDAR_POSE=true
+      MOLA_IGNORE_NO_POINT_STAMPS=false
+    )
+  endif()
+
+  # The KISS-ICP-like profile in extras/:
+  mola_lo_add_dataset_run(test_lidar_odometry_rslidar_kissicp_like test_lidar_odometry_rslidar
+    LO_PIPELINE_YAML=${mola_lidar_odometry_SOURCE_DIR}/pipelines/extras/lidar3d-kissicp-like.yaml
     LO_TEST_ROSBAG2=${RSLIDAR_DATASET_FILE}
     LO_TEST_LIDAR_TOPIC=${RSLIDAR_TOPIC}
     LO_TEST_GT_TUM=${RSLIDAR_GT_TUM}
