@@ -360,7 +360,8 @@ The GUI Status tab shows the current estimate of the IMU in use
 ## Keyframe metadata (the `metadata` comment of each keyframe)
 
 `appendKeyframeMetadataObs()` writes the keys MLO owns (`frame_bbox_min/max`,
-`local_velocity_buffer`, `deskew_twist`, `map_frame_relevel_rotation`) as the "MOLA keyframe
+`local_velocity_buffer`, `deskew_twist`, `deskew_with_imu` (only if the de-skew switched to the
+IMU by itself), `map_frame_relevel_rotation`) as the "MOLA keyframe
 metadata" (MOLA docs page `simplemap-keyframe-metadata`), through mp2p_icp's
 `set_keyframe_metadata()` / `get_keyframe_metadata()` when available
 (`MP2P_ICP_HAS_KEYFRAME_METADATA`). Other tools add their own keys to the same comment (e.g.
@@ -646,8 +647,8 @@ after the next pushed keyframe:
 - Keyframes within `max_distance_to_keep_keyframes` (keep it equal to the map's own point
   eviction distance), earlier passes included, newest first, one per
   `rebuild_keyframe_spacing`. Each is preprocessed again by a second copy of the pipelines
-  with its own `ParameterSource` (`RebuildPipelines`), de-skewed with the velocity buffer
-  and twist stored in its metadata (`deskew_twist`). Into point cloud maps it goes
+  with its own `ParameterSource` (`RebuildPipelines`), de-skewed with the velocity buffer,
+  twist and automatic method stored in its metadata (`deskew_twist`, `deskew_with_imu`). Into point cloud maps it goes
   re-expressed in the reference frame, with the reference as the robot pose, so their
   distance eviction stays centered there; other classes (keyframe maps, TSDF, NDT) use the
   insertion pose as a viewpoint, so they get each keyframe from its own pose, farthest first.
@@ -1607,11 +1608,13 @@ cases. Inside the module: the de-skew (see above) and `InitLocalization::Auto`, 
 keeps the first scans in `worker_lidar_wait_for_imu_list_` until an IMU reading arrives
 (then it is `PitchAndRollFromIMU`, with the very same result) or `auto_wait_for_imu`
 passes (then `FixedPose`, and all the scans kept are processed, also with
-`drop_stale_scans`). Outside, since an estimator is chosen before any data arrives: the
-dataset profiles (`mola_lo_use_smoother_with_imu`, if `MOLA_IMU_TOPIC` is set) and the
-ROS 2 launch file (`resolve_use_state_estimator()`). The latter publishes in `map`, the
-reference frame of the smoother, which would take the LiDAR poses as absolute ones:
-`state_estimator_frame` gives them another name for the estimator only.
+`drop_stale_scans`). The state estimator is the simple one with and without an IMU,
+unless a dataset profile or the user chooses the smoother: over the corpus of the
+MOLA-LIO paper, the live pose is as accurate with either, and the smoother needs more CPU.
+It is more accurate where the geometry is scarce and the motion fast (ENWIDE, open fields).
+The ROS 2 launch file publishes in `map`, the reference frame of the smoother, which
+would take the LiDAR poses as absolute ones: `state_estimator_frame` gives them another
+name for the estimator only (`lidar_poses_as_odometry()`).
 
 ## Checking the initial IMU leveling (`imu_initial_calibration_check_*`)
 

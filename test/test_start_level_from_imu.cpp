@@ -63,11 +63,12 @@ struct FirstPose
 };
 
 // Runs LO on a tilted vehicle at rest, with an IMU from `imuStart` on, if any, whose
-// readings arrive this long [s] before the scans of the same time.
+// readings arrive this long [s] before the scans of the same time. The clock of the
+// LiDAR is 100 s ahead during the first `scansAhead` scans.
 std::optional<FirstPose> run(
   double noImuTimeout, const std::optional<double> & imuStart, double imuLead = 0,
   mola::InitLocalization method = mola::InitLocalization::PitchAndRollFromIMU,
-  bool zDownOrientation = false)
+  bool zDownOrientation = false, int scansAhead = 0)
 {
   auto liodom = mola::LidarOdometry::Create();
   auto stateEstimator = mola::state_estimation_simple::StateEstimationSimple::Create();
@@ -81,6 +82,8 @@ std::optional<FirstPose> run(
   liodom->params_.imu_sensor_label = std::regex("imu");
   auto & il = liodom->params_.initial_localization;
   il.method = method;
+  // Less than the scans received while waiting for an IMU, none of which may be lost:
+  liodom->params_.max_lidar_queue_before_drop = 5;
   il.imu_initial_calibration_no_imu_timeout = noImuTimeout;
 
   stateEstimator->setMinLoggingLevel(mrpt::system::LVL_ERROR);
@@ -96,7 +99,7 @@ std::optional<FirstPose> run(
   const auto numScans = static_cast<int>(DURATION / SCAN_PERIOD);
   for (int i = 0; i < numScans; i++) {
     const double t = i * SCAN_PERIOD;
-    liodom->onNewObservation(scan(world, vehicle, t0 + t));
+    liodom->onNewObservation(scan(world, vehicle, t0 + t + (i < scansAhead ? 100.0 : 0.0)));
     wait_idle(*liodom);
     for (int j = 1; j <= imuPerScan; j++) {
       const double tImu = t + j * IMU_PERIOD + imuLead;
@@ -217,4 +220,14 @@ TEST(StartLevelFromImu, AutoIgnoresAnUpsideDownOrientation)
   ASSERT_TRUE(f.has_value());
   EXPECT_NEAR(f->pitch_deg, PITCH_DEG, MAX_ERROR_DEG);
   EXPECT_NEAR(f->roll_deg, ROLL_DEG, MAX_ERROR_DEG);
+}
+
+// The clock of the LiDAR is set back while waiting for an IMU that there is not:
+TEST(StartLevelFromImu, AutoStartsAfterAClockJump)
+{
+  constexpr int SCANS_AHEAD = 3;
+  const auto f = run(0.0, {}, 0, mola::InitLocalization::Auto, false, SCANS_AHEAD);
+  ASSERT_TRUE(f.has_value());
+  EXPECT_NEAR(f->time, SCANS_AHEAD * SCAN_PERIOD, 1e-6);
+  EXPECT_EQ(f->num_poses, static_cast<size_t>(DURATION / SCAN_PERIOD) - SCANS_AHEAD);
 }
